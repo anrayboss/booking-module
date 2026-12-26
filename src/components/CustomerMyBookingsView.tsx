@@ -7,10 +7,12 @@ export function CustomerMyBookingsView({
   bookings,
   initialEmail = '',
   onChanged,
+  onOpenFeedback,
 }: {
   bookings: BookingRecord[];
   initialEmail?: string;
   onChanged: () => Promise<void>;
+  onOpenFeedback?: (bookingId: string) => void;
 }) {
   const [emailInput, setEmailInput] = useState(initialEmail);
   const [otpSent, setOtpSent] = useState(false);
@@ -222,9 +224,20 @@ export function CustomerMyBookingsView({
                   <div className="hint-text">
                     ※ 預約完成不予更改時段；出生資料{birthLocked ? '已使用完 1 次修改機會（已鎖定）' : '限修改 1 次'}。
                   </div>
-                  <button type="button" className="btn btn--ghost btn--sm" onClick={() => startEdit(b)}>
-                    ✏️ 編輯聯絡方式{birthLocked ? '' : '／出生資料'}
-                  </button>
+                  <div className="seg-row" style={{ marginTop: 8 }}>
+                    <button type="button" className="btn btn--ghost btn--sm" onClick={() => startEdit(b)}>
+                      ✏️ 編輯聯絡方式{birthLocked ? '' : '／出生資料'}
+                    </button>
+                    {onOpenFeedback && (
+                      <button
+                        type="button"
+                        className="btn btn--ghost btn--sm"
+                        onClick={() => onOpenFeedback(b.id)}
+                      >
+                        💌 填寫回饋
+                      </button>
+                    )}
+                  </div>
                 </>
               ) : (
                 <div className="stack-gap" style={{ marginTop: 10 }}>

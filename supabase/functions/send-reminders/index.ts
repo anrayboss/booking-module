@@ -25,7 +25,15 @@ Deno.serve(async () => {
     Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
   );
   const now = Date.now();
-  const appUrl = Deno.env.get('VITE_BOOKING_APP_URL') || '';
+  const appUrl = (Deno.env.get('VITE_BOOKING_APP_URL') || '').replace(/\/$/, '');
+
+  // 1. 優先釋出已超過 5 分鐘未完成付款的 pending_payment 訂單
+  const expiredCutoff = new Date(now - 5 * 60 * 1000).toISOString();
+  await supabase
+    .from('bookings')
+    .update({ status: 'cancelled', updated_at: new Date().toISOString() })
+    .eq('status', 'pending_payment')
+    .lt('created_at', expiredCutoff);
 
   const { data: list } = await supabase
     .from('bookings')
@@ -60,7 +68,7 @@ Deno.serve(async () => {
       await sendEmail(
         recipient,
         `感謝今日參與！邀請填寫 1 分鐘回饋表單`,
-        `<p>嗨 ${b.nickname}，感謝今天來到北流攤位！歡迎分享你的體驗與想法。</p>`
+        `<p>嗨 ${b.nickname}，感謝今天來到北流攤位！歡迎花 1 分鐘分享你的體驗與想法：</p><p><a href="${appUrl}/?feedback=${b.id}">👉 前往填寫心得回饋</a></p>`
       );
       await supabase.from('bookings').update({ feedback_0h_sent_at: new Date().toISOString() }).eq('id', b.id);
       sentCount++;
@@ -68,7 +76,7 @@ Deno.serve(async () => {
       await sendEmail(
         recipient,
         `【24H 沉澱回訪】這段時間有什麼新感受嗎？`,
-        `<p>嗨 ${b.nickname}，經過一天沉澱後，歡迎把新的體會填寫在回饋表單裡與我們分享。</p>`
+        `<p>嗨 ${b.nickname}，經過一天沉澱後，歡迎把新的體會填寫在回饋表單裡與我們分享：</p><p><a href="${appUrl}/?feedback=${b.id}">👉 前往填寫心得回饋</a></p>`
       );
       await supabase.from('bookings').update({ feedback_24h_sent_at: new Date().toISOString() }).eq('id', b.id);
       sentCount++;

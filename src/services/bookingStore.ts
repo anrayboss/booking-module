@@ -13,6 +13,14 @@ import { SLOT_BY_ID } from '../data/schedule';
 import { IS_SUPABASE_CONFIGURED, supabase } from './supabaseClient';
 
 const LOCAL_STORAGE_KEY = 'hd_booking_module_records_v1';
+/** 線上付款未完成之鎖位逾時時間：5 分鐘後自動釋出時段 */
+export const PENDING_PAYMENT_TIMEOUT_MS = 5 * 60 * 1000;
+
+export function isExpiredPendingPayment(b: BookingRecord, nowMs = Date.now()): boolean {
+  if (b.status !== 'pending_payment') return false;
+  const createdMs = Date.parse(b.createdAt);
+  return Number.isFinite(createdMs) && nowMs - createdMs >= PENDING_PAYMENT_TIMEOUT_MS;
+}
 
 export interface CreateBookingInput {
   slotId: string;
@@ -126,12 +134,17 @@ function seedInitialDemoBookings(): BookingRecord[] {
   return demo;
 }
 
-/** 取得目前所有已被佔用的時段 ID（含 pending_payment、confirmed 與加時鎖定的下一格） */
-export function getOccupiedSlotIds(bookings: BookingRecord[], excludeBookingId?: string): Set<string> {
+/** 取得目前所有已被佔用的時段 ID（排除 cancelled 與超過 5 分鐘未付完之 pending_payment） */
+export function getOccupiedSlotIds(
+  bookings: BookingRecord[],
+  excludeBookingId?: string,
+  nowMs = Date.now()
+): Set<string> {
   const occupied = new Set<string>();
   for (const b of bookings) {
     if (b.id === excludeBookingId) continue;
     if (b.status === 'cancelled') continue;
+    if (isExpiredPendingPayment(b, nowMs)) continue;
     occupied.add(b.slotId);
     if (b.overtimeAdded && b.overtimeLockedSlotId) {
       occupied.add(b.overtimeLockedSlotId);
@@ -140,7 +153,32 @@ export function getOccupiedSlotIds(bookings: BookingRecord[], excludeBookingId?:
   return occupied;
 }
 
+/** 清理已超過 5 分鐘未完成付款的 pending_payment 訂單，馬上釋出 Postgres UNIQUE 鎖 */
+export async function releaseExpiredPendingBookings(): Promise<void> {
+  const cutoffIso = new Date(Date.now() - PENDING_PAYMENT_TIMEOUT_MS).toISOString();
+  if (IS_SUPABASE_CONFIGURED && supabase) {
+    await supabase
+      .from('bookings')
+      .update({ status: 'cancelled', updated_at: new Date().toISOString() })
+      .eq('status', 'pending_payment')
+      .lt('created_at', cutoffIso);
+    return;
+  }
+  const all = loadLocalBookings();
+  let changed = false;
+  const nowMs = Date.now();
+  const next = all.map((b) => {
+    if (isExpiredPendingPayment(b, nowMs)) {
+      changed = true;
+      return { ...b, status: 'cancelled' as const, updatedAt: new Date().toISOString() };
+    }
+    return b;
+  });
+  if (changed) saveLocalBookings(next);
+}
+
 export async function fetchAllBookings(): Promise<BookingRecord[]> {
+  await releaseExpiredPendingBookings();
   if (IS_SUPABASE_CONFIGURED && supabase) {
     const { data, error } = await supabase
       .from('bookings')
@@ -150,6 +188,28 @@ export async function fetchAllBookings(): Promise<BookingRecord[]> {
     return (data ?? []).map(rowToBooking);
   }
   return loadLocalBookings().sort((a, b) => a.startIso.localeCompare(b.startIso));
+}
+
+/** 送出顧客回饋表單（同步寫回 Supabase 與 Notion 心得回饋欄） */
+export async function submitBookingFeedback(
+  bookingId: string,
+  rating: number,
+  feedback: string
+): Promise<void> {
+  const cleanText = feedback.trim();
+  if (!cleanText) throw new Error('請填寫您的心得回饋');
+  if (IS_SUPABASE_CONFIGURED && supabase) {
+    const { data, error } = await supabase.functions.invoke('submit-feedback', {
+      body: { bookingId, rating, feedback: cleanText },
+    });
+    if (error || data?.error) {
+      throw new Error(error?.message || data?.error || '送出回饋失敗，請稍後再試');
+    }
+    return;
+  }
+  // 本機模擬模式：存進 localStorage
+  const key = `hd_booking_feedback_${bookingId}`;
+  localStorage.setItem(key, JSON.stringify({ rating, feedback: cleanText, submittedAt: new Date().toISOString() }));
 }
 
 /** 背景單向同步指定預約至共用 Notion DB（不阻塞前端操作） */

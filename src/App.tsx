@@ -6,6 +6,7 @@ import { BookingFormView } from './components/BookingFormView';
 import { CustomerMyBookingsView } from './components/CustomerMyBookingsView';
 import { TeacherDashboardView } from './components/TeacherDashboardView';
 import { HelperDashboardView } from './components/HelperDashboardView';
+import { FeedbackView } from './components/FeedbackView';
 
 const PIN_VICTOR = (import.meta.env.VITE_STAFF_PIN_VICTOR || '1111').trim();
 const PIN_MENDY = (import.meta.env.VITE_STAFF_PIN_MENDY || '2222').trim();
@@ -16,6 +17,15 @@ export function App() {
   const [bookings, setBookings] = useState<BookingRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [myBookingEmail, setMyBookingEmail] = useState('');
+  const [feedbackBookingId, setFeedbackBookingId] = useState<string | null>(() => {
+    const params = new URLSearchParams(window.location.search);
+    const fbId = params.get('feedback');
+    if (fbId) {
+      window.history.replaceState({}, '', window.location.pathname);
+      return fbId;
+    }
+    return null;
+  });
   const [payuniCallback, setPayuniCallback] = useState<{
     type: 'return' | 'cancel';
     bookingId: string;
@@ -129,6 +139,12 @@ export function App() {
       <main className="main-content">
         {loading ? (
           <div className="card empty-box">載入排程中…</div>
+        ) : feedbackBookingId ? (
+          <FeedbackView
+            bookingId={feedbackBookingId}
+            booking={bookings.find((b) => b.id === feedbackBookingId) ?? null}
+            onDone={() => setFeedbackBookingId(null)}
+          />
         ) : view === 'customer_book' ? (
           <BookingFormView
             bookings={bookings}
@@ -145,6 +161,7 @@ export function App() {
             bookings={bookings}
             initialEmail={myBookingEmail}
             onChanged={reload}
+            onOpenFeedback={(id) => setFeedbackBookingId(id)}
           />
         ) : view === 'teacher' ? (
           authedTeacher ? (

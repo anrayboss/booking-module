@@ -9,7 +9,7 @@ import {
   TeacherId,
   TEACHERS,
 } from '../types/booking';
-import { getSlotsFor } from '../data/schedule';
+import { getSlotsFor, SLOT_BY_ID } from '../data/schedule';
 import {
   createBooking,
   getOccupiedSlotIds,
@@ -18,6 +18,8 @@ import {
   switchFailedBookingToCash,
 } from '../services/bookingStore';
 import { IS_SUPABASE_CONFIGURED } from '../services/supabaseClient';
+
+type FormStep = 1 | 2 | 3 | 4 | 5;
 
 export function BookingFormView({
   bookings,
@@ -32,6 +34,8 @@ export function BookingFormView({
   payuniCallback?: { type: 'return' | 'cancel'; bookingId: string } | null;
   onClearPayuniCallback?: () => void;
 }) {
+  const [activeStep, setActiveStep] = useState<FormStep | null>(1);
+
   const [teacherId, setTeacherId] = useState<TeacherId>('victor');
   const [date, setDate] = useState<EventDate>('2027-01-02');
   const [selectedSlotId, setSelectedSlotId] = useState<string>('');
@@ -86,24 +90,35 @@ export function BookingFormView({
     return getSlotsFor(teacherId, date).filter((s) => !occupiedIds.has(s.id));
   }, [teacherId, date, occupiedIds]);
 
+  const selectedSlot = selectedSlotId ? SLOT_BY_ID[selectedSlotId] : null;
+  const dateLabel = EVENT_DATES.find((d) => d.date === date)?.label ?? date;
+
+  const toggleStep = (step: FormStep) => {
+    setActiveStep((prev) => (prev === step ? null : step));
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
 
     if (!selectedSlotId) {
-      setErrorMsg('請先選擇一個可預約時段');
+      setErrorMsg('請先完成「2. 選擇可預約時段」');
+      setActiveStep(2);
       return;
     }
     if (!nickname.trim() || !email.trim() || !phone.trim()) {
-      setErrorMsg('請完整填寫稱呼、Email 與聯絡電話');
+      setErrorMsg('請在「4. 個人與出生資料」完整填寫稱呼、Email 與聯絡電話');
+      setActiveStep(4);
       return;
     }
     if (serviceType === 'reading' && (!birthDate || !birthTime || !birthCity.trim())) {
-      setErrorMsg('人類設計解讀請完整填寫出生日期、時間與城市');
+      setErrorMsg('人類設計解讀請在「4. 個人與出生資料」完整填寫出生日期、時間與城市');
+      setActiveStep(4);
       return;
     }
     if (isProxy && (!proxyName.trim() || !proxyEmail.trim() || !proxyPhone.trim())) {
-      setErrorMsg('代報名請完整填寫代報名者的稱呼、Email 與聯絡電話');
+      setErrorMsg('代報名請在「5. 付款方式與代報名」完整填寫代報名者聯絡方式');
+      setActiveStep(5);
       return;
     }
 
@@ -149,7 +164,6 @@ export function BookingFormView({
       if (outcome === 'success') {
         setConfirmedBooking(updated);
       } else {
-        // 棄單／付款失敗：時段已馬上釋出，進入引導畫面
         setPaymentFailedBooking(updated);
       }
     } catch (err) {
@@ -175,7 +189,7 @@ export function BookingFormView({
     }
   };
 
-  // 1. 線上付款模擬頁（正式接上 PayUni Edge Function 後會直接跳轉 PayUni UPP 收銀台）
+  // 1. PayUni 線上付款頁
   if (pendingBooking) {
     return (
       <section className="card">
@@ -189,7 +203,7 @@ export function BookingFormView({
           <strong>NT${pendingBooking.basePrice}</strong>
         </p>
         <p className="notice">
-          若中途取消或付款失敗，系統將<strong>馬上釋出此時段</strong>。預約完成不予更改時段；現場持實體折抵券將退還 NT$100 現金。
+          若中途取消或超過 <strong>5 分鐘</strong>未完成付款，系統將<strong>自動釋出此時段</strong>。預約完成不予更改時段；現場持實體折抵券將退還 NT$100 現金。
         </p>
         {errorMsg && <div className="alert-error">{errorMsg}</div>}
         <div className="stack-gap">
@@ -339,6 +353,7 @@ export function BookingFormView({
             onClick={() => {
               setConfirmedBooking(null);
               setQuestion('');
+              setActiveStep(1);
             }}
           >
             ＋ 再預約另一場
@@ -349,245 +364,385 @@ export function BookingFormView({
   }
 
   return (
-    <form className="card" onSubmit={handleSubmit}>
-      <h2 className="section-title">1. 選擇老師與日期</h2>
-      <div className="seg-row">
-        {(['victor', 'mendy'] as TeacherId[]).map((tid) => (
-          <button
-            key={tid}
-            type="button"
-            className={`seg-btn ${teacherId === tid ? 'seg-btn--active' : ''}`}
-            onClick={() => {
-              setTeacherId(tid);
-              setSelectedSlotId('');
-            }}
-          >
-            {TEACHERS[tid].name} 老師
-          </button>
-        ))}
-      </div>
-
-      <div className="seg-row" style={{ marginTop: 8 }}>
-        {EVENT_DATES.map((d) => (
-          <button
-            key={d.date}
-            type="button"
-            className={`seg-btn ${date === d.date ? 'seg-btn--active' : ''}`}
-            onClick={() => {
-              setDate(d.date);
-              setSelectedSlotId('');
-            }}
-          >
-            <div>{d.label}</div>
-            <small>{d.hours}</small>
-          </button>
-        ))}
-      </div>
-
-      <h2 className="section-title" style={{ marginTop: 20 }}>
-        2. 選擇可預約時段（已預約自動隱藏，剩餘 {availableSlots.length} 組）
-      </h2>
-      {availableSlots.length === 0 ? (
-        <div className="empty-box">此日期所有時段皆已約滿，請切換其他日期或老師。</div>
-      ) : (
-        <div className="slot-grid">
-          {availableSlots.map((slot) => (
+    <form className="stack-gap" onSubmit={handleSubmit} noValidate>
+      {/* Step 1：選擇老師與日期（互斥展開） */}
+      <section className={`accordion-card ${activeStep === 1 ? 'accordion-card--open' : ''}`}>
+        <button type="button" className="accordion-head" onClick={() => toggleStep(1)}>
+          <span className="accordion-head__title">1. 選擇老師與日期</span>
+          <span className="accordion-head__val">
+            {TEACHERS[teacherId].name} · {dateLabel} {activeStep === 1 ? '▾' : '▸'}
+          </span>
+        </button>
+        {activeStep === 1 && (
+          <div className="accordion-body">
+            <div className="seg-row">
+              {(['victor', 'mendy'] as TeacherId[]).map((tid) => (
+                <button
+                  key={tid}
+                  type="button"
+                  className={`seg-btn ${teacherId === tid ? 'seg-btn--active' : ''}`}
+                  onClick={() => {
+                    setTeacherId(tid);
+                    setSelectedSlotId('');
+                  }}
+                >
+                  {TEACHERS[tid].name} 老師
+                </button>
+              ))}
+            </div>
+            <div className="seg-row" style={{ marginTop: 8 }}>
+              {EVENT_DATES.map((d) => (
+                <button
+                  key={d.date}
+                  type="button"
+                  className={`seg-btn ${date === d.date ? 'seg-btn--active' : ''}`}
+                  onClick={() => {
+                    setDate(d.date);
+                    setSelectedSlotId('');
+                  }}
+                >
+                  <div>{d.label}</div>
+                  <small>{d.hours}</small>
+                </button>
+              ))}
+            </div>
             <button
-              key={slot.id}
               type="button"
-              className={`slot-btn ${selectedSlotId === slot.id ? 'slot-btn--active' : ''}`}
-              onClick={() => setSelectedSlotId(slot.id)}
+              className="btn btn--ghost btn--sm accordion-next"
+              onClick={() => setActiveStep(2)}
             >
-              {slot.startLabel}
+              下一步：選擇時段 →
             </button>
-          ))}
-        </div>
-      )}
-
-      <h2 className="section-title" style={{ marginTop: 20 }}>
-        3. 選擇服務項目
-      </h2>
-      <div className="stack-gap">
-        {(['reading', 'ear_rental'] as ServiceType[]).map((st) => {
-          const item = SERVICE_CATALOG[st];
-          return (
-            <label
-              key={st}
-              className={`radio-card ${serviceType === st ? 'radio-card--active' : ''}`}
-            >
-              <input
-                type="radio"
-                name="serviceType"
-                checked={serviceType === st}
-                onChange={() => setServiceType(st)}
-              />
-              <div>
-                <div className="radio-card__title">
-                  {item.label} <span>NT${item.price}</span>
-                </div>
-                <div className="radio-card__sub">{item.subtitle}</div>
-              </div>
-            </label>
-          );
-        })}
-      </div>
-
-      <h2 className="section-title" style={{ marginTop: 20 }}>
-        4. 填寫個人與出生資料
-      </h2>
-      <div className="field-grid">
-        <label className="field">
-          <span>稱呼 *</span>
-          <input
-            type="text"
-            required
-            placeholder="現場稱呼或暱稱"
-            value={nickname}
-            onChange={(e) => setNickname(e.target.value)}
-          />
-        </label>
-        <label className="field">
-          <span>Email（接收提醒與修改連結）*</span>
-          <input
-            type="email"
-            required
-            placeholder="you@example.com"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-        </label>
-        <label className="field">
-          <span>聯絡電話 *</span>
-          <input
-            type="tel"
-            required
-            placeholder="09xx-xxx-xxx"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-          />
-        </label>
-      </div>
-
-      <div className="field-grid field-grid--3" style={{ marginTop: 10 }}>
-        <label className="field">
-          <span>西元出生日期{serviceType === 'reading' ? ' *' : ''}</span>
-          <input
-            type="date"
-            required={serviceType === 'reading'}
-            value={birthDate}
-            onChange={(e) => setBirthDate(e.target.value)}
-          />
-        </label>
-        <label className="field">
-          <span>出生時間{serviceType === 'reading' ? ' *' : ''}</span>
-          <input
-            type="time"
-            required={serviceType === 'reading'}
-            value={birthTime}
-            onChange={(e) => setBirthTime(e.target.value)}
-          />
-        </label>
-        <label className="field">
-          <span>出生城市{serviceType === 'reading' ? ' *' : ''}</span>
-          <input
-            type="text"
-            required={serviceType === 'reading'}
-            placeholder="例如：台北"
-            value={birthCity}
-            onChange={(e) => setBirthCity(e.target.value)}
-          />
-        </label>
-      </div>
-
-      <label className="field" style={{ marginTop: 10 }}>
-        <span>想問的問題</span>
-        <textarea
-          rows={3}
-          placeholder="先寫下想聊的方向，現場 15 分鐘更聚焦！"
-          value={question}
-          onChange={(e) => setQuestion(e.target.value)}
-        />
-      </label>
-
-      <h2 className="section-title" style={{ marginTop: 20 }}>
-        5. 付款方式
-      </h2>
-      <div className="seg-row">
-        <button
-          type="button"
-          className={`seg-btn ${paymentMethod === 'online' ? 'seg-btn--active' : ''}`}
-          onClick={() => setPaymentMethod('online')}
-        >
-          💳 線上付款（推薦・PayUni）
-        </button>
-        <button
-          type="button"
-          className={`seg-btn ${paymentMethod === 'cash' ? 'seg-btn--active' : ''}`}
-          onClick={() => setPaymentMethod('cash')}
-        >
-          💵 現場付現
-        </button>
-      </div>
-      <p className="hint-text">
-        鼓勵優先線上付款保留席次；現場持實體折抵券將退還 NT$100 現金。預約完成不予更改時段。
-      </p>
-
-      {/* 最底下：代報名展開區塊 */}
-      <div className="proxy-box">
-        <label className="checkbox-row">
-          <input
-            type="checkbox"
-            checked={isProxy}
-            onChange={(e) => setIsProxy(e.target.checked)}
-          />
-          <span>代報名嗎？打勾填寫代報名者聯絡方式（代報名者亦須現場報到）</span>
-        </label>
-
-        {isProxy && (
-          <div className="field-grid" style={{ marginTop: 10 }}>
-            <label className="field">
-              <span>代報名者稱呼 *</span>
-              <input
-                type="text"
-                required
-                placeholder="代報名者姓名／暱稱"
-                value={proxyName}
-                onChange={(e) => setProxyName(e.target.value)}
-              />
-            </label>
-            <label className="field">
-              <span>代報名者 Email *</span>
-              <input
-                type="email"
-                required
-                placeholder="proxy@example.com"
-                value={proxyEmail}
-                onChange={(e) => setProxyEmail(e.target.value)}
-              />
-            </label>
-            <label className="field">
-              <span>代報名者聯絡電話 *</span>
-              <input
-                type="tel"
-                required
-                placeholder="09xx-xxx-xxx"
-                value={proxyPhone}
-                onChange={(e) => setProxyPhone(e.target.value)}
-              />
-            </label>
           </div>
         )}
-      </div>
+      </section>
 
-      {errorMsg && <div className="alert-error">{errorMsg}</div>}
+      {/* Step 2：選擇可預約時段（互斥展開） */}
+      <section className={`accordion-card ${activeStep === 2 ? 'accordion-card--open' : ''}`}>
+        <button type="button" className="accordion-head" onClick={() => toggleStep(2)}>
+          <span className="accordion-head__title">2. 選擇可預約時段（剩 {availableSlots.length} 組）</span>
+          <span className={`accordion-head__val ${selectedSlot ? '' : 'accordion-head__val--empty'}`}>
+            {selectedSlot ? `${selectedSlot.startLabel}–${selectedSlot.endLabel}` : '尚未選擇'}{' '}
+            {activeStep === 2 ? '▾' : '▸'}
+          </span>
+        </button>
+        {activeStep === 2 && (
+          <div className="accordion-body">
+            {availableSlots.length === 0 ? (
+              <div className="empty-box">此日期所有時段皆已約滿，請切換其他日期或老師。</div>
+            ) : (
+              <div className="slot-grid">
+                {availableSlots.map((slot) => (
+                  <button
+                    key={slot.id}
+                    type="button"
+                    className={`slot-btn ${selectedSlotId === slot.id ? 'slot-btn--active' : ''}`}
+                    onClick={() => {
+                      setSelectedSlotId(slot.id);
+                      setActiveStep(3);
+                    }}
+                  >
+                    {slot.startLabel}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </section>
 
-      <button type="submit" className="btn btn--primary btn--lg" disabled={submitting}>
-        {submitting
-          ? '處理中…'
-          : paymentMethod === 'online'
-            ? `送出並前往 PayUni 付款（NT$${SERVICE_CATALOG[serviceType].price}）`
-            : `確認預約（現場付現 NT$${SERVICE_CATALOG[serviceType].price}）`}
-      </button>
+      {/* Step 3：選擇服務項目（互斥展開） */}
+      <section className={`accordion-card ${activeStep === 3 ? 'accordion-card--open' : ''}`}>
+        <button type="button" className="accordion-head" onClick={() => toggleStep(3)}>
+          <span className="accordion-head__title">3. 選擇服務項目</span>
+          <span className="accordion-head__val">
+            {SERVICE_CATALOG[serviceType].label} NT${SERVICE_CATALOG[serviceType].price}{' '}
+            {activeStep === 3 ? '▾' : '▸'}
+          </span>
+        </button>
+        {activeStep === 3 && (
+          <div className="accordion-body stack-gap">
+            {(['reading', 'ear_rental'] as ServiceType[]).map((st) => {
+              const item = SERVICE_CATALOG[st];
+              return (
+                <label
+                  key={st}
+                  className={`radio-card ${serviceType === st ? 'radio-card--active' : ''}`}
+                >
+                  <input
+                    id={`service-${st}`}
+                    type="radio"
+                    name="serviceType"
+                    checked={serviceType === st}
+                    onChange={() => setServiceType(st)}
+                  />
+                  <div>
+                    <div className="radio-card__title">
+                      {item.label} <span>NT${item.price}</span>
+                    </div>
+                    <div className="radio-card__sub">{item.subtitle}</div>
+                  </div>
+                </label>
+              );
+            })}
+            <button
+              type="button"
+              className="btn btn--ghost btn--sm accordion-next"
+              onClick={() => setActiveStep(4)}
+            >
+              下一步：填寫個人與出生資料 →
+            </button>
+          </div>
+        )}
+      </section>
+
+      {/* Step 4：填寫個人與出生資料（互斥展開） */}
+      <section className={`accordion-card ${activeStep === 4 ? 'accordion-card--open' : ''}`}>
+        <button type="button" className="accordion-head" onClick={() => toggleStep(4)}>
+          <span className="accordion-head__title">4. 個人與出生資料</span>
+          <span className={`accordion-head__val ${nickname.trim() ? '' : 'accordion-head__val--empty'}`}>
+            {nickname.trim() ? `${nickname.trim()}${birthDate ? ` · ${birthDate}` : ''}` : '尚未填寫'}{' '}
+            {activeStep === 4 ? '▾' : '▸'}
+          </span>
+        </button>
+        {activeStep === 4 && (
+          <div className="accordion-body">
+            <div className="field-grid">
+              <label className="field" htmlFor="bk-nickname">
+                <span>稱呼 *</span>
+                <input
+                  id="bk-nickname"
+                  name="nickname"
+                  type="text"
+                  required
+                  placeholder="現場稱呼或暱稱"
+                  value={nickname}
+                  onChange={(e) => setNickname(e.target.value)}
+                />
+              </label>
+              <label className="field" htmlFor="bk-email">
+                <span>Email（接收提醒與修改連結）*</span>
+                <input
+                  id="bk-email"
+                  name="email"
+                  type="email"
+                  required
+                  placeholder="you@example.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+              </label>
+              <label className="field" htmlFor="bk-phone">
+                <span>聯絡電話 *</span>
+                <input
+                  id="bk-phone"
+                  name="phone"
+                  type="tel"
+                  required
+                  placeholder="09xx-xxx-xxx"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                />
+              </label>
+            </div>
+
+            <div className="field-grid field-grid--3" style={{ marginTop: 10 }}>
+              <label className="field" htmlFor="bk-birth-date">
+                <span>西元出生日期{serviceType === 'reading' ? ' *' : ''}</span>
+                <input
+                  id="bk-birth-date"
+                  name="birthDate"
+                  type="date"
+                  required={serviceType === 'reading'}
+                  value={birthDate}
+                  onChange={(e) => setBirthDate(e.target.value)}
+                />
+              </label>
+              <label className="field" htmlFor="bk-birth-time">
+                <span>出生時間{serviceType === 'reading' ? ' *' : ''}</span>
+                <input
+                  id="bk-birth-time"
+                  name="birthTime"
+                  type="time"
+                  required={serviceType === 'reading'}
+                  value={birthTime}
+                  onChange={(e) => setBirthTime(e.target.value)}
+                />
+              </label>
+              <label className="field" htmlFor="bk-birth-city">
+                <span>出生城市{serviceType === 'reading' ? ' *' : ''}</span>
+                <input
+                  id="bk-birth-city"
+                  name="birthCity"
+                  type="text"
+                  required={serviceType === 'reading'}
+                  placeholder="例如：台北"
+                  value={birthCity}
+                  onChange={(e) => setBirthCity(e.target.value)}
+                />
+              </label>
+            </div>
+
+            <label className="field" htmlFor="bk-question" style={{ marginTop: 10 }}>
+              <span>想問的問題</span>
+              <textarea
+                id="bk-question"
+                name="question"
+                rows={3}
+                placeholder="先寫下想聊的方向，現場 15 分鐘更聚焦！"
+                value={question}
+                onChange={(e) => setQuestion(e.target.value)}
+              />
+            </label>
+
+            <button
+              type="button"
+              className="btn btn--ghost btn--sm accordion-next"
+              onClick={() => setActiveStep(5)}
+            >
+              下一步：選擇付款方式 →
+            </button>
+          </div>
+        )}
+      </section>
+
+      {/* Step 5：付款方式與代報名（互斥展開） */}
+      <section className={`accordion-card ${activeStep === 5 ? 'accordion-card--open' : ''}`}>
+        <button type="button" className="accordion-head" onClick={() => toggleStep(5)}>
+          <span className="accordion-head__title">5. 付款方式與代報名</span>
+          <span className="accordion-head__val">
+            {paymentMethod === 'online' ? '線上付款' : '現場付現'}
+            {isProxy ? ' · 代報名' : ''} {activeStep === 5 ? '▾' : '▸'}
+          </span>
+        </button>
+        {activeStep === 5 && (
+          <div className="accordion-body">
+            <div className="seg-row">
+              <button
+                type="button"
+                className={`seg-btn ${paymentMethod === 'online' ? 'seg-btn--active' : ''}`}
+                onClick={() => setPaymentMethod('online')}
+              >
+                💳 線上付款（推薦・PayUni）
+              </button>
+              <button
+                type="button"
+                className={`seg-btn ${paymentMethod === 'cash' ? 'seg-btn--active' : ''}`}
+                onClick={() => setPaymentMethod('cash')}
+              >
+                💵 現場付現
+              </button>
+            </div>
+            <p className="hint-text">
+              鼓勵優先線上付款保留席次（逾 5 分鐘未付完自動釋出）；現場持實體折抵券將退還 NT$100 現金。預約完成不予更改時段。
+            </p>
+
+            <div className="proxy-box">
+              <label className="checkbox-row" htmlFor="bk-is-proxy">
+                <input
+                  id="bk-is-proxy"
+                  name="isProxy"
+                  type="checkbox"
+                  checked={isProxy}
+                  onChange={(e) => setIsProxy(e.target.checked)}
+                />
+                <span>代報名嗎？打勾填寫代報名者聯絡方式（代報名者亦須現場報到）</span>
+              </label>
+
+              {isProxy && (
+                <div className="field-grid" style={{ marginTop: 10 }}>
+                  <label className="field" htmlFor="bk-proxy-name">
+                    <span>代報名者稱呼 *</span>
+                    <input
+                      id="bk-proxy-name"
+                      name="proxyName"
+                      type="text"
+                      required
+                      placeholder="代報名者姓名／暱稱"
+                      value={proxyName}
+                      onChange={(e) => setProxyName(e.target.value)}
+                    />
+                  </label>
+                  <label className="field" htmlFor="bk-proxy-email">
+                    <span>代報名者 Email *</span>
+                    <input
+                      id="bk-proxy-email"
+                      name="proxyEmail"
+                      type="email"
+                      required
+                      placeholder="proxy@example.com"
+                      value={proxyEmail}
+                      onChange={(e) => setProxyEmail(e.target.value)}
+                    />
+                  </label>
+                  <label className="field" htmlFor="bk-proxy-phone">
+                    <span>代報名者聯絡電話 *</span>
+                    <input
+                      id="bk-proxy-phone"
+                      name="proxyPhone"
+                      type="tel"
+                      required
+                      placeholder="09xx-xxx-xxx"
+                      value={proxyPhone}
+                      onChange={(e) => setProxyPhone(e.target.value)}
+                    />
+                  </label>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* 送出前五點選擇文字確認摘要 */}
+      <section className="card confirm-summary-card">
+        <div className="confirm-summary__title">請核對您的預約內容</div>
+        <ul className="confirm-summary__list">
+          <li>
+            <span>1. 老師與日期</span>
+            <strong>
+              {TEACHERS[teacherId].name} 老師 · {dateLabel}
+            </strong>
+          </li>
+          <li>
+            <span>2. 預約時段</span>
+            <strong className={selectedSlot ? '' : 'text-warn'}>
+              {selectedSlot ? `${selectedSlot.startLabel}–${selectedSlot.endLabel}` : '尚未選擇時段'}
+            </strong>
+          </li>
+          <li>
+            <span>3. 服務項目</span>
+            <strong>
+              {SERVICE_CATALOG[serviceType].label}（NT${SERVICE_CATALOG[serviceType].price}）
+            </strong>
+          </li>
+          <li>
+            <span>4. 個人與出生</span>
+            <strong>
+              {nickname.trim() || '未填稱呼'}
+              {phone.trim() ? ` / ${phone.trim()}` : ''}
+              {birthDate ? ` · ${birthDate} ${birthTime || ''} ${birthCity}` : ''}
+            </strong>
+          </li>
+          <li>
+            <span>5. 付款與備註</span>
+            <strong>
+              {paymentMethod === 'online' ? '線上付款（PayUni）' : '現場付現'}
+              {isProxy ? ` · 代報名（${proxyName.trim() || '未填'}）` : ''}
+            </strong>
+          </li>
+        </ul>
+
+        {errorMsg && <div className="alert-error">{errorMsg}</div>}
+
+        <button type="submit" className="btn btn--primary btn--lg" disabled={submitting}>
+          {submitting
+            ? '處理中…'
+            : paymentMethod === 'online'
+              ? `無誤，送出並前往 PayUni 付款（NT$${SERVICE_CATALOG[serviceType].price}）`
+              : `無誤，確認預約（現場付現 NT$${SERVICE_CATALOG[serviceType].price}）`}
+        </button>
+      </section>
     </form>
   );
 }

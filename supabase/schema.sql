@@ -61,6 +61,11 @@ create table if not exists public.bookings (
   feedback_0h_sent_at timestamptz,
   feedback_24h_sent_at timestamptz,
 
+  -- 顧客心得回饋
+  feedback_rating integer check (feedback_rating between 1 and 5),
+  feedback_text text,
+  feedback_submitted_at timestamptz,
+
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
