@@ -1,0 +1,534 @@
+import { useMemo, useState } from 'react';
+import {
+  BookingRecord,
+  EVENT_DATES,
+  EventDate,
+  PaymentMethod,
+  SERVICE_CATALOG,
+  ServiceType,
+  TeacherId,
+  TEACHERS,
+} from '../types/booking';
+import { getSlotsFor } from '../data/schedule';
+import {
+  createBooking,
+  getOccupiedSlotIds,
+  resolveOnlinePayment,
+  switchFailedBookingToCash,
+} from '../services/bookingStore';
+import { IS_SUPABASE_CONFIGURED } from '../services/supabaseClient';
+
+export function BookingFormView({
+  bookings,
+  onChanged,
+  onGoMyBookings,
+}: {
+  bookings: BookingRecord[];
+  onChanged: () => Promise<void>;
+  onGoMyBookings: (email?: string) => void;
+}) {
+  const [teacherId, setTeacherId] = useState<TeacherId>('victor');
+  const [date, setDate] = useState<EventDate>('2027-01-02');
+  const [selectedSlotId, setSelectedSlotId] = useState<string>('');
+  const [serviceType, setServiceType] = useState<ServiceType>('reading');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('online');
+
+  const [nickname, setNickname] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [birthDate, setBirthDate] = useState('');
+  const [birthTime, setBirthTime] = useState('');
+  const [birthCity, setBirthCity] = useState('台北');
+  const [question, setQuestion] = useState('');
+
+  const [isProxy, setIsProxy] = useState(false);
+  const [proxyName, setProxyName] = useState('');
+  const [proxyEmail, setProxyEmail] = useState('');
+  const [proxyPhone, setProxyPhone] = useState('');
+
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  // 付款模擬／失敗引導狀態
+  const [pendingBooking, setPendingBooking] = useState<BookingRecord | null>(null);
+  const [paymentFailedBooking, setPaymentFailedBooking] = useState<BookingRecord | null>(null);
+  const [confirmedBooking, setConfirmedBooking] = useState<BookingRecord | null>(null);
+
+  const occupiedIds = useMemo(() => getOccupiedSlotIds(bookings), [bookings]);
+  const availableSlots = useMemo(() => {
+    return getSlotsFor(teacherId, date).filter((s) => !occupiedIds.has(s.id));
+  }, [teacherId, date, occupiedIds]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg('');
+
+    if (!selectedSlotId) {
+      setErrorMsg('請先選擇一個可預約時段');
+      return;
+    }
+    if (!nickname.trim() || !email.trim() || !phone.trim()) {
+      setErrorMsg('請完整填寫稱呼、Email 與聯絡電話');
+      return;
+    }
+    if (serviceType === 'reading' && (!birthDate || !birthTime || !birthCity.trim())) {
+      setErrorMsg('人類設計解讀請完整填寫出生日期、時間與城市');
+      return;
+    }
+    if (isProxy && (!proxyName.trim() || !proxyEmail.trim() || !proxyPhone.trim())) {
+      setErrorMsg('代報名請完整填寫代報名者的稱呼、Email 與聯絡電話');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const created = await createBooking({
+        slotId: selectedSlotId,
+        nickname,
+        email,
+        phone,
+        serviceType,
+        birthInfo: { birthDate, birthTime, birthCity },
+        question,
+        isProxy,
+        proxyInfo: isProxy
+          ? { name: proxyName.trim(), email: proxyEmail.trim().toLowerCase(), phone: proxyPhone.trim() }
+          : null,
+        paymentMethod,
+      });
+      await onChanged();
+      setSelectedSlotId('');
+
+      if (paymentMethod === 'online') {
+        setPendingBooking(created);
+      } else {
+        setConfirmedBooking(created);
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : '預約失敗，請稍後再試');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handlePaymentOutcome = async (outcome: 'success' | 'failed' | 'abandoned') => {
+    if (!pendingBooking) return;
+    setSubmitting(true);
+    setErrorMsg('');
+    try {
+      const updated = await resolveOnlinePayment(pendingBooking.id, outcome);
+      await onChanged();
+      setPendingBooking(null);
+      if (outcome === 'success') {
+        setConfirmedBooking(updated);
+      } else {
+        // 棄單／付款失敗：時段已馬上釋出，進入引導畫面
+        setPaymentFailedBooking(updated);
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : '處理付款狀態失敗');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleRetryCash = async () => {
+    if (!paymentFailedBooking) return;
+    setSubmitting(true);
+    setErrorMsg('');
+    try {
+      const switched = await switchFailedBookingToCash(paymentFailedBooking.id);
+      await onChanged();
+      setPaymentFailedBooking(null);
+      setConfirmedBooking(switched);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : '改約付現失敗');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // 1. 線上付款模擬頁（正式接上 PayUni Edge Function 後會直接跳轉 PayUni UPP 收銀台）
+  if (pendingBooking) {
+    return (
+      <section className="card">
+        <div className="badge badge--warn">PayUni 線上付款{IS_SUPABASE_CONFIGURED ? '' : '（本機模擬）'}</div>
+        <h2 className="section-title">前往 PayUni 完成付款</h2>
+        <p className="muted">
+          老師：{TEACHERS[pendingBooking.teacherId].name}｜{pendingBooking.date} {pendingBooking.startLabel}–
+          {pendingBooking.endLabel}
+          <br />
+          服務：{SERVICE_CATALOG[pendingBooking.serviceType].label}｜應付金額：
+          <strong>NT${pendingBooking.basePrice}</strong>
+        </p>
+        <p className="notice">
+          若中途取消或付款失敗，系統將<strong>馬上釋出此時段</strong>。預約完成不予更改時段；現場持實體折抵券將退還 NT$100 現金。
+        </p>
+        {errorMsg && <div className="alert-error">{errorMsg}</div>}
+        <div className="stack-gap">
+          <button
+            type="button"
+            className="btn btn--primary"
+            disabled={submitting}
+            onClick={() => handlePaymentOutcome('success')}
+          >
+            ✅ 模擬 PayUni 付款成功
+          </button>
+          <button
+            type="button"
+            className="btn btn--danger"
+            disabled={submitting}
+            onClick={() => handlePaymentOutcome('failed')}
+          >
+            ❌ 模擬付款失敗（馬上釋出時段）
+          </button>
+          <button
+            type="button"
+            className="btn btn--ghost"
+            disabled={submitting}
+            onClick={() => handlePaymentOutcome('abandoned')}
+          >
+            ↩️ 取消跳出（馬上釋出時段）
+          </button>
+        </div>
+      </section>
+    );
+  }
+
+  // 2. 付款失敗／棄單引導頁
+  if (paymentFailedBooking) {
+    return (
+      <section className="card">
+        <div className="badge badge--danger">未完成付款 · 時段已即時釋出</div>
+        <h2 className="section-title">付款未完成，別擔心！</h2>
+        <p className="muted">
+          您的資料仍已保留，原時段（{paymentFailedBooking.date} {paymentFailedBooking.startLabel}）已馬上釋出。您可以直接改選「現場付現」立刻鎖回原時段（若尚未被訂走），或返回重新挑選時段。
+        </p>
+        {errorMsg && <div className="alert-error">{errorMsg}</div>}
+        <div className="stack-gap">
+          <button
+            type="button"
+            className="btn btn--primary"
+            disabled={submitting}
+            onClick={handleRetryCash}
+          >
+            💵 改為「現場付現」並重新鎖定原時段
+          </button>
+          <button
+            type="button"
+            className="btn btn--ghost"
+            onClick={() => {
+              setPaymentFailedBooking(null);
+              setErrorMsg('');
+            }}
+          >
+            🔄 返回重選時段／重新線上付款
+          </button>
+        </div>
+      </section>
+    );
+  }
+
+  // 3. 預約成功頁
+  if (confirmedBooking) {
+    return (
+      <section className="card">
+        <div className="badge badge--ok">預約成功</div>
+        <h2 className="section-title">已為您保留時段 ✨</h2>
+        <div className="summary-box">
+          <div>
+            <span>預約老師</span>
+            <strong>{TEACHERS[confirmedBooking.teacherId].name}</strong>
+          </div>
+          <div>
+            <span>預約時段</span>
+            <strong>
+              {confirmedBooking.date} {confirmedBooking.startLabel}–{confirmedBooking.endLabel}
+            </strong>
+          </div>
+          <div>
+            <span>預約服務</span>
+            <strong>
+              {SERVICE_CATALOG[confirmedBooking.serviceType].label}（NT${confirmedBooking.basePrice}）
+            </strong>
+          </div>
+          <div>
+            <span>付款方式</span>
+            <strong>
+              {confirmedBooking.paymentMethod === 'online'
+                ? '已線上付款（PayUni）'
+                : '現場付現（請直接付款給預約老師）'}
+            </strong>
+          </div>
+        </div>
+        <p className="notice">
+          系統將於預約前 <strong>60 分鐘、30 分鐘</strong>寄送 Email 提醒；結束後與 <strong>24 小時後</strong>寄送回饋表單。
+          <br />
+          ※ 預約完成不予更改時段；若已線上付款但缺席／取消，一律於市集結束後統一退款。
+        </p>
+        <div className="stack-gap">
+          <button
+            type="button"
+            className="btn btn--primary"
+            onClick={() => onGoMyBookings(confirmedBooking.email)}
+          >
+            📋 查看我的預約（可編輯聯絡方式／出生資料限改一次）
+          </button>
+          <button
+            type="button"
+            className="btn btn--ghost"
+            onClick={() => {
+              setConfirmedBooking(null);
+              setQuestion('');
+            }}
+          >
+            ＋ 再預約另一場
+          </button>
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <form className="card" onSubmit={handleSubmit}>
+      <h2 className="section-title">1. 選擇老師與日期</h2>
+      <div className="seg-row">
+        {(['victor', 'mendy'] as TeacherId[]).map((tid) => (
+          <button
+            key={tid}
+            type="button"
+            className={`seg-btn ${teacherId === tid ? 'seg-btn--active' : ''}`}
+            onClick={() => {
+              setTeacherId(tid);
+              setSelectedSlotId('');
+            }}
+          >
+            {TEACHERS[tid].name} 老師
+          </button>
+        ))}
+      </div>
+
+      <div className="seg-row" style={{ marginTop: 8 }}>
+        {EVENT_DATES.map((d) => (
+          <button
+            key={d.date}
+            type="button"
+            className={`seg-btn ${date === d.date ? 'seg-btn--active' : ''}`}
+            onClick={() => {
+              setDate(d.date);
+              setSelectedSlotId('');
+            }}
+          >
+            <div>{d.label}</div>
+            <small>{d.hours}</small>
+          </button>
+        ))}
+      </div>
+
+      <h2 className="section-title" style={{ marginTop: 20 }}>
+        2. 選擇可預約時段（已預約自動隱藏，剩餘 {availableSlots.length} 組）
+      </h2>
+      {availableSlots.length === 0 ? (
+        <div className="empty-box">此日期所有時段皆已約滿，請切換其他日期或老師。</div>
+      ) : (
+        <div className="slot-grid">
+          {availableSlots.map((slot) => (
+            <button
+              key={slot.id}
+              type="button"
+              className={`slot-btn ${selectedSlotId === slot.id ? 'slot-btn--active' : ''}`}
+              onClick={() => setSelectedSlotId(slot.id)}
+            >
+              {slot.startLabel}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <h2 className="section-title" style={{ marginTop: 20 }}>
+        3. 選擇服務項目
+      </h2>
+      <div className="stack-gap">
+        {(['reading', 'ear_rental'] as ServiceType[]).map((st) => {
+          const item = SERVICE_CATALOG[st];
+          return (
+            <label
+              key={st}
+              className={`radio-card ${serviceType === st ? 'radio-card--active' : ''}`}
+            >
+              <input
+                type="radio"
+                name="serviceType"
+                checked={serviceType === st}
+                onChange={() => setServiceType(st)}
+              />
+              <div>
+                <div className="radio-card__title">
+                  {item.label} <span>NT${item.price}</span>
+                </div>
+                <div className="radio-card__sub">{item.subtitle}</div>
+              </div>
+            </label>
+          );
+        })}
+      </div>
+
+      <h2 className="section-title" style={{ marginTop: 20 }}>
+        4. 填寫個人與出生資料
+      </h2>
+      <div className="field-grid">
+        <label className="field">
+          <span>稱呼 *</span>
+          <input
+            type="text"
+            required
+            placeholder="現場稱呼或暱稱"
+            value={nickname}
+            onChange={(e) => setNickname(e.target.value)}
+          />
+        </label>
+        <label className="field">
+          <span>Email（接收提醒與修改連結）*</span>
+          <input
+            type="email"
+            required
+            placeholder="you@example.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        </label>
+        <label className="field">
+          <span>聯絡電話 *</span>
+          <input
+            type="tel"
+            required
+            placeholder="09xx-xxx-xxx"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+          />
+        </label>
+      </div>
+
+      <div className="field-grid field-grid--3" style={{ marginTop: 10 }}>
+        <label className="field">
+          <span>西元出生日期{serviceType === 'reading' ? ' *' : ''}</span>
+          <input
+            type="date"
+            required={serviceType === 'reading'}
+            value={birthDate}
+            onChange={(e) => setBirthDate(e.target.value)}
+          />
+        </label>
+        <label className="field">
+          <span>出生時間{serviceType === 'reading' ? ' *' : ''}</span>
+          <input
+            type="time"
+            required={serviceType === 'reading'}
+            value={birthTime}
+            onChange={(e) => setBirthTime(e.target.value)}
+          />
+        </label>
+        <label className="field">
+          <span>出生城市{serviceType === 'reading' ? ' *' : ''}</span>
+          <input
+            type="text"
+            required={serviceType === 'reading'}
+            placeholder="例如：台北"
+            value={birthCity}
+            onChange={(e) => setBirthCity(e.target.value)}
+          />
+        </label>
+      </div>
+
+      <label className="field" style={{ marginTop: 10 }}>
+        <span>想問的問題</span>
+        <textarea
+          rows={3}
+          placeholder="先寫下想聊的方向，現場 15 分鐘更聚焦！"
+          value={question}
+          onChange={(e) => setQuestion(e.target.value)}
+        />
+      </label>
+
+      <h2 className="section-title" style={{ marginTop: 20 }}>
+        5. 付款方式
+      </h2>
+      <div className="seg-row">
+        <button
+          type="button"
+          className={`seg-btn ${paymentMethod === 'online' ? 'seg-btn--active' : ''}`}
+          onClick={() => setPaymentMethod('online')}
+        >
+          💳 線上付款（推薦・PayUni）
+        </button>
+        <button
+          type="button"
+          className={`seg-btn ${paymentMethod === 'cash' ? 'seg-btn--active' : ''}`}
+          onClick={() => setPaymentMethod('cash')}
+        >
+          💵 現場付現
+        </button>
+      </div>
+      <p className="hint-text">
+        鼓勵優先線上付款保留席次；現場持實體折抵券將退還 NT$100 現金。預約完成不予更改時段。
+      </p>
+
+      {/* 最底下：代報名展開區塊 */}
+      <div className="proxy-box">
+        <label className="checkbox-row">
+          <input
+            type="checkbox"
+            checked={isProxy}
+            onChange={(e) => setIsProxy(e.target.checked)}
+          />
+          <span>代報名嗎？打勾填寫代報名者聯絡方式（代報名者亦須現場報到）</span>
+        </label>
+
+        {isProxy && (
+          <div className="field-grid" style={{ marginTop: 10 }}>
+            <label className="field">
+              <span>代報名者稱呼 *</span>
+              <input
+                type="text"
+                required
+                placeholder="代報名者姓名／暱稱"
+                value={proxyName}
+                onChange={(e) => setProxyName(e.target.value)}
+              />
+            </label>
+            <label className="field">
+              <span>代報名者 Email *</span>
+              <input
+                type="email"
+                required
+                placeholder="proxy@example.com"
+                value={proxyEmail}
+                onChange={(e) => setProxyEmail(e.target.value)}
+              />
+            </label>
+            <label className="field">
+              <span>代報名者聯絡電話 *</span>
+              <input
+                type="tel"
+                required
+                placeholder="09xx-xxx-xxx"
+                value={proxyPhone}
+                onChange={(e) => setProxyPhone(e.target.value)}
+              />
+            </label>
+          </div>
+        )}
+      </div>
+
+      {errorMsg && <div className="alert-error">{errorMsg}</div>}
+
+      <button type="submit" className="btn btn--primary btn--lg" disabled={submitting}>
+        {submitting
+          ? '處理中…'
+          : paymentMethod === 'online'
+            ? `送出並前往 PayUni 付款（NT$${SERVICE_CATALOG[serviceType].price}）`
+            : `確認預約（現場付現 NT$${SERVICE_CATALOG[serviceType].price}）`}
+      </button>
+    </form>
+  );
+}

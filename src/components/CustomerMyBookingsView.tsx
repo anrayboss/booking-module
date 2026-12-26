@@ -1,0 +1,283 @@
+import { useMemo, useState } from 'react';
+import { BookingRecord, SERVICE_CATALOG, TEACHERS } from '../types/booking';
+import { updateCustomerSelfInfo } from '../services/bookingStore';
+import { IS_SUPABASE_CONFIGURED, supabase } from '../services/supabaseClient';
+
+export function CustomerMyBookingsView({
+  bookings,
+  initialEmail = '',
+  onChanged,
+}: {
+  bookings: BookingRecord[];
+  initialEmail?: string;
+  onChanged: () => Promise<void>;
+}) {
+  const [emailInput, setEmailInput] = useState(initialEmail);
+  const [otpSent, setOtpSent] = useState(false);
+  const [demoOtp, setDemoOtp] = useState('');
+  const [otpInput, setOtpInput] = useState('');
+  const [verifiedEmail, setVerifiedEmail] = useState<string | null>(null);
+  const [authMsg, setAuthMsg] = useState('');
+
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editNickname, setEditNickname] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [editBirthDate, setEditBirthDate] = useState('');
+  const [editBirthTime, setEditBirthTime] = useState('');
+  const [editBirthCity, setEditBirthCity] = useState('');
+  const [saveMsg, setSaveMsg] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
+
+  const myBookings = useMemo(() => {
+    if (!verifiedEmail) return [];
+    const target = verifiedEmail.trim().toLowerCase();
+    return bookings
+      .filter((b) => b.status !== 'cancelled' && (b.email === target || b.proxyInfo?.email === target))
+      .sort((a, b) => a.startIso.localeCompare(b.startIso));
+  }, [bookings, verifiedEmail]);
+
+  const handleSendOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthMsg('');
+    const target = emailInput.trim().toLowerCase();
+    if (!target) return;
+
+    if (IS_SUPABASE_CONFIGURED && supabase) {
+      const { error } = await supabase.auth.signInWithOtp({ email: target });
+      if (error) {
+        setAuthMsg(`寄送失敗：${error.message}`);
+        return;
+      }
+      setOtpSent(true);
+      setAuthMsg('已寄出驗證信與 6 碼 OTP 至您的信箱，請輸入驗證碼或點擊信中 Magic Link。');
+      return;
+    }
+
+    // 本機模擬模式：立即產生 6 碼 OTP 方便測試
+    const code = String(Math.floor(100000 + Math.random() * 900000));
+    setDemoOtp(code);
+    setOtpSent(true);
+    setAuthMsg(`【本機模擬 OTP】您的 6 碼驗證碼為：${code}`);
+  };
+
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthMsg('');
+    const target = emailInput.trim().toLowerCase();
+    if (IS_SUPABASE_CONFIGURED && supabase) {
+      const { error } = await supabase.auth.verifyOtp({
+        email: target,
+        token: otpInput.trim(),
+        type: 'email',
+      });
+      if (error) {
+        setAuthMsg(`驗證失敗：${error.message}`);
+        return;
+      }
+      setVerifiedEmail(target);
+      return;
+    }
+
+    if (otpInput.trim() === demoOtp) {
+      setVerifiedEmail(target);
+    } else {
+      setAuthMsg('驗證碼不正確，請重新確認');
+    }
+  };
+
+  const startEdit = (b: BookingRecord) => {
+    setEditingId(b.id);
+    setEditNickname(b.nickname);
+    setEditPhone(b.phone);
+    setEditBirthDate(b.birthInfo.birthDate);
+    setEditBirthTime(b.birthInfo.birthTime);
+    setEditBirthCity(b.birthInfo.birthCity);
+    setSaveMsg('');
+    setErrorMsg('');
+  };
+
+  const handleSaveEdit = async (b: BookingRecord) => {
+    setErrorMsg('');
+    setSaveMsg('');
+    try {
+      await updateCustomerSelfInfo(b, {
+        nickname: editNickname,
+        phone: editPhone,
+        birthInfo: {
+          birthDate: editBirthDate,
+          birthTime: editBirthTime,
+          birthCity: editBirthCity,
+        },
+      });
+      await onChanged();
+      setEditingId(null);
+      setSaveMsg('已儲存變更');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : '儲存失敗');
+    }
+  };
+
+  if (!verifiedEmail) {
+    return (
+      <section className="card">
+        <h2 className="section-title">查詢我的預約（Email OTP / Magic Link）</h2>
+        <p className="muted">為保護個人出生資料，請使用預約時填寫的本人 Email 驗證身分。</p>
+        <form className="stack-gap" onSubmit={otpSent ? handleVerifyOtp : handleSendOtp}>
+          <label className="field">
+            <span>預約 Email</span>
+            <input
+              type="email"
+              required
+              placeholder="例如：yun@example.com"
+              value={emailInput}
+              onChange={(e) => setEmailInput(e.target.value)}
+            />
+          </label>
+          {otpSent && (
+            <label className="field">
+              <span>6 碼驗證碼</span>
+              <input
+                type="text"
+                inputMode="numeric"
+                required
+                placeholder="輸入 6 位數字"
+                value={otpInput}
+                onChange={(e) => setOtpInput(e.target.value)}
+              />
+            </label>
+          )}
+          {authMsg && <div className="notice">{authMsg}</div>}
+          <button type="submit" className="btn btn--primary">
+            {otpSent ? '驗證並查看我的預約' : '寄送 Email 驗證碼'}
+          </button>
+        </form>
+      </section>
+    );
+  }
+
+  return (
+    <section className="stack-gap">
+      <div className="card card--compact row-between">
+        <div>
+          <small className="muted">已驗證帳號</small>
+          <div>
+            <strong>{verifiedEmail}</strong>
+          </div>
+        </div>
+        <button
+          type="button"
+          className="btn btn--ghost btn--sm"
+          onClick={() => {
+            setVerifiedEmail(null);
+            setOtpSent(false);
+            setOtpInput('');
+          }}
+        >
+          切換帳號
+        </button>
+      </div>
+
+      {saveMsg && <div className="badge badge--ok">{saveMsg}</div>}
+      {errorMsg && <div className="alert-error">{errorMsg}</div>}
+
+      {myBookings.length === 0 ? (
+        <div className="card empty-box">查無此 Email 的有效預約紀錄。</div>
+      ) : (
+        myBookings.map((b) => {
+          const isEditing = editingId === b.id;
+          const birthLocked = b.birthEditCount >= 1;
+          return (
+            <article key={b.id} className="card">
+              <div className="row-between">
+                <span className="slot-pill">
+                  {b.date} {b.startLabel}–{b.endLabel}
+                </span>
+                <span className={`badge ${b.onlinePaid || b.cashPaid ? 'badge--ok' : 'badge--warn'}`}>
+                  {b.paymentMethod === 'online'
+                    ? b.onlinePaid
+                      ? '已線上付款'
+                      : '待線上付款'
+                    : b.cashPaid
+                      ? '已付現'
+                      : '現場付現'}
+                </span>
+              </div>
+
+              <div className="card-meta">
+                <strong>{TEACHERS[b.teacherId].name} 老師</strong> · {SERVICE_CATALOG[b.serviceType].label}（NT$
+                {b.basePrice}）
+              </div>
+
+              {!isEditing ? (
+                <>
+                  <div className="info-list">
+                    <div>稱呼：{b.nickname}</div>
+                    <div>電話：{b.phone}</div>
+                    <div>
+                      出生資料：{b.birthInfo.birthDate || '—'} {b.birthInfo.birthTime || ''} ·{' '}
+                      {b.birthInfo.birthCity || '—'}
+                    </div>
+                    {b.question && <div>想問的問題：{b.question}</div>}
+                  </div>
+                  <div className="hint-text">
+                    ※ 預約完成不予更改時段；出生資料{birthLocked ? '已使用完 1 次修改機會（已鎖定）' : '限修改 1 次'}。
+                  </div>
+                  <button type="button" className="btn btn--ghost btn--sm" onClick={() => startEdit(b)}>
+                    ✏️ 編輯聯絡方式{birthLocked ? '' : '／出生資料'}
+                  </button>
+                </>
+              ) : (
+                <div className="stack-gap" style={{ marginTop: 10 }}>
+                  <label className="field">
+                    <span>稱呼</span>
+                    <input value={editNickname} onChange={(e) => setEditNickname(e.target.value)} />
+                  </label>
+                  <label className="field">
+                    <span>聯絡電話</span>
+                    <input value={editPhone} onChange={(e) => setEditPhone(e.target.value)} />
+                  </label>
+                  <div className="field-grid field-grid--3">
+                    <label className="field">
+                      <span>出生日期 {birthLocked && '(已鎖定)'}</span>
+                      <input
+                        type="date"
+                        disabled={birthLocked}
+                        value={editBirthDate}
+                        onChange={(e) => setEditBirthDate(e.target.value)}
+                      />
+                    </label>
+                    <label className="field">
+                      <span>出生時間</span>
+                      <input
+                        type="time"
+                        disabled={birthLocked}
+                        value={editBirthTime}
+                        onChange={(e) => setEditBirthTime(e.target.value)}
+                      />
+                    </label>
+                    <label className="field">
+                      <span>出生城市</span>
+                      <input
+                        disabled={birthLocked}
+                        value={editBirthCity}
+                        onChange={(e) => setEditBirthCity(e.target.value)}
+                      />
+                    </label>
+                  </div>
+                  <div className="seg-row">
+                    <button type="button" className="btn btn--primary" onClick={() => handleSaveEdit(b)}>
+                      💾 儲存
+                    </button>
+                    <button type="button" className="btn btn--ghost" onClick={() => setEditingId(null)}>
+                      取消
+                    </button>
+                  </div>
+                </div>
+              )}
+            </article>
+          );
+        })
+      )}
+    </section>
+  );
+}
