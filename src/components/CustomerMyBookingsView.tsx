@@ -125,12 +125,14 @@ export function CustomerMyBookingsView({
         <h2 className="section-title">查詢我的預約（Email OTP / Magic Link）</h2>
         <p className="muted">為保護個人出生資料，請使用預約時填寫的本人 Email 驗證身分。</p>
         <form className="stack-gap" onSubmit={otpSent ? handleVerifyOtp : handleSendOtp}>
-          <label className="field">
+          <label className="field" htmlFor="my-booking-email">
             <span>預約 Email</span>
             <input
+              id="my-booking-email"
+              name="email"
               type="email"
               required
-              placeholder="例如：yun@example.com"
+              placeholder="請輸入預約時填寫的 Email"
               value={emailInput}
               onChange={(e) => setEmailInput(e.target.value)}
             />

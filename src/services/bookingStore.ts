@@ -38,7 +38,7 @@ export interface CreateBookingInput {
 function loadLocalBookings(): BookingRecord[] {
   try {
     const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
-    if (!raw) return seedInitialDemoBookings();
+    if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? (parsed as BookingRecord[]) : [];
   } catch {
@@ -52,86 +52,6 @@ function saveLocalBookings(list: BookingRecord[]): void {
   } catch {
     // ignore
   }
-}
-
-/** 首次本機啟動放入 2 筆範例預約方便測試老師／工讀卡片與改約、加時流程 */
-function seedInitialDemoBookings(): BookingRecord[] {
-  const s1 = SLOT_BY_ID['victor_2027-01-02_1400'];
-  const s2 = SLOT_BY_ID['victor_2027-01-02_1420'];
-  const nowIso = new Date().toISOString();
-  const demo: BookingRecord[] = [];
-  if (s1) {
-    demo.push({
-      id: 'demo-b1',
-      slotId: s1.id,
-      teacherId: s1.teacherId,
-      date: s1.date,
-      startIso: s1.startIso,
-      endIso: s1.endIso,
-      startLabel: s1.startLabel,
-      endLabel: s1.endLabel,
-      nickname: '小芸（範例）',
-      email: 'yun@example.com',
-      phone: '0912-345-678',
-      serviceType: 'reading',
-      basePrice: 700,
-      overtimeAdded: false,
-      overtimeFee: 500,
-      overtimeLockedSlotId: null,
-      voucherDiscount: 0,
-      birthInfo: { birthDate: '1993-09-05', birthTime: '17:52', birthCity: '台北' },
-      birthEditCount: 0,
-      question: '想了解目前轉職方向與能量運作方式',
-      isProxy: false,
-      proxyInfo: null,
-      status: 'confirmed',
-      paymentMethod: 'online',
-      onlinePaid: true,
-      cashPaid: false,
-      refundPending: false,
-      attendance: 'pending',
-      rescheduledFromSlotId: null,
-      createdAt: nowIso,
-      updatedAt: nowIso,
-    });
-  }
-  if (s2) {
-    demo.push({
-      id: 'demo-b2',
-      slotId: s2.id,
-      teacherId: s2.teacherId,
-      date: s2.date,
-      startIso: s2.startIso,
-      endIso: s2.endIso,
-      startLabel: s2.startLabel,
-      endLabel: s2.endLabel,
-      nickname: '阿哲（範例）',
-      email: 'jay@example.com',
-      phone: '0988-222-333',
-      serviceType: 'reading',
-      basePrice: 700,
-      overtimeAdded: false,
-      overtimeFee: 500,
-      overtimeLockedSlotId: null,
-      voucherDiscount: 0,
-      birthInfo: { birthDate: '1996-04-12', birthTime: '09:30', birthCity: '台中' },
-      birthEditCount: 0,
-      question: '伴侶相處與決策方式',
-      isProxy: true,
-      proxyInfo: { name: '小美（代報）', email: 'mei@example.com', phone: '0977-111-222' },
-      status: 'confirmed',
-      paymentMethod: 'cash',
-      onlinePaid: false,
-      cashPaid: false,
-      refundPending: false,
-      attendance: 'pending',
-      rescheduledFromSlotId: null,
-      createdAt: nowIso,
-      updatedAt: nowIso,
-    });
-  }
-  saveLocalBookings(demo);
-  return demo;
 }
 
 /** 取得目前所有已被佔用的時段 ID（排除 cancelled 與超過 5 分鐘未付完之 pending_payment） */
@@ -458,11 +378,6 @@ export async function updateCustomerSelfInfo(
       : booking.birthInfo,
     birthEditCount: birthChanged ? booking.birthEditCount + 1 : booking.birthEditCount,
   });
-}
-
-export function resetLocalDemoBookings(): BookingRecord[] {
-  localStorage.removeItem(LOCAL_STORAGE_KEY);
-  return seedInitialDemoBookings();
 }
 
 // --- Supabase snake_case <-> camelCase 轉換 ---

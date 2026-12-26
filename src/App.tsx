@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BookingRecord, RoleView, TeacherId } from './types/booking';
-import { fetchAllBookings, resetLocalDemoBookings } from './services/bookingStore';
+import { fetchAllBookings } from './services/bookingStore';
 import { IS_SUPABASE_CONFIGURED } from './services/supabaseClient';
 import { BookingFormView } from './components/BookingFormView';
 import { CustomerMyBookingsView } from './components/CustomerMyBookingsView';
@@ -48,16 +48,13 @@ export function App() {
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState('');
 
-  // 系統時間（預設真實時間；未接正式 Supabase 時提供市集時間快轉模擬，方便測當前／整點／2H／改約）
-  const [simulatedNowIso, setSimulatedNowIso] = useState<string>('');
-  const [realNowMs, setRealNowMs] = useState(() => Date.now());
+  // 系統時間（每 15 秒更新）
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
-    const id = window.setInterval(() => setRealNowMs(Date.now()), 15000);
+    const id = window.setInterval(() => setNowMs(Date.now()), 15000);
     return () => window.clearInterval(id);
   }, []);
-
-  const nowMs = simulatedNowIso ? Date.parse(simulatedNowIso) : realNowMs;
 
   const reload = useCallback(async () => {
     try {
@@ -84,7 +81,7 @@ export function App() {
         setAuthedTeacher('mendy');
         setPinInput('');
       } else {
-        setPinError('通行碼錯誤（本機測試預設：Victor=1111、Mendy=2222）');
+        setPinError('通行碼錯誤，請重新確認');
       }
       return;
     }
@@ -92,7 +89,7 @@ export function App() {
       setAuthedHelper(true);
       setPinInput('');
     } else {
-      setPinError('通行碼錯誤（本機測試預設：工讀=3333）');
+      setPinError('通行碼錯誤，請重新確認');
     }
   };
 
@@ -109,32 +106,6 @@ export function App() {
           ↻
         </button>
       </header>
-
-      {/* 本機測試時間快轉條（上線接入 Supabase 後自動隱藏） */}
-      {!IS_SUPABASE_CONFIGURED && (
-        <div className="sim-bar">
-          <span>🧪 模擬系統時間：</span>
-          <select
-            value={simulatedNowIso}
-            onChange={(e) => setSimulatedNowIso(e.target.value)}
-          >
-            <option value="">真實時間</option>
-            <option value="2027-01-02T14:05:00+08:00">1/2 14:05（14:00 進行中）</option>
-            <option value="2027-01-02T14:25:00+08:00">1/2 14:25（14:00 已逾時可改約）</option>
-            <option value="2027-01-02T15:50:00+08:00">1/2 15:50（測工讀 2H 即時）</option>
-            <option value="2027-01-03T10:10:00+08:00">1/3 10:10（第二天開攤）</option>
-          </select>
-          <button
-            type="button"
-            className="btn btn--ghost btn--xs"
-            onClick={() => {
-              setBookings(resetLocalDemoBookings());
-            }}
-          >
-            重設範例
-          </button>
-        </div>
-      )}
 
       <main className="main-content">
         {loading ? (
@@ -178,10 +149,12 @@ export function App() {
               <label className="field">
                 <span>請輸入老師通行碼（PIN）</span>
                 <input
+                  id="staff-teacher-pin"
+                  name="teacherPin"
                   type="password"
                   inputMode="numeric"
                   required
-                  placeholder="Victor: 1111 / Mendy: 2222"
+                  placeholder="請輸入老師通行碼"
                   value={pinInput}
                   onChange={(e) => setPinInput(e.target.value)}
                 />
@@ -205,10 +178,12 @@ export function App() {
             <label className="field">
               <span>請輸入工讀通行碼（PIN）</span>
               <input
+                id="staff-helper-pin"
+                name="helperPin"
                 type="password"
                 inputMode="numeric"
                 required
-                placeholder="預設測試 PIN: 3333"
+                placeholder="請輸入工讀通行碼"
                 value={pinInput}
                 onChange={(e) => setPinInput(e.target.value)}
               />
