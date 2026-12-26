@@ -96,9 +96,9 @@ export function App() {
     <div className="app-wrap">
       <header className="top-bar">
         <div>
-          <div className="top-bar__title">北流身心靈文化祭｜服務預約</div>
+          <div className="top-bar__title">Victor & Mendy 的人類圖天命相談室</div>
           <div className="top-bar__sub">
-            2027/1/2–1/3
+            2027/1/2–1/3 · 服務預約
           </div>
         </div>
         <button
@@ -179,9 +179,9 @@ export function App() {
           />
         ) : (
           <form className="card stack-gap" onSubmit={(e) => handleStaffLogin(e, 'helper')}>
-            <h2 className="section-title">工讀報到頁登入</h2>
+            <h2 className="section-title">工讀生報到</h2>
             <label className="field">
-              <span>請輸入工讀通行碼（PIN）</span>
+              <span>請輸入工讀生通行碼（PIN）</span>
               <input
                 id="staff-helper-pin"
                 name="helperPin"
@@ -195,7 +195,7 @@ export function App() {
             </label>
             {pinError && <div className="alert-error">{pinError}</div>}
             <button type="submit" className="btn btn--primary">
-              進入工讀現場頁
+              進入工讀生現場頁
             </button>
           </form>
         )}
