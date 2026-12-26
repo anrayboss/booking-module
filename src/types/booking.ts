@@ -87,21 +87,21 @@ export const SERVICE_CATALOG: Record<
     label: '人類設計解讀',
     price: 700,
     durationMin: 15,
-    subtitle: 'NT$700 / 15 分鐘（下格空位時可現場加時 +NT$500 現金）',
+    subtitle: 'NT$700 / 15 分鐘（無人排隊時可加時聽更多解讀 +NT$500 / 15 分鐘，付現、限一次）',
     allowOvertime: true,
   },
   ear_rental: {
     label: '耳朵出租',
     price: 400,
     durationMin: 15,
-    subtitle: 'NT$400 / 15 分鐘（純粹傾聽與空間陪伴）',
+    subtitle: 'NT$400 / 15 分鐘（純粹地傾聽與陪伴）',
     allowOvertime: false,
   },
 };
 
 export const TEACHERS: Record<TeacherId, { id: TeacherId; name: string; color: string }> = {
   victor: { id: 'victor', name: 'Victor', color: '#10b981' },
-  mendy: { id: 'mendy', name: 'Mendy', color: '#ef4444' },
+  mendy: { id: 'mendy', name: 'Mendy', color: '#df68ecff' },
 };
 
 export const EVENT_DATES: Array<{ date: EventDate; label: string; hours: string }> = [

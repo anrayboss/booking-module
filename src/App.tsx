@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BookingRecord, RoleView, TeacherId } from './types/booking';
 import { fetchAllBookings } from './services/bookingStore';
-import { IS_SUPABASE_CONFIGURED } from './services/supabaseClient';
 import { BookingFormView } from './components/BookingFormView';
 import { CustomerMyBookingsView } from './components/CustomerMyBookingsView';
 import { TeacherDashboardView } from './components/TeacherDashboardView';
@@ -99,10 +98,16 @@ export function App() {
         <div>
           <div className="top-bar__title">北流身心靈文化祭｜服務預約</div>
           <div className="top-bar__sub">
-            2027/1/2–1/3 · {IS_SUPABASE_CONFIGURED ? 'Supabase 正式連線' : '本機離線模擬模式'}
+            2027/1/2–1/3
           </div>
         </div>
-        <button type="button" className="btn btn--ghost btn--sm" onClick={() => void reload()}>
+        <button
+          type="button"
+          className="btn btn--ghost btn--sm"
+          onClick={() => void reload()}
+          title="重新整理最新預約清單"
+          aria-label="重新整理最新預約清單"
+        >
           ↻
         </button>
       </header>
