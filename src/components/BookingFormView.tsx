@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   BookingRecord,
   EVENT_DATES,
@@ -13,6 +13,7 @@ import { getSlotsFor } from '../data/schedule';
 import {
   createBooking,
   getOccupiedSlotIds,
+  redirectToPayUniCheckout,
   resolveOnlinePayment,
   switchFailedBookingToCash,
 } from '../services/bookingStore';
@@ -22,10 +23,14 @@ export function BookingFormView({
   bookings,
   onChanged,
   onGoMyBookings,
+  payuniCallback,
+  onClearPayuniCallback,
 }: {
   bookings: BookingRecord[];
   onChanged: () => Promise<void>;
   onGoMyBookings: (email?: string) => void;
+  payuniCallback?: { type: 'return' | 'cancel'; bookingId: string } | null;
+  onClearPayuniCallback?: () => void;
 }) {
   const [teacherId, setTeacherId] = useState<TeacherId>('victor');
   const [date, setDate] = useState<EventDate>('2027-01-02');
@@ -53,6 +58,28 @@ export function BookingFormView({
   const [pendingBooking, setPendingBooking] = useState<BookingRecord | null>(null);
   const [paymentFailedBooking, setPaymentFailedBooking] = useState<BookingRecord | null>(null);
   const [confirmedBooking, setConfirmedBooking] = useState<BookingRecord | null>(null);
+
+  // 處理從 PayUni 收銀台導回（?payuni_return= 或 ?payuni_cancel=）
+  useEffect(() => {
+    if (!payuniCallback) return;
+    const matched = bookings.find((b) => b.id === payuniCallback.bookingId);
+    if (!matched) return;
+
+    if (payuniCallback.type === 'cancel') {
+      void resolveOnlinePayment(matched.id, 'abandoned').then(async (updated) => {
+        await onChanged();
+        setPaymentFailedBooking(updated);
+        onClearPayuniCallback?.();
+      });
+    } else {
+      if (matched.status === 'confirmed' || matched.onlinePaid) {
+        setConfirmedBooking(matched);
+      } else {
+        setConfirmedBooking({ ...matched, status: 'confirmed', onlinePaid: true });
+      }
+      onClearPayuniCallback?.();
+    }
+  }, [payuniCallback, bookings, onChanged, onClearPayuniCallback]);
 
   const occupiedIds = useMemo(() => getOccupiedSlotIds(bookings), [bookings]);
   const availableSlots = useMemo(() => {
@@ -166,30 +193,62 @@ export function BookingFormView({
         </p>
         {errorMsg && <div className="alert-error">{errorMsg}</div>}
         <div className="stack-gap">
-          <button
-            type="button"
-            className="btn btn--primary"
-            disabled={submitting}
-            onClick={() => handlePaymentOutcome('success')}
-          >
-            ✅ 模擬 PayUni 付款成功
-          </button>
-          <button
-            type="button"
-            className="btn btn--danger"
-            disabled={submitting}
-            onClick={() => handlePaymentOutcome('failed')}
-          >
-            ❌ 模擬付款失敗（馬上釋出時段）
-          </button>
-          <button
-            type="button"
-            className="btn btn--ghost"
-            disabled={submitting}
-            onClick={() => handlePaymentOutcome('abandoned')}
-          >
-            ↩️ 取消跳出（馬上釋出時段）
-          </button>
+          {IS_SUPABASE_CONFIGURED ? (
+            <>
+              <button
+                type="button"
+                className="btn btn--primary"
+                disabled={submitting}
+                onClick={async () => {
+                  setSubmitting(true);
+                  setErrorMsg('');
+                  try {
+                    await redirectToPayUniCheckout(pendingBooking.id);
+                  } catch (err) {
+                    setErrorMsg(err instanceof Error ? err.message : '無法開啟 PayUni 收銀台');
+                    setSubmitting(false);
+                  }
+                }}
+              >
+                💳 前往 PayUni 收銀台完成付款（NT${pendingBooking.basePrice}）
+              </button>
+              <button
+                type="button"
+                className="btn btn--ghost"
+                disabled={submitting}
+                onClick={() => handlePaymentOutcome('abandoned')}
+              >
+                ↩️ 取消並馬上釋出時段（可改選現場付現）
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="btn btn--primary"
+                disabled={submitting}
+                onClick={() => handlePaymentOutcome('success')}
+              >
+                ✅ 模擬 PayUni 付款成功
+              </button>
+              <button
+                type="button"
+                className="btn btn--danger"
+                disabled={submitting}
+                onClick={() => handlePaymentOutcome('failed')}
+              >
+                ❌ 模擬付款失敗（馬上釋出時段）
+              </button>
+              <button
+                type="button"
+                className="btn btn--ghost"
+                disabled={submitting}
+                onClick={() => handlePaymentOutcome('abandoned')}
+              >
+                ↩️ 取消跳出（馬上釋出時段）
+              </button>
+            </>
+          )}
         </div>
       </section>
     );

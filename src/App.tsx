@@ -16,6 +16,21 @@ export function App() {
   const [bookings, setBookings] = useState<BookingRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [myBookingEmail, setMyBookingEmail] = useState('');
+  const [payuniCallback, setPayuniCallback] = useState<{
+    type: 'return' | 'cancel';
+    bookingId: string;
+  } | null>(() => {
+    const params = new URLSearchParams(window.location.search);
+    const retId = params.get('payuni_return');
+    const cancelId = params.get('payuni_cancel');
+    if (retId || cancelId) {
+      window.history.replaceState({}, '', window.location.pathname);
+      return retId
+        ? { type: 'return', bookingId: retId }
+        : { type: 'cancel', bookingId: cancelId! };
+    }
+    return null;
+  });
 
   // 老師／工讀簡易 PIN 驗證狀態
   const [authedTeacher, setAuthedTeacher] = useState<TeacherId | null>(null);
@@ -118,6 +133,8 @@ export function App() {
           <BookingFormView
             bookings={bookings}
             onChanged={reload}
+            payuniCallback={payuniCallback}
+            onClearPayuniCallback={() => setPayuniCallback(null)}
             onGoMyBookings={(em) => {
               if (em) setMyBookingEmail(em);
               setView('customer_my');

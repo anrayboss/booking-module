@@ -152,6 +152,39 @@ export async function fetchAllBookings(): Promise<BookingRecord[]> {
   return loadLocalBookings().sort((a, b) => a.startIso.localeCompare(b.startIso));
 }
 
+/** 背景單向同步指定預約至共用 Notion DB（不阻塞前端操作） */
+export function triggerNotionSync(bookingId: string): void {
+  if (!IS_SUPABASE_CONFIGURED || !supabase) return;
+  void supabase.functions.invoke('sync-notion', { body: { bookingId } }).catch(() => {
+    // 靜默容錯，不影響現場操作
+  });
+}
+
+/** 呼叫 Supabase payuni-checkout Edge Function 並以 POST 表單導向 PayUni UPP 收銀台 */
+export async function redirectToPayUniCheckout(bookingId: string): Promise<void> {
+  if (!IS_SUPABASE_CONFIGURED || !supabase) {
+    throw new Error('尚未設定 Supabase 連線');
+  }
+  const { data, error } = await supabase.functions.invoke('payuni-checkout', {
+    body: { bookingId },
+  });
+  if (error || !data?.endpoint || !data?.fields) {
+    throw new Error(error?.message || data?.error || '無法建立 PayUni 付款訂單，請確認已部署 payuni-checkout 函式');
+  }
+  const form = document.createElement('form');
+  form.method = 'POST';
+  form.action = String(data.endpoint);
+  Object.entries(data.fields as Record<string, string>).forEach(([k, v]) => {
+    const input = document.createElement('input');
+    input.type = 'hidden';
+    input.name = k;
+    input.value = String(v);
+    form.appendChild(input);
+  });
+  document.body.appendChild(form);
+  form.submit();
+}
+
 export async function createBooking(input: CreateBookingInput): Promise<BookingRecord> {
   const slot = SLOT_BY_ID[input.slotId];
   if (!slot) throw new Error('找不到指定的預約時段');
@@ -215,7 +248,11 @@ export async function createBooking(input: CreateBookingInput): Promise<BookingR
       }
       throw new Error(error.message);
     }
-    return rowToBooking(data);
+    const saved = rowToBooking(data);
+    if (saved.status === 'confirmed') {
+      triggerNotionSync(saved.id);
+    }
+    return saved;
   }
 
   const next = [...existing, record].sort((a, b) => a.startIso.localeCompare(b.startIso));
@@ -267,7 +304,9 @@ export async function updateBooking(
       .select()
       .single();
     if (error) throw new Error(error.message);
-    return rowToBooking(data);
+    const saved = rowToBooking(data);
+    triggerNotionSync(saved.id);
+    return saved;
   }
 
   const all = loadLocalBookings();
