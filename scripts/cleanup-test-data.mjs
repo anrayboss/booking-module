@@ -41,14 +41,26 @@ const targetEmail = emailIdx >= 0 ? (args[emailIdx + 1] || '').trim().toLowerCas
 
 const env = loadEnv(path.resolve(process.cwd(), '.env'));
 const supabaseUrl = env.VITE_SUPABASE_URL || env.SUPABASE_URL;
-const supabaseKey = env.VITE_SUPABASE_ANON_KEY;
+const supabaseAnonKey = env.VITE_SUPABASE_ANON_KEY;
+const supabaseServiceKey = env.SUPABASE_SERVICE_ROLE_KEY;
 const notionKey = env.NOTION_API_KEY;
-const notionDbId = env.NOTION_DATABASE_ID;
+const notionDbId = env.NOTION_BOOKINGS_DB_ID || env.NOTION_DATABASE_ID;
 
-if (!supabaseUrl || !supabaseKey) {
-  console.error('缺少 VITE_SUPABASE_URL 或 VITE_SUPABASE_ANON_KEY，請確認 .env');
+if (!supabaseUrl || (!supabaseAnonKey && !supabaseServiceKey)) {
+  console.error('缺少 VITE_SUPABASE_URL 或 Supabase Key，請確認 .env');
   process.exit(1);
 }
+
+function buildSupabaseHeaders(key, extra = {}) {
+  const headers = { apikey: key, ...extra };
+  // 新版 sb_secret_ / sb_publishable_ 金鑰不可放 Authorization: Bearer，僅傳統 JWT (eyJ...) 才加
+  if (key && key.startsWith('eyJ')) {
+    headers.Authorization = `Bearer ${key}`;
+  }
+  return headers;
+}
+
+const sbReadKey = supabaseServiceKey || supabaseAnonKey;
 
 async function main() {
   const modeLabel = cleanAll
@@ -61,10 +73,7 @@ async function main() {
 
   // 1. 查詢 Supabase bookings
   const res = await fetch(`${supabaseUrl}/rest/v1/bookings?select=*`, {
-    headers: {
-      apikey: supabaseKey,
-      Authorization: `Bearer ${supabaseKey}`,
-    },
+    headers: buildSupabaseHeaders(sbReadKey),
   });
   if (!res.ok) {
     throw new Error(`查詢 Supabase 失敗 (${res.status}): ${await res.text()}`);
@@ -124,37 +133,59 @@ async function main() {
     return;
   }
 
-  // 3. 清除 Supabase（優先 DELETE，若 RLS 擋 DELETE 則降級為 cancelled 釋出時段）
+  // 3. 清除 Supabase（優先用 service key 真刪除，若失敗才降級為 cancelled 釋出時段）
   let sbDeleted = 0;
   let sbCancelled = 0;
+  let sbFailed = 0;
+  const sbWriteKey = supabaseServiceKey || supabaseAnonKey;
+
   for (const r of targets) {
     const delRes = await fetch(`${supabaseUrl}/rest/v1/bookings?id=eq.${encodeURIComponent(r.id)}`, {
       method: 'DELETE',
-      headers: {
-        apikey: supabaseKey,
-        Authorization: `Bearer ${supabaseKey}`,
-        Prefer: 'return=representation',
-      },
+      headers: buildSupabaseHeaders(sbWriteKey, { Prefer: 'return=representation' }),
     });
-    const deletedRows = delRes.ok ? await delRes.json() : [];
+    const delText = await delRes.text();
+    let deletedRows = [];
+    try {
+      deletedRows = delRes.ok ? JSON.parse(delText) : [];
+    } catch {
+      deletedRows = [];
+    }
+
     if (Array.isArray(deletedRows) && deletedRows.length > 0) {
       sbDeleted++;
-    } else if (r.status !== 'cancelled') {
+      continue;
+    }
+
+    if (!delRes.ok) {
+      console.warn(`  ⚠️ Supabase DELETE [${r.id}] 失敗 (${delRes.status}): ${delText}`);
+    }
+
+    if (r.status !== 'cancelled') {
       const patchRes = await fetch(`${supabaseUrl}/rest/v1/bookings?id=eq.${encodeURIComponent(r.id)}`, {
         method: 'PATCH',
-        headers: {
-          apikey: supabaseKey,
-          Authorization: `Bearer ${supabaseKey}`,
+        headers: buildSupabaseHeaders(supabaseAnonKey || sbWriteKey, {
           'Content-Type': 'application/json',
-        },
+          Prefer: 'return=representation',
+        }),
         body: JSON.stringify({ status: 'cancelled' }),
       });
-      if (patchRes.ok) sbCancelled++;
+      const patchText = await patchRes.text();
+      if (patchRes.ok) {
+        sbCancelled++;
+      } else {
+        sbFailed++;
+        console.error(`  ❌ Supabase PATCH cancelled [${r.id}] 失敗 (${patchRes.status}): ${patchText}`);
+      }
+    } else {
+      sbFailed++;
     }
   }
 
   // 4. 歸檔 Notion 測試卡片
   let notionArchived = 0;
+  let notionAlreadyArchived = 0;
+  let notionFailed = 0;
   if (notionKey) {
     for (const pageId of notionPageIds) {
       const aRes = await fetch(`https://api.notion.com/v1/pages/${pageId}`, {
@@ -166,11 +197,28 @@ async function main() {
         },
         body: JSON.stringify({ archived: true }),
       });
-      if (aRes.ok) notionArchived++;
+      if (aRes.ok) {
+        notionArchived++;
+      } else {
+        const errText = await aRes.text();
+        if (errText.includes('block that is archived')) {
+          notionAlreadyArchived++;
+        } else {
+          notionFailed++;
+          console.error(`  ❌ Notion 歸檔 [${pageId}] 失敗 (${aRes.status}): ${errText}`);
+        }
+      }
     }
+  } else if (notionPageIds.size > 0) {
+    notionFailed = notionPageIds.size;
+    console.error('  ❌ 缺少 NOTION_API_KEY，無法歸檔 Notion 卡片');
   }
 
-  console.log(`\n✅ 清理完成！Supabase 刪除 ${sbDeleted} 筆（釋出 cancelled ${sbCancelled} 筆），Notion 歸檔 ${notionArchived} 筆。\n`);
+  const hasError = sbFailed > 0 || notionFailed > 0;
+  console.log(
+    `\n${hasError ? '⚠️ 部分清理失敗' : '✅ 清理完成'}！Supabase 真正刪除 ${sbDeleted} 筆（釋出 cancelled ${sbCancelled} 筆、失敗 ${sbFailed} 筆），Notion 新歸檔 ${notionArchived} 筆（原已歸檔 ${notionAlreadyArchived} 筆、失敗 ${notionFailed} 筆）。\n`
+  );
+  if (hasError) process.exit(1);
 }
 
 main().catch((err) => {
