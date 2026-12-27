@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookingRecord,
   EVENT_DATES,
@@ -36,6 +36,24 @@ export function BookingFormView({
   onClearPayuniCallback?: () => void;
 }) {
   const [activeStep, setActiveStep] = useState<FormStep | null>(1);
+  const stepRefs = useRef<Partial<Record<FormStep, HTMLElement | null>>>({});
+
+  const scrollStepIntoView = (step: FormStep) => {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        const el = stepRefs.current[step];
+        if (!el) return;
+        const topBarHeight = 82;
+        const targetTop = el.getBoundingClientRect().top + window.scrollY - topBarHeight;
+        window.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
+      });
+    });
+  };
+
+  const goToStep = (step: FormStep) => {
+    setActiveStep(step);
+    scrollStepIntoView(step);
+  };
 
   // 五步驟全部預設空白，不預選任何選項
   const [teacherId, setTeacherId] = useState<TeacherId | ''>('');
@@ -98,7 +116,11 @@ export function BookingFormView({
   const selectedService = serviceType ? SERVICE_CATALOG[serviceType] : null;
 
   const toggleStep = (step: FormStep) => {
-    setActiveStep((prev) => (prev === step ? null : step));
+    setActiveStep((prev) => {
+      const next = prev === step ? null : step;
+      if (next !== null) scrollStepIntoView(next);
+      return next;
+    });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -107,37 +129,37 @@ export function BookingFormView({
 
     if (!teacherId || !date) {
       setErrorMsg('請先在「1. 選擇老師與日期」選擇老師與日期');
-      setActiveStep(1);
+      goToStep(1);
       return;
     }
     if (!selectedSlotId) {
       setErrorMsg('請先完成「2. 選擇可預約時段」');
-      setActiveStep(2);
+      goToStep(2);
       return;
     }
     if (!serviceType) {
       setErrorMsg('請先在「3. 選擇服務項目」選擇服務');
-      setActiveStep(3);
+      goToStep(3);
       return;
     }
     if (!nickname.trim() || !email.trim() || !phone.trim()) {
       setErrorMsg('請在「4. 個人與出生資料」完整填寫稱呼、Email 與聯絡電話');
-      setActiveStep(4);
+      goToStep(4);
       return;
     }
     if (serviceType === 'reading' && (!birthDate || !birthTime || !birthCity.trim())) {
       setErrorMsg('人類設計解讀請在「4. 個人與出生資料」完整填寫出生日期、時間與城市');
-      setActiveStep(4);
+      goToStep(4);
       return;
     }
     if (!paymentMethod) {
       setErrorMsg('請先在「5. 付款方式與代報名」選擇付款方式');
-      setActiveStep(5);
+      goToStep(5);
       return;
     }
     if (isProxy && (!proxyName.trim() || !proxyEmail.trim() || !proxyPhone.trim())) {
       setErrorMsg('代報名請在「5. 付款方式與代報名」完整填寫代報名者聯絡方式');
-      setActiveStep(5);
+      goToStep(5);
       return;
     }
 
@@ -412,7 +434,12 @@ export function BookingFormView({
   return (
     <form className="stack-gap" onSubmit={handleSubmit} noValidate>
       {/* Step 1：選擇老師與日期（互斥展開） */}
-      <section className={`accordion-card ${activeStep === 1 ? 'accordion-card--open' : ''}`}>
+      <section
+        ref={(el) => {
+          stepRefs.current[1] = el;
+        }}
+        className={`accordion-card ${activeStep === 1 ? 'accordion-card--open' : ''}`}
+      >
         <button type="button" className="accordion-head" onClick={() => toggleStep(1)}>
           <span className="accordion-head__title">1. 選擇老師與日期</span>
           <span className={`accordion-head__val ${teacherId && date ? '' : 'accordion-head__val--empty'}`}>
@@ -456,7 +483,7 @@ export function BookingFormView({
               type="button"
               className="btn btn--ghost btn--sm accordion-next"
               disabled={!teacherId || !date}
-              onClick={() => setActiveStep(2)}
+              onClick={() => goToStep(2)}
             >
               下一步：選擇時段 →
             </button>
@@ -465,7 +492,12 @@ export function BookingFormView({
       </section>
 
       {/* Step 2：選擇可預約時段（互斥展開） */}
-      <section className={`accordion-card ${activeStep === 2 ? 'accordion-card--open' : ''}`}>
+      <section
+        ref={(el) => {
+          stepRefs.current[2] = el;
+        }}
+        className={`accordion-card ${activeStep === 2 ? 'accordion-card--open' : ''}`}
+      >
         <button type="button" className="accordion-head" onClick={() => toggleStep(2)}>
           <span className="accordion-head__title">
             2. 選擇可預約時段{teacherId && date ? `（剩 ${availableSlots.length} 組）` : ''}
@@ -490,7 +522,7 @@ export function BookingFormView({
                     className={`slot-btn ${selectedSlotId === slot.id ? 'slot-btn--active' : ''}`}
                     onClick={() => {
                       setSelectedSlotId(slot.id);
-                      setActiveStep(3);
+                      goToStep(3);
                     }}
                   >
                     {slot.startLabel}
@@ -503,7 +535,12 @@ export function BookingFormView({
       </section>
 
       {/* Step 3：選擇服務項目（互斥展開） */}
-      <section className={`accordion-card ${activeStep === 3 ? 'accordion-card--open' : ''}`}>
+      <section
+        ref={(el) => {
+          stepRefs.current[3] = el;
+        }}
+        className={`accordion-card ${activeStep === 3 ? 'accordion-card--open' : ''}`}
+      >
         <button type="button" className="accordion-head" onClick={() => toggleStep(3)}>
           <span className="accordion-head__title">3. 選擇服務項目</span>
           <span className={`accordion-head__val ${selectedService ? '' : 'accordion-head__val--empty'}`}>
@@ -545,7 +582,7 @@ export function BookingFormView({
               type="button"
               className="btn btn--ghost btn--sm accordion-next"
               disabled={!serviceType}
-              onClick={() => setActiveStep(4)}
+              onClick={() => goToStep(4)}
             >
               下一步：填寫個人與出生資料 →
             </button>
@@ -554,7 +591,12 @@ export function BookingFormView({
       </section>
 
       {/* Step 4：填寫個人與出生資料（互斥展開） */}
-      <section className={`accordion-card ${activeStep === 4 ? 'accordion-card--open' : ''}`}>
+      <section
+        ref={(el) => {
+          stepRefs.current[4] = el;
+        }}
+        className={`accordion-card ${activeStep === 4 ? 'accordion-card--open' : ''}`}
+      >
         <button type="button" className="accordion-head" onClick={() => toggleStep(4)}>
           <span className="accordion-head__title">4. 個人與出生資料</span>
           <span className={`accordion-head__val ${nickname.trim() ? '' : 'accordion-head__val--empty'}`}>
@@ -590,7 +632,7 @@ export function BookingFormView({
                 />
               </label>
               <label className="field" htmlFor="bk-phone">
-                <span>聯絡電話 *</span>
+                <span>聯絡電話（僅作為緊急聯絡用）*</span>
                 <input
                   id="bk-phone"
                   name="phone"
@@ -655,7 +697,7 @@ export function BookingFormView({
             <button
               type="button"
               className="btn btn--ghost btn--sm accordion-next"
-              onClick={() => setActiveStep(5)}
+              onClick={() => goToStep(5)}
             >
               下一步：選擇付款方式 →
             </button>
@@ -664,7 +706,12 @@ export function BookingFormView({
       </section>
 
       {/* Step 5：付款方式與代報名（互斥展開） */}
-      <section className={`accordion-card ${activeStep === 5 ? 'accordion-card--open' : ''}`}>
+      <section
+        ref={(el) => {
+          stepRefs.current[5] = el;
+        }}
+        className={`accordion-card ${activeStep === 5 ? 'accordion-card--open' : ''}`}
+      >
         <button type="button" className="accordion-head" onClick={() => toggleStep(5)}>
           <span className="accordion-head__title">5. 付款方式與代報名</span>
           <span className={`accordion-head__val ${paymentMethod ? '' : 'accordion-head__val--empty'}`}>
