@@ -554,7 +554,11 @@ export function BookingFormView({
         </button>
         {activeStep === 3 && (
           <div className="accordion-body stack-gap">
-            {(['reading', 'ear_rental', 'test_zero'] as ServiceType[]).map((st) => {
+            {(
+              (new URLSearchParams(window.location.search).get('test') === '1'
+                ? ['reading', 'ear_rental', 'test_zero']
+                : ['reading', 'ear_rental']) as ServiceType[]
+            ).map((st) => {
               const item = SERVICE_CATALOG[st];
               return (
                 <label
