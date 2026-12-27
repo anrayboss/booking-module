@@ -20,6 +20,7 @@ import {
 } from '../services/bookingStore';
 import { IS_SUPABASE_CONFIGURED } from '../services/supabaseClient';
 import { containsProfanity, PROFANITY_BLOCK_MESSAGE } from '../utils/profanityFilter';
+import { ShareInviteCard } from './ShareInviteCard';
 
 type FormStep = 1 | 2 | 3 | 4 | 5;
 
@@ -431,6 +432,7 @@ export function BookingFormView({
           ※ 預約完成不予更改時段；若已線上付款但缺席／取消，一律於市集結束後統一退款。
         </p>
         <div className="stack-gap">
+          <ShareInviteCard />
           <button
             type="button"
             className="btn btn--primary"

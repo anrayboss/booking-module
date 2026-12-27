@@ -91,6 +91,13 @@ const LATIN_BANNED_TERMS: readonly string[] = [
 /** 數字諧音禁用詞（須為獨立數字詞，避免誤殺如 1987 年、380 元） */
 const NUMERIC_BANNED_TERMS: readonly string[] = ['74', '38', '87'];
 
+/** 白名單語境：比對前先濾除人類圖正常術語（如 38號、38閘門、28-38 通道）避免誤殺 */
+const WHITELIST_PATTERNS: readonly RegExp[] = [
+  /38\s*(?:號閘門|號|閘門|通道)/gi,
+  /(?:閘門|gate|通道)\s*38/gi,
+  /(?:38\s*[-–—/]\s*28|28\s*[-–—/]\s*38)/g,
+];
+
 function escapeRegex(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -111,7 +118,12 @@ export function containsProfanity(raw: string): boolean {
   if (!raw || !raw.trim()) return false;
 
   // NFKC 正規化（全形轉半形、相容字統一）並移除零寬隱藏字元
-  const normalized = raw.normalize('NFKC').replace(/[\u200B-\u200D\uFEFF]/g, '');
+  let normalized = raw.normalize('NFKC').replace(/[\u200B-\u200D\uFEFF]/g, '');
+
+  // 先濾除白名單正常語境（例如 38號 / 38閘門 / 28-38 通道）
+  for (const pattern of WHITELIST_PATTERNS) {
+    normalized = normalized.replace(pattern, ' ');
+  }
 
   // 1. 外文與獨立數字詞邊界比對
   if (LATIN_REGEX.test(normalized) || NUMERIC_REGEX.test(normalized)) {

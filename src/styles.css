@@ -589,6 +589,65 @@ body {
   margin-top: 12px;
 }
 
+/* 預約完成頁分享邀請卡與 QR Code */
+.share-invite-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.share-invite-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(194, 65, 12, 0.28);
+  background: linear-gradient(180deg, #fffaf5, #fff5eb);
+}
+
+.share-invite-title {
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--primary);
+  text-align: center;
+}
+
+.share-qr-box {
+  padding: 10px;
+  border-radius: 14px;
+  background: #fffaf5;
+  border: 1px solid rgba(194, 65, 12, 0.2);
+  box-shadow: 0 4px 14px rgba(124, 45, 18, 0.08);
+}
+
+.share-qr-img {
+  display: block;
+  width: 188px;
+  height: 188px;
+  border-radius: 6px;
+}
+
+.share-url-chip {
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #fff;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 14.5px;
+  text-align: center;
+  word-break: break-all;
+}
+
+.share-actions {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .confirm-summary-card {
   border-color: rgba(194, 65, 12, 0.35);
 }
