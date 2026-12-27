@@ -580,8 +580,15 @@ body {
 }
 
 .accordion-body {
-  padding: 2px 15px 15px;
+  padding: 10px 15px 15px;
   border-top: 1px solid var(--border);
+}
+
+.field-error {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--danger);
+  margin-top: 2px;
 }
 
 .accordion-next {
