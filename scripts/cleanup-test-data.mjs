@@ -82,6 +82,7 @@ async function main() {
   const targets = allRows.filter((r) => {
     if (cleanAll) return true;
     if (r.service_type === 'test_zero') return true;
+    if (String(r.slot_id || '').endsWith('_2020') || r.start_label === '20:20') return true;
     if (targetEmail && String(r.email || '').toLowerCase() === targetEmail) return true;
     return false;
   });

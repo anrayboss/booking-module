@@ -99,6 +99,21 @@ function buildAllSlots(): TimeSlot[] {
           cur.nextSlotId = next.id;
         }
       }
+
+      // 測試專用隱藏時段 20:20–20:35（僅 ?test=1 可見，不列入正式檔期也不做為 20:00 的 nextSlotId）
+      daySlots.push({
+        id: `${teacherId}_${date}_2020`,
+        teacherId,
+        date,
+        startIso: `${date}T20:20:00+08:00`,
+        endIso: `${date}T20:35:00+08:00`,
+        startLabel: '20:20',
+        endLabel: '20:35',
+        hour: 20,
+        nextSlotId: null,
+        isTestOnly: true,
+      });
+
       out.push(...daySlots);
     });
   });
@@ -110,6 +125,12 @@ export const SLOT_BY_ID: Record<string, TimeSlot> = Object.fromEntries(
   ALL_SLOTS.map((s) => [s.id, s])
 );
 
-export function getSlotsFor(teacherId: TeacherId, date: EventDate): TimeSlot[] {
-  return ALL_SLOTS.filter((s) => s.teacherId === teacherId && s.date === date);
+export function getSlotsFor(
+  teacherId: TeacherId,
+  date: EventDate,
+  includeTestOnly = false
+): TimeSlot[] {
+  return ALL_SLOTS.filter(
+    (s) => s.teacherId === teacherId && s.date === date && (includeTestOnly || !s.isTestOnly)
+  );
 }

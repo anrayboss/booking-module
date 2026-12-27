@@ -123,11 +123,15 @@ export function BookingFormView({
     }
   }, [payuniCallback, bookings, onChanged, onClearPayuniCallback]);
 
+  const isTestMode = useMemo(
+    () => new URLSearchParams(window.location.search).get('test') === '1',
+    []
+  );
   const occupiedIds = useMemo(() => getOccupiedSlotIds(bookings), [bookings]);
   const availableSlots = useMemo(() => {
     if (!teacherId || !date) return [];
-    return getSlotsFor(teacherId, date).filter((s) => !occupiedIds.has(s.id));
-  }, [teacherId, date, occupiedIds]);
+    return getSlotsFor(teacherId, date, isTestMode).filter((s) => !occupiedIds.has(s.id));
+  }, [teacherId, date, isTestMode, occupiedIds]);
 
   const selectedSlot = selectedSlotId ? SLOT_BY_ID[selectedSlotId] : null;
   const dateLabel = date ? EVENT_DATES.find((d) => d.date === date)?.label ?? date : '';

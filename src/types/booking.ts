@@ -19,6 +19,8 @@ export interface TimeSlot {
   hour: number;
   /** 該小時內的同日下一個連續時段 id（供現場加時 15min 鎖位使用） */
   nextSlotId: string | null;
+  /** 僅於測試網址 (?test=1) 顯示的隱藏測試時段（例如 20:20），不佔據正式預約檔期 */
+  isTestOnly?: boolean;
 }
 
 export interface BirthInfo {
