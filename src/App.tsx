@@ -251,7 +251,7 @@ export function App() {
         {(
           [
             ['customer_book', '📅', '預約'],
-            ['customer_my', '👤', '我的預約'],
+            ['customer_my', 'ℹ️', '我的預約'],
             ['teacher', '🔮', '老師'],
             ['helper', '📋', '工讀'],
           ] as Array<[RoleView, string, string]>

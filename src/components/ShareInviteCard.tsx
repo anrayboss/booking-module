@@ -7,7 +7,7 @@ export function ShareInviteCard() {
   const [copied, setCopied] = useState(false);
 
   const shareUrl = `${window.location.origin}/`;
-  const shareText = `我剛預約了「Victor & Mendy 的人類圖天命相談室」（亞洲身心靈文化祭 A5-3，2027/1/2–1/3），也推薦你一起來約一場！\n${shareUrl}`;
+  const shareText = `邀請你一起來逛市集、用人類圖更瞭解自己↓\n${shareUrl}`;
   const canNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
 
   useEffect(() => {
@@ -55,7 +55,7 @@ export function ShareInviteCard() {
     try {
       await navigator.share({
         title: 'Victor & Mendy 的人類圖天命相談室',
-        text: '我剛預約了亞洲身心靈文化祭 A5-3 的人類圖解讀／耳朵出租，也邀請你一起來預約！',
+        text: '邀請你一起來逛市集、用人類圖更瞭解自己✨',
         url: shareUrl,
       });
     } catch {
@@ -71,14 +71,14 @@ export function ShareInviteCard() {
         style={{ width: '100%' }}
         onClick={() => setOpen((v) => !v)}
       >
-        {open ? '▲ 收合分享邀請' : '🎁 分享給朋友一起來預約（連結 / QR Code）'}
+        {open ? '▲ 收合分享邀請' : '一鍵分享給朋友🙌'}
       </button>
 
       {open && (
         <div className="share-invite-panel">
           <div className="share-invite-title">邀請朋友一起來逛攤預約 ✨</div>
           <p className="muted" style={{ margin: 0, textAlign: 'center' }}>
-            直接出示 QR Code 給身旁朋友掃碼，或一鍵複製邀請連結傳到 LINE / IG！
+            直接出示 QR Code 給身旁朋友掃描，或一鍵複製邀請連結傳到 LINE / IG！
           </p>
 
           {qrDataUrl && (
