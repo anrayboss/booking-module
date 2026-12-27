@@ -43,8 +43,10 @@ export function BookingFormView({
       requestAnimationFrame(() => {
         const el = stepRefs.current[step];
         if (!el) return;
-        const topBarHeight = 82;
-        const targetTop = el.getBoundingClientRect().top + window.scrollY - topBarHeight;
+        // 動態量測實際 .top-bar 渲染高度（支援手機直屏標題折行成兩行／三行），保留 10px 呼吸間距
+        const topBarEl = document.querySelector<HTMLElement>('.top-bar');
+        const offset = (topBarEl ? topBarEl.getBoundingClientRect().height : 82) + 10;
+        const targetTop = el.getBoundingClientRect().top + window.scrollY - offset;
         window.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
       });
     });
