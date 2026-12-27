@@ -12,7 +12,14 @@ const PIN_MENDY = (import.meta.env.VITE_STAFF_PIN_MENDY || '2222').trim();
 const PIN_HELPER = (import.meta.env.VITE_STAFF_PIN_HELPER || '3333').trim();
 
 export function App() {
-  const [view, setView] = useState<RoleView>('customer_book');
+  const [view, setView] = useState<RoleView>(() => {
+    const params = new URLSearchParams(window.location.search);
+    const hash = window.location.hash || '';
+    if (params.get('tab') === 'my' || hash.includes('access_token=') || hash.includes('type=magiclink')) {
+      return 'customer_my';
+    }
+    return 'customer_book';
+  });
   const [bookings, setBookings] = useState<BookingRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [myBookingEmail, setMyBookingEmail] = useState('');

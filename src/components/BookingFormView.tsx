@@ -508,7 +508,7 @@ export function BookingFormView({
           <span className="accordion-head__title">3. 選擇服務項目</span>
           <span className={`accordion-head__val ${selectedService ? '' : 'accordion-head__val--empty'}`}>
             {selectedService
-              ? `${selectedService.label} NT$${selectedService.price} / ${selectedService.durationMin}min`
+              ? `${selectedService.label} NT$${selectedService.price}`
               : '尚未選擇'}{' '}
             {activeStep === 3 ? '▾' : '▸'}
           </span>
@@ -788,7 +788,7 @@ export function BookingFormView({
             </strong>
           </li>
           <li>
-            <span>5. 付款與備註</span>
+            <span>5. 付款方式</span>
             <strong className={paymentMethod ? '' : 'text-warn'}>
               {paymentMethod
                 ? `${paymentMethod === 'online' ? '線上付款（PayUni）' : '現場付現'}${

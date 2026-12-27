@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { BookingRecord, SERVICE_CATALOG, TEACHERS } from '../types/booking';
 import { updateCustomerSelfInfo } from '../services/bookingStore';
 import { IS_SUPABASE_CONFIGURED, supabase } from '../services/supabaseClient';
@@ -30,6 +30,26 @@ export function CustomerMyBookingsView({
   const [saveMsg, setSaveMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
+  // 掛載時接住 Supabase Email Magic Link / OTP 已登入之 Session，點信中連結跳回即自動登入
+  useEffect(() => {
+    if (!IS_SUPABASE_CONFIGURED || !supabase) return;
+    let alive = true;
+    void supabase.auth.getSession().then(({ data }) => {
+      if (alive && data.session?.user?.email) {
+        setVerifiedEmail(data.session.user.email.toLowerCase());
+      }
+    });
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (alive && session?.user?.email) {
+        setVerifiedEmail(session.user.email.toLowerCase());
+      }
+    });
+    return () => {
+      alive = false;
+      listener.subscription.unsubscribe();
+    };
+  }, []);
+
   const myBookings = useMemo(() => {
     if (!verifiedEmail) return [];
     const target = verifiedEmail.trim().toLowerCase();
@@ -45,13 +65,17 @@ export function CustomerMyBookingsView({
     if (!target) return;
 
     if (IS_SUPABASE_CONFIGURED && supabase) {
-      const { error } = await supabase.auth.signInWithOtp({ email: target });
+      const redirectTo = `${window.location.origin}/?tab=my`;
+      const { error } = await supabase.auth.signInWithOtp({
+        email: target,
+        options: { emailRedirectTo: redirectTo },
+      });
       if (error) {
         setAuthMsg(`寄送失敗：${error.message}`);
         return;
       }
       setOtpSent(true);
-      setAuthMsg('已寄出驗證信與 6 碼 OTP 至您的信箱，請輸入驗證碼或點擊信中 Magic Link。');
+      setAuthMsg('已寄出驗證信至您的信箱！可直接點擊信中 Magic Link 自動登入，或輸入 6 碼 OTP 驗證碼。');
       return;
     }
 
@@ -172,6 +196,9 @@ export function CustomerMyBookingsView({
           type="button"
           className="btn btn--ghost btn--sm"
           onClick={() => {
+            if (IS_SUPABASE_CONFIGURED && supabase) {
+              void supabase.auth.signOut();
+            }
             setVerifiedEmail(null);
             setOtpSent(false);
             setOtpInput('');
