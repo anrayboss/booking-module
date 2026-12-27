@@ -1,12 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import bodyGraphOutlineRaw from '../assets/bodygraph-outline.svg?raw';
 
-/** 封面設計調整期間暫停自動淡出（確認滿意後改回 false 即恢復自動淡出進入表單） */
-const PAUSE_AUTO_EXIT = true;
-/** Logo 單次呼吸（吸滿點亮 → 滿光停頓 → 中心退暗 → 暗底留白）週期秒數（恢復改遮罩前 4.2s 節奏） */
-const BREATH_CYCLE_SEC = 4.2;
-/** 底下跑條與 Landing 自動淡出秒數 = Logo 完整呼吸兩次 */
-const LANDING_DURATION_SEC = BREATH_CYCLE_SEC * 2;
 const FADE_OUT_MS = 750;
 
 /**
@@ -46,14 +40,14 @@ const ARROW_RIGHT_PATH_D =
  */
 function MandalaBreathLogoSvg() {
   // 彩蛋：每次進入 Landing 隨機決定四支箭頭各自朝左或朝右（16 種變數組合）
-  // 水平中線對齊 gate-43 (y = 90.515)，垂直對齊 gate-57 (x = 13.786) 與 gate-22 (x = 184.467)，尺寸放大一倍 (scale 2)
+  // 水平中線對齊 gate-43 (y = 90.5)，左右對稱於人體圖中軸 (cx = 100.1) 並對齊 57 / 22 閘門，隨人體圖同步縮放 0.45
   const randomArrows = useMemo(() => {
     const pick = () => (Math.random() < 0.5 ? 'left' : 'right');
     return [
-      { id: 'tl', x: 13.786, y: 75.515, dir: pick() },
-      { id: 'bl', x: 13.786, y: 105.515, dir: pick() },
-      { id: 'tr', x: 184.467, y: 75.515, dir: pick() },
-      { id: 'br', x: 184.467, y: 105.515, dir: pick() },
+      { id: 'tl', x: 15.6, y: 75.5, dir: pick() },
+      { id: 'bl', x: 15.6, y: 105.5, dir: pick() },
+      { id: 'tr', x: 184.6, y: 75.5, dir: pick() },
+      { id: 'br', x: 184.6, y: 105.5, dir: pick() },
     ];
   }, []);
 
@@ -110,10 +104,10 @@ function MandalaBreathLogoSvg() {
       xmlns="http://www.w3.org/2000/svg"
       aria-label="終極人類設計曼陀羅線稿"
     >
-      {/* Layer 1：單線 36 通道（含整合通道）＋九中心純透空線稿＋放大 2x 填滿隨機四箭頭彩蛋 */}
+      {/* Layer 1：單線 36 通道（含整合通道）＋九中心純透空線稿＋放大 2x 填滿隨機四箭頭彩蛋（縮小 10% 至 0.45、中心精準對齊圓心 220,220） */}
       <g
         className="mandala-wave mandala-wave--1 landing-bodygraph-layer"
-        transform="translate(170, 133) scale(0.5)"
+        transform="translate(174.96, 142.04) scale(0.45)"
       >
         <g dangerouslySetInnerHTML={{ __html: BODYGRAPH_INNER_SVG }} />
         <g id="landing-random-arrows">
@@ -170,28 +164,15 @@ export function LandingOverlay({ onFinish }: { onFinish: () => void }) {
   const [fadingOut, setFadingOut] = useState(false);
 
   const triggerExit = () => {
-    if (PAUSE_AUTO_EXIT || fadingOut) return;
+    if (fadingOut) return;
     setFadingOut(true);
     window.setTimeout(() => {
       onFinish();
     }, FADE_OUT_MS);
   };
 
-  useEffect(() => {
-    if (PAUSE_AUTO_EXIT) return;
-    const timer = window.setTimeout(() => {
-      triggerExit();
-    }, LANDING_DURATION_SEC * 1000);
-    return () => window.clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   return (
-    <div
-      className={`landing-overlay ${fadingOut ? 'landing-overlay--fadeout' : ''}`}
-      onClick={triggerExit}
-      role="presentation"
-    >
+    <div className={`landing-overlay ${fadingOut ? 'landing-overlay--fadeout' : ''}`}>
       <div className="landing-inner">
         <div className="landing-logo-wrap">
           <MandalaBreathLogoSvg />
@@ -206,13 +187,16 @@ export function LandingOverlay({ onFinish }: { onFinish: () => void }) {
 
         <div className="landing-event-meta">亞洲身心靈文化祭 · A5-3 · 2027/1/2–1/3</div>
 
-        {/* 底部極細發光進度跑條 */}
-        <div className="landing-progress-track" aria-hidden="true">
-          <div
-            className={`landing-progress-bar ${PAUSE_AUTO_EXIT ? 'landing-progress-bar--loop' : ''}`}
-            style={{ animationDuration: `${LANDING_DURATION_SEC}s` }}
-          />
-        </div>
+        {/* 底部圓形微光 Enter 按鈕，由客人自行決定何時進入預約表單 */}
+        <button
+          type="button"
+          className="landing-enter-btn"
+          onClick={triggerExit}
+          aria-label="進入預約表單"
+        >
+          <span className="landing-enter-btn__ring" aria-hidden="true" />
+          <span className="landing-enter-btn__label">ENTER</span>
+        </button>
       </div>
     </div>
   );
