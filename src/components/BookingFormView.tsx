@@ -3,6 +3,7 @@ import {
   BookingRecord,
   EVENT_DATES,
   EventDate,
+  getServiceDescription,
   PaymentMethod,
   SERVICE_CATALOG,
   ServiceType,
@@ -36,18 +37,19 @@ export function BookingFormView({
 }) {
   const [activeStep, setActiveStep] = useState<FormStep | null>(1);
 
-  const [teacherId, setTeacherId] = useState<TeacherId>('victor');
-  const [date, setDate] = useState<EventDate>('2027-01-02');
+  // 五步驟全部預設空白，不預選任何選項
+  const [teacherId, setTeacherId] = useState<TeacherId | ''>('');
+  const [date, setDate] = useState<EventDate | ''>('');
   const [selectedSlotId, setSelectedSlotId] = useState<string>('');
-  const [serviceType, setServiceType] = useState<ServiceType>('reading');
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('online');
+  const [serviceType, setServiceType] = useState<ServiceType | ''>('');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | ''>('');
 
   const [nickname, setNickname] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [birthDate, setBirthDate] = useState('');
   const [birthTime, setBirthTime] = useState('');
-  const [birthCity, setBirthCity] = useState('台北');
+  const [birthCity, setBirthCity] = useState('');
   const [question, setQuestion] = useState('');
 
   const [isProxy, setIsProxy] = useState(false);
@@ -87,11 +89,13 @@ export function BookingFormView({
 
   const occupiedIds = useMemo(() => getOccupiedSlotIds(bookings), [bookings]);
   const availableSlots = useMemo(() => {
+    if (!teacherId || !date) return [];
     return getSlotsFor(teacherId, date).filter((s) => !occupiedIds.has(s.id));
   }, [teacherId, date, occupiedIds]);
 
   const selectedSlot = selectedSlotId ? SLOT_BY_ID[selectedSlotId] : null;
-  const dateLabel = EVENT_DATES.find((d) => d.date === date)?.label ?? date;
+  const dateLabel = date ? EVENT_DATES.find((d) => d.date === date)?.label ?? date : '';
+  const selectedService = serviceType ? SERVICE_CATALOG[serviceType] : null;
 
   const toggleStep = (step: FormStep) => {
     setActiveStep((prev) => (prev === step ? null : step));
@@ -101,9 +105,19 @@ export function BookingFormView({
     e.preventDefault();
     setErrorMsg('');
 
+    if (!teacherId || !date) {
+      setErrorMsg('請先在「1. 選擇老師與日期」選擇老師與日期');
+      setActiveStep(1);
+      return;
+    }
     if (!selectedSlotId) {
       setErrorMsg('請先完成「2. 選擇可預約時段」');
       setActiveStep(2);
+      return;
+    }
+    if (!serviceType) {
+      setErrorMsg('請先在「3. 選擇服務項目」選擇服務');
+      setActiveStep(3);
       return;
     }
     if (!nickname.trim() || !email.trim() || !phone.trim()) {
@@ -114,6 +128,11 @@ export function BookingFormView({
     if (serviceType === 'reading' && (!birthDate || !birthTime || !birthCity.trim())) {
       setErrorMsg('人類設計解讀請在「4. 個人與出生資料」完整填寫出生日期、時間與城市');
       setActiveStep(4);
+      return;
+    }
+    if (!paymentMethod) {
+      setErrorMsg('請先在「5. 付款方式與代報名」選擇付款方式');
+      setActiveStep(5);
       return;
     }
     if (isProxy && (!proxyName.trim() || !proxyEmail.trim() || !proxyPhone.trim())) {
@@ -141,7 +160,12 @@ export function BookingFormView({
       await onChanged();
       setSelectedSlotId('');
 
-      if (paymentMethod === 'online') {
+      // 0 元測試商品免跳 PayUni（PayUni 不接受 0 元訂單），直接完成線上付款並觸發 Notion 同步
+      if (paymentMethod === 'online' && created.basePrice <= 0) {
+        const paidZero = await resolveOnlinePayment(created.id, 'success');
+        await onChanged();
+        setConfirmedBooking(paidZero);
+      } else if (paymentMethod === 'online') {
         setPendingBooking(created);
       } else {
         setConfirmedBooking(created);
@@ -322,20 +346,23 @@ export function BookingFormView({
           <div>
             <span>預約服務</span>
             <strong>
-              {SERVICE_CATALOG[confirmedBooking.serviceType].label}（NT${confirmedBooking.basePrice}）
+              {SERVICE_CATALOG[confirmedBooking.serviceType].label}（NT${confirmedBooking.basePrice} /{' '}
+              {SERVICE_CATALOG[confirmedBooking.serviceType].durationMin}min）
             </strong>
           </div>
           <div>
             <span>付款方式</span>
             <strong>
               {confirmedBooking.paymentMethod === 'online'
-                ? '已線上付款（PayUni）'
+                ? confirmedBooking.basePrice <= 0
+                  ? '0 元測試已完成（免扣款）'
+                  : '已線上付款（PayUni）'
                 : '現場付現（請直接付款給預約老師）'}
             </strong>
           </div>
         </div>
         <p className="notice">
-          系統將於預約前 <strong>60 分鐘、30 分鐘</strong>寄送 Email 提醒；結束後與 <strong>24 小時後</strong>寄送回饋表單。
+          預約前 <strong>60 分鐘、30 分鐘</strong>將寄送 Email 通知提醒
           <br />
           ※ 預約完成不予更改時段；若已線上付款但缺席／取消，一律於市集結束後統一退款。
         </p>
@@ -363,14 +390,33 @@ export function BookingFormView({
     );
   }
 
+  const step1Summary =
+    teacherId && date
+      ? `${TEACHERS[teacherId].name} · ${dateLabel}`
+      : teacherId
+        ? `${TEACHERS[teacherId].name}（請選日期）`
+        : date
+          ? `${dateLabel}（請選老師）`
+          : '';
+
+  const submitLabel = submitting
+    ? '處理中…'
+    : !paymentMethod || !selectedService
+      ? '無誤，送出預約'
+      : paymentMethod === 'online'
+        ? selectedService.price <= 0
+          ? '無誤，送出 0 元流程測試'
+          : `無誤，送出並前往 PayUni 付款（NT$${selectedService.price}）`
+        : `無誤，確認預約（現場付現 NT$${selectedService.price}）`;
+
   return (
     <form className="stack-gap" onSubmit={handleSubmit} noValidate>
       {/* Step 1：選擇老師與日期（互斥展開） */}
       <section className={`accordion-card ${activeStep === 1 ? 'accordion-card--open' : ''}`}>
         <button type="button" className="accordion-head" onClick={() => toggleStep(1)}>
-          <span className="accordion-head__title">1. 選老師與日期</span>
-          <span className="accordion-head__val">
-            {TEACHERS[teacherId].name} · {dateLabel} {activeStep === 1 ? '▾' : '▸'}
+          <span className="accordion-head__title">1. 選擇老師與日期</span>
+          <span className={`accordion-head__val ${teacherId && date ? '' : 'accordion-head__val--empty'}`}>
+            {step1Summary || '尚未選擇'} {activeStep === 1 ? '▾' : '▸'}
           </span>
         </button>
         {activeStep === 1 && (
@@ -409,6 +455,7 @@ export function BookingFormView({
             <button
               type="button"
               className="btn btn--ghost btn--sm accordion-next"
+              disabled={!teacherId || !date}
               onClick={() => setActiveStep(2)}
             >
               下一步：選擇時段 →
@@ -420,7 +467,9 @@ export function BookingFormView({
       {/* Step 2：選擇可預約時段（互斥展開） */}
       <section className={`accordion-card ${activeStep === 2 ? 'accordion-card--open' : ''}`}>
         <button type="button" className="accordion-head" onClick={() => toggleStep(2)}>
-          <span className="accordion-head__title">2. 選時段（剩 {availableSlots.length} 組）</span>
+          <span className="accordion-head__title">
+            2. 選擇可預約時段{teacherId && date ? `（剩 ${availableSlots.length} 組）` : ''}
+          </span>
           <span className={`accordion-head__val ${selectedSlot ? '' : 'accordion-head__val--empty'}`}>
             {selectedSlot ? `${selectedSlot.startLabel}–${selectedSlot.endLabel}` : '尚未選擇'}{' '}
             {activeStep === 2 ? '▾' : '▸'}
@@ -428,7 +477,9 @@ export function BookingFormView({
         </button>
         {activeStep === 2 && (
           <div className="accordion-body">
-            {availableSlots.length === 0 ? (
+            {!teacherId || !date ? (
+              <div className="empty-box">請先在「1. 選擇老師與日期」挑選老師與日期。</div>
+            ) : availableSlots.length === 0 ? (
               <div className="empty-box">此日期所有時段皆已約滿，請切換其他日期或老師。</div>
             ) : (
               <div className="slot-grid">
@@ -454,15 +505,17 @@ export function BookingFormView({
       {/* Step 3：選擇服務項目（互斥展開） */}
       <section className={`accordion-card ${activeStep === 3 ? 'accordion-card--open' : ''}`}>
         <button type="button" className="accordion-head" onClick={() => toggleStep(3)}>
-          <span className="accordion-head__title">3. 選服務項目</span>
-          <span className="accordion-head__val">
-            {SERVICE_CATALOG[serviceType].label} NT${SERVICE_CATALOG[serviceType].price}{' '}
+          <span className="accordion-head__title">3. 選擇服務項目</span>
+          <span className={`accordion-head__val ${selectedService ? '' : 'accordion-head__val--empty'}`}>
+            {selectedService
+              ? `${selectedService.label} NT$${selectedService.price} / ${selectedService.durationMin}min`
+              : '尚未選擇'}{' '}
             {activeStep === 3 ? '▾' : '▸'}
           </span>
         </button>
         {activeStep === 3 && (
           <div className="accordion-body stack-gap">
-            {(['reading', 'ear_rental'] as ServiceType[]).map((st) => {
+            {(['reading', 'ear_rental', 'test_zero'] as ServiceType[]).map((st) => {
               const item = SERVICE_CATALOG[st];
               return (
                 <label
@@ -478,9 +531,12 @@ export function BookingFormView({
                   />
                   <div>
                     <div className="radio-card__title">
-                      {item.label} <span>NT${item.price}</span>
+                      {item.label}{' '}
+                      <span>
+                        NT${item.price} / {item.durationMin}min
+                      </span>
                     </div>
-                    <div className="radio-card__sub">{item.subtitle}</div>
+                    <div className="radio-card__sub">{getServiceDescription(st, teacherId)}</div>
                   </div>
                 </label>
               );
@@ -488,6 +544,7 @@ export function BookingFormView({
             <button
               type="button"
               className="btn btn--ghost btn--sm accordion-next"
+              disabled={!serviceType}
               onClick={() => setActiveStep(4)}
             >
               下一步：填寫個人與出生資料 →
@@ -499,7 +556,7 @@ export function BookingFormView({
       {/* Step 4：填寫個人與出生資料（互斥展開） */}
       <section className={`accordion-card ${activeStep === 4 ? 'accordion-card--open' : ''}`}>
         <button type="button" className="accordion-head" onClick={() => toggleStep(4)}>
-          <span className="accordion-head__title">4. 關於我</span>
+          <span className="accordion-head__title">4. 個人與出生資料</span>
           <span className={`accordion-head__val ${nickname.trim() ? '' : 'accordion-head__val--empty'}`}>
             {nickname.trim() ? `${nickname.trim()}${birthDate ? ` · ${birthDate}` : ''}` : '尚未填寫'}{' '}
             {activeStep === 4 ? '▾' : '▸'}
@@ -589,7 +646,7 @@ export function BookingFormView({
                 id="bk-question"
                 name="question"
                 rows={3}
-                placeholder="我今天想聊聊.../想瞭解.../想先和老師說..."
+                placeholder="先寫下想聊的方向，現場 15 分鐘更聚焦！"
                 value={question}
                 onChange={(e) => setQuestion(e.target.value)}
               />
@@ -610,9 +667,11 @@ export function BookingFormView({
       <section className={`accordion-card ${activeStep === 5 ? 'accordion-card--open' : ''}`}>
         <button type="button" className="accordion-head" onClick={() => toggleStep(5)}>
           <span className="accordion-head__title">5. 付款方式與代報名</span>
-          <span className="accordion-head__val">
-            {paymentMethod === 'online' ? '線上付款' : '現場付現'}
-            {isProxy ? ' · 代報名' : ''} {activeStep === 5 ? '▾' : '▸'}
+          <span className={`accordion-head__val ${paymentMethod ? '' : 'accordion-head__val--empty'}`}>
+            {paymentMethod
+              ? `${paymentMethod === 'online' ? '線上付款' : '現場付現'}${isProxy ? ' · 代報名' : ''}`
+              : '尚未選擇'}{' '}
+            {activeStep === 5 ? '▾' : '▸'}
           </span>
         </button>
         {activeStep === 5 && (
@@ -700,35 +759,42 @@ export function BookingFormView({
         <ul className="confirm-summary__list">
           <li>
             <span>1. 老師與日期</span>
-            <strong>
-              {TEACHERS[teacherId].name} 老師 · {dateLabel}
+            <strong className={teacherId && date ? '' : 'text-warn'}>
+              {teacherId && date ? `${TEACHERS[teacherId].name} 老師 · ${dateLabel}` : '尚未選擇'}
             </strong>
           </li>
           <li>
             <span>2. 預約時段</span>
             <strong className={selectedSlot ? '' : 'text-warn'}>
-              {selectedSlot ? `${selectedSlot.startLabel}–${selectedSlot.endLabel}` : '尚未選擇時段'}
+              {selectedSlot ? `${selectedSlot.startLabel}–${selectedSlot.endLabel}` : '尚未選擇'}
             </strong>
           </li>
           <li>
             <span>3. 服務項目</span>
-            <strong>
-              {SERVICE_CATALOG[serviceType].label}（NT${SERVICE_CATALOG[serviceType].price}）
+            <strong className={selectedService ? '' : 'text-warn'}>
+              {selectedService
+                ? `${selectedService.label}（NT$${selectedService.price} / ${selectedService.durationMin}min）`
+                : '尚未選擇'}
             </strong>
           </li>
           <li>
-            <span>4. 關於我</span>
-            <strong>
-              {nickname.trim() || '未填稱呼'}
-              {phone.trim() ? ` / ${phone.trim()}` : ''}
-              {birthDate ? ` · ${birthDate} ${birthTime || ''} ${birthCity}` : ''}
+            <span>4. 個人與出生</span>
+            <strong className={nickname.trim() ? '' : 'text-warn'}>
+              {nickname.trim()
+                ? `${nickname.trim()}${phone.trim() ? ` / ${phone.trim()}` : ''}${
+                    birthDate ? ` · ${birthDate} ${birthTime || ''} ${birthCity}` : ''
+                  }`
+                : '尚未填寫'}
             </strong>
           </li>
           <li>
-            <span>5. 付款方式</span>
-            <strong>
-              {paymentMethod === 'online' ? '線上付款（PayUni）' : '現場付現'}
-              {isProxy ? ` · 代報名（${proxyName.trim() || '未填'}）` : ''}
+            <span>5. 付款與備註</span>
+            <strong className={paymentMethod ? '' : 'text-warn'}>
+              {paymentMethod
+                ? `${paymentMethod === 'online' ? '線上付款（PayUni）' : '現場付現'}${
+                    isProxy ? ` · 代報名（${proxyName.trim() || '未填'}）` : ''
+                  }`
+                : '尚未選擇'}
             </strong>
           </li>
         </ul>
@@ -736,11 +802,7 @@ export function BookingFormView({
         {errorMsg && <div className="alert-error">{errorMsg}</div>}
 
         <button type="submit" className="btn btn--primary btn--lg" disabled={submitting}>
-          {submitting
-            ? '處理中…'
-            : paymentMethod === 'online'
-              ? `無誤，送出並前往 PayUni 付款（NT$${SERVICE_CATALOG[serviceType].price}）`
-              : `無誤，確認預約（現場付現 NT$${SERVICE_CATALOG[serviceType].price}）`}
+          {submitLabel}
         </button>
       </section>
     </form>

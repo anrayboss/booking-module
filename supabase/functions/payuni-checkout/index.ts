@@ -74,7 +74,12 @@ Deno.serve(async (req) => {
       MerTradeNo: `HD${booking.id.replace(/-/g, '').slice(0, 18)}`,
       TradeAmt: String(booking.base_price),
       Timestamp: String(Math.floor(Date.now() / 1000)),
-      ProdDesc: booking.service_type === 'reading' ? '人類設計解讀 15min' : '耳朵出租 15min',
+      ProdDesc:
+        booking.service_type === 'reading'
+          ? '人類設計解讀 15min'
+          : booking.service_type === 'ear_rental'
+            ? '耳朵出租 15min'
+            : '流程測試 15min',
       UsrMail: booking.email,
       ReturnURL: `${appUrl}/?payuni_return=${booking.id}`,
       NotifyURL: `${fnBaseUrl}/payuni-notify`,

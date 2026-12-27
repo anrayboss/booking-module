@@ -30,7 +30,12 @@ function calcCollectedNtd(b: Record<string, unknown>): number {
 
 function buildNotionProperties(b: Record<string, unknown>) {
   const teacherName = b.teacher_id === 'mendy' ? 'Mendy' : 'Victor';
-  const serviceName = b.service_type === 'ear_rental' ? '耳朵出租' : '人類設計解讀';
+  const serviceName =
+    b.service_type === 'ear_rental'
+      ? '耳朵出租'
+      : b.service_type === 'test_zero'
+        ? '流程測試（0元）'
+        : '人類設計解讀';
   const slotText = `${b.event_date} ${b.start_label}–${b.end_label}${b.overtime_added ? ' (+15m)' : ''}`;
   const collected = calcCollectedNtd(b);
 

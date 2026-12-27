@@ -1,6 +1,6 @@
 export type TeacherId = 'victor' | 'mendy';
 export type EventDate = '2027-01-02' | '2027-01-03';
-export type ServiceType = 'reading' | 'ear_rental';
+export type ServiceType = 'reading' | 'ear_rental' | 'test_zero';
 export type PaymentMethod = 'online' | 'cash';
 export type AttendanceStatus = 'pending' | 'present' | 'absent';
 export type BookingStatus = 'pending_payment' | 'confirmed' | 'cancelled';
@@ -85,19 +85,40 @@ export const SERVICE_CATALOG: Record<
 > = {
   reading: {
     label: '人類設計解讀',
-    price: 700,
+    price: 600,
     durationMin: 15,
-    subtitle: 'NT$700 / 15 分鐘（無人排隊時可加時聽更多解讀 +NT$500 / 15 分鐘，付現、限一次）',
-    allowOvertime: true,
+    subtitle: '請先選擇老師以查看對應的解讀風格介紹',
+    allowOvertime: false,
   },
   ear_rental: {
     label: '耳朵出租',
     price: 400,
     durationMin: 15,
-    subtitle: 'NT$400 / 15 分鐘（純粹地傾聽與陪伴）',
+    subtitle: '純粹地傾聽與陪伴、與你同在',
+    allowOvertime: false,
+  },
+  test_zero: {
+    label: '流程測試（測試用）',
+    price: 0,
+    durationMin: 15,
+    subtitle: '0 元測試預約流程與 Supabase / Notion 自動化資料流（正式開張前移除）',
     allowOvertime: false,
   },
 };
+
+/** 依所選老師與服務項目動態回傳對應說明文字 */
+export function getServiceDescription(serviceType: ServiceType, teacherId: TeacherId | ''): string {
+  if (serviceType === 'reading') {
+    if (teacherId === 'mendy') {
+      return 'Mendy 擅長以人類圖帶你溫柔地看見自己、進行深度的自我覺察對話';
+    }
+    if (teacherId === 'victor') {
+      return 'Victor 專攻人類圖與基因天命的綜合應用，帶你認識並善用自己的特質與天賦';
+    }
+    return SERVICE_CATALOG.reading.subtitle;
+  }
+  return SERVICE_CATALOG[serviceType].subtitle;
+}
 
 export const TEACHERS: Record<TeacherId, { id: TeacherId; name: string; color: string }> = {
   victor: { id: 'victor', name: 'Victor', color: '#10b981' },

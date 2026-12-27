@@ -24,8 +24,8 @@ create table if not exists public.bookings (
   phone text not null,
 
   -- 服務與金額（NTD）
-  service_type text not null check (service_type in ('reading', 'ear_rental')),
-  base_price integer not null default 700,
+  service_type text not null check (service_type in ('reading', 'ear_rental', 'test_zero')),
+  base_price integer not null default 600,
   overtime_added boolean not null default false,
   overtime_fee integer not null default 500,
   overtime_locked_slot_id text,
