@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { BookingRecord, SERVICE_CATALOG, TEACHERS } from '../types/booking';
 import { updateCustomerSelfInfo } from '../services/bookingStore';
 import { IS_SUPABASE_CONFIGURED, supabase } from '../services/supabaseClient';
+import { ShareInviteCard } from './ShareInviteCard';
 
 export function CustomerMyBookingsView({
   bookings,
@@ -179,6 +180,9 @@ export function CustomerMyBookingsView({
             {otpSent ? '驗證並查看我的預約' : '寄送 Email 驗證碼'}
           </button>
         </form>
+        <div style={{ marginTop: 14 }}>
+          <ShareInviteCard />
+        </div>
       </section>
     );
   }
@@ -320,6 +324,10 @@ export function CustomerMyBookingsView({
           );
         })
       )}
+
+      <div className="card">
+        <ShareInviteCard />
+      </div>
     </section>
   );
 }
