@@ -836,15 +836,19 @@ body {
 }
 
 .mandala-wave--2 {
-  animation-delay: 0.42s;
+  animation-delay: 0.36s;
 }
 
 .mandala-wave--3 {
-  animation-delay: 0.84s;
+  animation-delay: 0.72s;
 }
 
 .mandala-wave--4 {
-  animation-delay: 1.26s;
+  animation-delay: 1.08s;
+}
+
+.mandala-wave--5 {
+  animation-delay: 1.44s;
 }
 
 @keyframes mandalaBreathWave {

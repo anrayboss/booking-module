@@ -104,27 +104,32 @@ function MandalaBreathLogoSvg() {
       xmlns="http://www.w3.org/2000/svg"
       aria-label="終極人類設計曼陀羅線稿"
     >
-      {/* Layer 1：單線 36 通道（含整合通道）＋九中心純透空線稿＋放大 2x 填滿隨機四箭頭彩蛋（縮小 10% 至 0.45、中心精準對齊圓心 220,220） */}
+      {/* Layer 1：單線 36 通道（含整合通道）＋九中心純透空線稿（縮小 10% 至 0.45、中心精準對齊圓心 220,220） */}
       <g
         className="mandala-wave mandala-wave--1 landing-bodygraph-layer"
         transform="translate(174.96, 142.04) scale(0.45)"
+        dangerouslySetInnerHTML={{ __html: BODYGRAPH_INNER_SVG }}
+      />
+
+      {/* Layer 2：放大 2x 填滿隨機四箭頭彩蛋（獨立接力發光） */}
+      <g
+        id="landing-random-arrows"
+        className="mandala-wave mandala-wave--2 landing-bodygraph-layer"
+        transform="translate(174.96, 142.04) scale(0.45)"
       >
-        <g dangerouslySetInnerHTML={{ __html: BODYGRAPH_INNER_SVG }} />
-        <g id="landing-random-arrows">
-          {randomArrows.map((a) => (
-            <g
-              key={a.id}
-              transform={`translate(${a.x}, ${a.y}) scale(${a.dir === 'right' ? 2 : -2}, 2) translate(-158.024, -39.604)`}
-            >
-              <path d={ARROW_RIGHT_PATH_D} className="landing-arrow-path" />
-            </g>
-          ))}
-        </g>
+        {randomArrows.map((a) => (
+          <g
+            key={a.id}
+            transform={`translate(${a.x}, ${a.y}) scale(${a.dir === 'right' ? 2 : -2}, 2) translate(-158.024, -39.604)`}
+          >
+            <path d={ARROW_RIGHT_PATH_D} className="landing-arrow-path" />
+          </g>
+        ))}
       </g>
 
-      {/* Layer 2：12 星座純向量環 */}
+      {/* Layer 3：12 星座純向量環 */}
       <g
-        className="mandala-wave mandala-wave--2"
+        className="mandala-wave mandala-wave--3"
         stroke="currentColor"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -141,8 +146,8 @@ function MandalaBreathLogoSvg() {
         ))}
       </g>
 
-      {/* Layer 3：1:1 方格比例純切 64 份閘門環（無數字、無爻線） */}
-      <g className="mandala-wave mandala-wave--3" stroke="currentColor">
+      {/* Layer 4：1:1 方格比例純切 64 份閘門環（無數字、無爻線） */}
+      <g className="mandala-wave mandala-wave--4" stroke="currentColor">
         <circle cx="220" cy="220" r="121" strokeWidth="0.85" />
         <circle cx="220" cy="220" r="133.5" strokeWidth="0.95" />
         {gateDividers.map((d, idx) => (
@@ -150,8 +155,8 @@ function MandalaBreathLogoSvg() {
         ))}
       </g>
 
-      {/* Layer 4：最外層無外圓包覆之 192 顆 DNA 鹼基放射光點 */}
-      <g className="mandala-wave mandala-wave--4" fill="currentColor">
+      {/* Layer 5：最外層無外圓包覆之 192 顆 DNA 鹼基放射光點 */}
+      <g className="mandala-wave mandala-wave--5" fill="currentColor">
         {baseDots.map((d, idx) => (
           <circle key={idx} cx={d.x} cy={d.y} r={d.r} />
         ))}
