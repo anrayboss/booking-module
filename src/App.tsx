@@ -6,12 +6,38 @@ import { CustomerMyBookingsView } from './components/CustomerMyBookingsView';
 import { TeacherDashboardView } from './components/TeacherDashboardView';
 import { HelperDashboardView } from './components/HelperDashboardView';
 import { FeedbackView } from './components/FeedbackView';
+import { LandingOverlay } from './components/LandingOverlay';
+
+const LANDING_SEEN_KEY = 'hd_booking_landing_seen_v1';
 
 const PIN_VICTOR = (import.meta.env.VITE_STAFF_PIN_VICTOR || '1111').trim();
 const PIN_MENDY = (import.meta.env.VITE_STAFF_PIN_MENDY || '2222').trim();
 const PIN_HELPER = (import.meta.env.VITE_STAFF_PIN_HELPER || '3333').trim();
 
 export function App() {
+  const [showLanding, setShowLanding] = useState<boolean>(() => {
+    const params = new URLSearchParams(window.location.search);
+    const hash = window.location.hash || '';
+    // 網址加上 ?landing=1 可隨時強制重播 Landing 方便調校動畫與色碼
+    if (params.get('landing') === '1') return true;
+    // 付款返回、回饋頁、Magic Link 回訪或同次分頁已看過時直接進功能頁
+    if (
+      params.get('payuni_return') ||
+      params.get('payuni_cancel') ||
+      params.get('feedback') ||
+      params.get('tab') === 'my' ||
+      hash.includes('access_token=') ||
+      hash.includes('type=magiclink')
+    ) {
+      return false;
+    }
+    try {
+      return sessionStorage.getItem(LANDING_SEEN_KEY) !== '1';
+    } catch {
+      return true;
+    }
+  });
+
   const [view, setView] = useState<RoleView>(() => {
     const params = new URLSearchParams(window.location.search);
     const hash = window.location.hash || '';
@@ -100,7 +126,19 @@ export function App() {
   };
 
   return (
-    <div className="app-wrap">
+    <div className={`app-wrap ${showLanding ? 'app-wrap--behind-landing' : 'app-wrap--entered'}`}>
+      {showLanding && (
+        <LandingOverlay
+          onFinish={() => {
+            try {
+              sessionStorage.setItem(LANDING_SEEN_KEY, '1');
+            } catch {
+              // ignore
+            }
+            setShowLanding(false);
+          }}
+        />
+      )}
       <header className="top-bar">
         <div>
           <div className="top-bar__title">Victor & Mendy 的人類圖天命相談室</div>

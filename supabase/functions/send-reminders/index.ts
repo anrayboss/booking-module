@@ -52,7 +52,7 @@ Deno.serve(async () => {
       await sendEmail(
         recipient,
         `【1 小時後開始】${b.start_label} 人類設計預約提醒`,
-        `<p>嗨 ${b.nickname}，提醒您 1 小時後（${b.event_date} ${b.start_label}）於北流身心靈文化祭攤位報到！</p><p><a href="${appUrl}">查看我的預約</a></p>`
+        `<p>嗨 ${b.nickname}，提醒您 1 小時後（${b.event_date} ${b.start_label}）於亞洲身心靈文化祭（攤位 A5-3）報到！</p><p><a href="${appUrl}">查看我的預約</a></p>`
       );
       await supabase.from('bookings').update({ reminded_60m_at: new Date().toISOString() }).eq('id', b.id);
       sentCount++;
