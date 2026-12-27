@@ -19,6 +19,7 @@ import {
   switchFailedBookingToCash,
 } from '../services/bookingStore';
 import { IS_SUPABASE_CONFIGURED } from '../services/supabaseClient';
+import { containsProfanity, PROFANITY_BLOCK_MESSAGE } from '../utils/profanityFilter';
 
 type FormStep = 1 | 2 | 3 | 4 | 5;
 
@@ -175,6 +176,11 @@ export function BookingFormView({
     }
     if (serviceType === 'reading' && (!birthDate || !birthTime || !birthCity.trim())) {
       setErrorMsg('人類設計解讀請在「4. 個人與出生資料」完整填寫出生日期、時間與城市');
+      goToStep(4);
+      return;
+    }
+    if (containsProfanity(question)) {
+      setErrorMsg(PROFANITY_BLOCK_MESSAGE);
       goToStep(4);
       return;
     }
@@ -670,9 +676,6 @@ export function BookingFormView({
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                 />
-                {email.trim() && !isValidEmail(email) && (
-                  <span className="field-error">請輸入正確的 Email 格式（例如 you@example.com）</span>
-                )}
               </label>
               <label className="field" htmlFor="bk-phone">
                 <span>聯絡電話（僅作為緊急聯絡用）*</span>
@@ -685,9 +688,6 @@ export function BookingFormView({
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                 />
-                {phone.trim() && !isValidPhone(phone) && (
-                  <span className="field-error">請輸入正確的台灣手機（09xx-xxx-xxx）、市話或含國碼電話</span>
-                )}
               </label>
             </div>
 
@@ -743,22 +743,7 @@ export function BookingFormView({
             <button
               type="button"
               className="btn btn--ghost btn--sm accordion-next"
-              onClick={() => {
-                if (!nickname.trim() || !email.trim() || !phone.trim()) {
-                  setErrorMsg('請先完整填寫稱呼、Email 與聯絡電話');
-                  return;
-                }
-                if (!isValidEmail(email)) {
-                  setErrorMsg('Email 格式不正確，請輸入有效的電子信箱（例如 you@example.com）');
-                  return;
-                }
-                if (!isValidPhone(phone)) {
-                  setErrorMsg('聯絡電話格式不正確，請輸入正確的手機或聯絡電話（如 09xx-xxx-xxx）');
-                  return;
-                }
-                setErrorMsg('');
-                goToStep(5);
-              }}
+              onClick={() => goToStep(5)}
             >
               下一步：選擇付款方式 →
             </button>
@@ -841,9 +826,6 @@ export function BookingFormView({
                       value={proxyEmail}
                       onChange={(e) => setProxyEmail(e.target.value)}
                     />
-                    {proxyEmail.trim() && !isValidEmail(proxyEmail) && (
-                      <span className="field-error">請輸入正確的 Email 格式</span>
-                    )}
                   </label>
                   <label className="field" htmlFor="bk-proxy-phone">
                     <span>代報名者聯絡電話 *</span>
@@ -856,9 +838,6 @@ export function BookingFormView({
                       value={proxyPhone}
                       onChange={(e) => setProxyPhone(e.target.value)}
                     />
-                    {proxyPhone.trim() && !isValidPhone(proxyPhone) && (
-                      <span className="field-error">請輸入正確的手機或聯絡電話格式</span>
-                    )}
                   </label>
                 </div>
               )}

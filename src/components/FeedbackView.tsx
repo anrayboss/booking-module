@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { BookingRecord, SERVICE_CATALOG, TEACHERS } from '../types/booking';
 import { submitBookingFeedback } from '../services/bookingStore';
+import { containsProfanity, PROFANITY_BLOCK_MESSAGE } from '../utils/profanityFilter';
 
 export function FeedbackView({
   bookingId,
@@ -22,6 +23,10 @@ export function FeedbackView({
     setErrMsg('');
     if (!feedback.trim()) {
       setErrMsg('請寫下幾句您的體驗或感受再送出');
+      return;
+    }
+    if (containsProfanity(feedback)) {
+      setErrMsg(PROFANITY_BLOCK_MESSAGE);
       return;
     }
     setSubmitting(true);
