@@ -56,6 +56,7 @@ create table if not exists public.bookings (
   rescheduled_from_slot_id text,
 
   -- 自動化寄信記錄（避免重複發信）
+  confirmation_sent_at timestamptz,
   reminded_60m_at timestamptz,
   reminded_30m_at timestamptz,
   feedback_0h_sent_at timestamptz,

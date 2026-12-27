@@ -76,6 +76,94 @@ function buildNotionProperties(b: Record<string, unknown>) {
   return props;
 }
 
+/** 預約確認完成後即時透過 Resend 寄出預約細節確認信（防重發：依 confirmation_sent_at 判斷） */
+async function sendConfirmationEmailIfNeeded(
+  supabase: ReturnType<typeof createClient>,
+  b: Record<string, unknown>
+): Promise<boolean> {
+  if (b.status !== 'confirmed' || b.confirmation_sent_at) return false;
+  const apiKey = Deno.env.get('RESEND_API_KEY');
+  const from = Deno.env.get('RESEND_FROM_EMAIL') || 'onboarding@resend.dev';
+  if (!apiKey) return false;
+
+  const recipients = new Set<string>();
+  if (b.email) recipients.add(String(b.email).trim().toLowerCase());
+  if (b.is_proxy && b.proxy_email) recipients.add(String(b.proxy_email).trim().toLowerCase());
+  if (recipients.size === 0) return false;
+
+  const teacherName = b.teacher_id === 'mendy' ? 'Mendy' : 'Victor';
+  const serviceName =
+    b.service_type === 'ear_rental'
+      ? '耳朵出租'
+      : b.service_type === 'test_zero'
+        ? '流程測試（0元）'
+        : '人類設計解讀';
+  const payText =
+    b.payment_method === 'online'
+      ? Number(b.base_price ?? 0) <= 0
+        ? '0 元流程測試（已完成）'
+        : `已線上付款（NT$${b.base_price}）`
+      : `現場付現（NT$${b.base_price}，請直接付款給 ${teacherName} 老師）`;
+  const appUrl = (Deno.env.get('VITE_BOOKING_APP_URL') || 'https://booking-module.anrayboss.workers.dev').replace(
+    /\/$/,
+    ''
+  );
+  const birthLine = b.birth_date
+    ? `${b.birth_date} ${b.birth_time || ''} · ${b.birth_city || ''}`.trim()
+    : '未填寫';
+
+  const html = `
+    <div style="font-family: 'Noto Sans TC', sans-serif; max-width: 520px; margin: 0 auto; color: #0f172a; line-height: 1.7;">
+      <h2 style="margin: 0 0 8px; color: #0a36e6;">預約成功 ✨ Victor &amp; Mendy 的人類圖天命相談室</h2>
+      <p style="margin: 0 0 16px; color: #475569;">嗨 ${b.nickname}，我們已為您保留以下北流身心靈文化祭（攤位 A5-3）的預約時段：</p>
+      <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 16px; margin-bottom: 16px;">
+        <div><strong>預約老師：</strong>${teacherName} 老師</div>
+        <div><strong>預約時段：</strong>${b.event_date} ${b.start_label}–${b.end_label}</div>
+        <div><strong>預約服務：</strong>${serviceName}</div>
+        <div><strong>付款方式：</strong>${payText}</div>
+        <div><strong>出生資料：</strong>${birthLine}</div>
+        ${b.question ? `<div><strong>想問的問題：</strong>${String(b.question).replace(/</g, '&lt;')}</div>` : ''}
+        ${
+          b.is_proxy && b.proxy_name
+            ? `<div style="margin-top: 6px; color: #b45309;"><strong>代報名提醒：</strong>代報名者（${b.proxy_name}）當日亦須一同至現場報到。</div>`
+            : ''
+        }
+      </div>
+      <p style="font-size: 13.5px; color: #475569;">
+        • 預約前 <strong>60 分鐘、30 分鐘</strong>將再次寄送 Email 提醒。<br/>
+        • 現場持實體折抵券將退還 NT$100 現金。<br/>
+        • 預約完成不予更改時段；若已線上付款但缺席／取消，一律於市集結束後統一退款。
+      </p>
+      <p style="margin-top: 18px;">
+        <a href="${appUrl}/?tab=my" style="display: inline-block; background: #0a36e6; color: #ffffff; text-decoration: none; padding: 10px 18px; border-radius: 10px; font-weight: 700;">
+          查看我的預約（修改聯絡方式／出生資料限一次）
+        </a>
+      </p>
+    </div>
+  `;
+
+  const res = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      from,
+      to: Array.from(recipients),
+      subject: `【預約成功】${b.event_date} ${b.start_label}｜Victor & Mendy 的人類圖天命相談室`,
+      html,
+    }),
+  });
+
+  if (res.ok) {
+    await supabase
+      .from('bookings')
+      .update({ confirmation_sent_at: new Date().toISOString() })
+      .eq('id', b.id);
+    return true;
+  }
+  console.error('Resend confirmation email failed:', await res.text());
+  return false;
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
 
@@ -106,6 +194,9 @@ Deno.serve(async (req) => {
       });
     }
 
+    // 預約確認完成後立刻寄送預約細節確認信（不阻塞 Notion 同步，且依 confirmation_sent_at 防重發）
+    const confirmationSent = await sendConfirmationEmailIfNeeded(supabase, booking);
+
     const properties = buildNotionProperties(booking);
     const headers = {
       Authorization: `Bearer ${notionKey}`,
@@ -129,9 +220,12 @@ Deno.serve(async (req) => {
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         });
       }
-      return new Response(JSON.stringify({ ok: true, action: 'updated', pageId: booking.notion_page_id }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
+      return new Response(
+        JSON.stringify({ ok: true, action: 'updated', pageId: booking.notion_page_id, confirmationSent }),
+        {
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        }
+      );
     }
 
     // 取消且未付款的廢單不寫進 Notion
@@ -159,9 +253,12 @@ Deno.serve(async (req) => {
     const created = await res.json();
     await supabase.from('bookings').update({ notion_page_id: created.id }).eq('id', bookingId);
 
-    return new Response(JSON.stringify({ ok: true, action: 'created', pageId: created.id }), {
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    });
+    return new Response(
+      JSON.stringify({ ok: true, action: 'created', pageId: created.id, confirmationSent }),
+      {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      }
+    );
   } catch (err) {
     return new Response(JSON.stringify({ error: String(err) }), {
       status: 500,
