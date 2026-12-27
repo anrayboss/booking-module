@@ -65,7 +65,7 @@ function MandalaBreathLogoSvg() {
       return { p1: toPt(98, rad), p2: toPt(118, rad) };
     });
     const zSyms = ZODIAC_VECTOR_PATHS.map((d, i) => {
-      const rad = -Math.PI / 2 - ((i + 0.5) / 12) * Math.PI * 2;
+      const rad = -Math.PI / 2 - ((i + 1.5) / 12) * Math.PI * 2;
       const pt = toPt(108, rad);
       const deg = (rad * 180) / Math.PI + 90;
       return { d, x: pt.x, y: pt.y, deg };
@@ -187,14 +187,13 @@ export function LandingOverlay({ onFinish }: { onFinish: () => void }) {
 
         <div className="landing-event-meta">亞洲身心靈文化祭 · A5-3 · 2027/1/2–1/3</div>
 
-        {/* 底部圓形微光 Enter 按鈕，由客人自行決定何時進入預約表單 */}
+        {/* 底部圓角矩形微光 Enter 按鈕，由客人自行決定何時進入預約表單 */}
         <button
           type="button"
           className="landing-enter-btn"
           onClick={triggerExit}
           aria-label="進入預約表單"
         >
-          <span className="landing-enter-btn__ring" aria-hidden="true" />
           <span className="landing-enter-btn__label">ENTER</span>
         </button>
       </div>
