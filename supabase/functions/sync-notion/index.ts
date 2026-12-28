@@ -104,7 +104,7 @@ async function sendConfirmationEmailIfNeeded(
         ? '0 元流程測試（已完成）'
         : `已線上付款（NT$${b.base_price}）`
       : `現場付現（NT$${b.base_price}，請直接付款給 ${teacherName} 老師）`;
-  const appUrl = (Deno.env.get('VITE_BOOKING_APP_URL') || 'https://booking-module.anrayboss.workers.dev').replace(
+  const appUrl = (Deno.env.get('VITE_BOOKING_APP_URL') || 'https://booking.humandesignalive.com').replace(
     /\/$/,
     ''
   );
@@ -113,10 +113,10 @@ async function sendConfirmationEmailIfNeeded(
     : '未填寫';
 
   const html = `
-    <div style="font-family: 'Noto Sans TC', sans-serif; max-width: 520px; margin: 0 auto; color: #0f172a; line-height: 1.7;">
-      <h2 style="margin: 0 0 8px; color: #0a36e6;">預約成功｜Victor &amp; Mendy 的人類圖天命相談室</h2>
-      <p style="margin: 0 0 16px; color: #475569;">嗨 ${b.nickname}，我們已為您保留以下亞洲身心靈文化祭（攤位 A5-3）的預約時段：</p>
-      <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 16px; margin-bottom: 16px;">
+    <div style="font-family: 'Noto Sans TC', sans-serif; max-width: 520px; margin: 0 auto; color: #2c1409; line-height: 1.75;">
+      <h2 style="margin: 0 0 8px; color: #a44918;">預約成功｜Victor &amp; Mendy 的人類圖天命相談室</h2>
+      <p style="margin: 0 0 16px; color: #5c3d2e;">嗨 ${b.nickname}，我們已為您保留以下亞洲身心靈文化祭（攤位 A5-3）的預約時段：</p>
+      <div style="background: #faf5ef; border: 1px solid #e6d5c5; border-radius: 12px; padding: 14px 16px; margin-bottom: 16px;">
         <div><strong>預約老師：</strong>${teacherName} 老師</div>
         <div><strong>預約時段：</strong>${b.event_date} ${b.start_label}–${b.end_label}</div>
         <div><strong>預約服務：</strong>${serviceName}</div>
@@ -125,17 +125,17 @@ async function sendConfirmationEmailIfNeeded(
         ${b.question ? `<div><strong>想問的問題：</strong>${String(b.question).replace(/</g, '&lt;')}</div>` : ''}
         ${
           b.is_proxy && b.proxy_name
-            ? `<div style="margin-top: 6px; color: #b45309;"><strong>代報名提醒：</strong>代報名者（${b.proxy_name}）當日亦須一同至現場報到。</div>`
+            ? `<div style="margin-top: 6px; color: #a44918;"><strong>代報名提醒：</strong>代報名者（${b.proxy_name}）當日亦須一同至現場報到。</div>`
             : ''
         }
       </div>
-      <p style="font-size: 13.5px; color: #475569;">
+      <p style="font-size: 13.5px; color: #5c3d2e;">
         • 預約前 <strong>60 分鐘、30 分鐘</strong>將再次寄送 Email 提醒。<br/>
         • 現場持實體折抵券將退還 NT$100 現金。<br/>
         • 預約完成不予更改時段；若已線上付款但缺席／取消，一律於市集結束後統一退款。
       </p>
       <p style="margin-top: 18px;">
-        <a href="${appUrl}/?tab=my" style="display: inline-block; background: #0a36e6; color: #ffffff; text-decoration: none; padding: 10px 18px; border-radius: 10px; font-weight: 700;">
+        <a href="${appUrl}/?tab=my" style="display: inline-block; background: #a44918; color: #fff7eb; text-decoration: none; padding: 10px 20px; border-radius: 999px; font-weight: 600;">
           查看我的預約（修改聯絡方式／出生資料限一次）
         </a>
       </p>

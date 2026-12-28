@@ -140,19 +140,30 @@ export function App() {
         />
       )}
       <header className="top-bar">
-        <div className="top-bar__brand-group">
-          <div className="top-bar__title">Victor &amp; Mendy 的人類圖天命相談室</div>
-          <div className="top-bar__sub">「陪伴你活出自己的完整」</div>
+        <div className="top-bar__title">Victor &amp; Mendy 的人類圖天命相談室</div>
+        <div className="top-bar__sub-row">
+          <div className="top-bar__sub" aria-label="「陪伴你活出自己的完整」">
+            {Array.from('「陪伴你活出自己的完整」').map((ch, idx) => (
+              <span
+                key={idx}
+                className="quote-char"
+                style={{ animationDelay: `${(idx * 0.11).toFixed(2)}s` }}
+                aria-hidden="true"
+              >
+                {ch}
+              </span>
+            ))}
+          </div>
+          <button
+            type="button"
+            className="btn btn--ghost btn--xs top-bar__refresh"
+            onClick={() => void reload()}
+            title="重新整理最新預約清單"
+            aria-label="重新整理最新預約清單"
+          >
+            ↻
+          </button>
         </div>
-        <button
-          type="button"
-          className="btn btn--ghost btn--sm"
-          onClick={() => void reload()}
-          title="重新整理最新預約清單"
-          aria-label="重新整理最新預約清單"
-        >
-          ↻
-        </button>
       </header>
 
       <main className="main-content">

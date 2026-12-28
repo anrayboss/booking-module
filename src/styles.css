@@ -1,26 +1,29 @@
 :root {
   color-scheme: dark;
   --bg: #130502;
-  --card: rgba(36, 14, 6, 0.72);
-  --surface: rgba(255, 214, 175, 0.06);
-  --surface-strong: rgba(16, 6, 2, 0.58);
-  --text: #fff0dc;
-  --muted: rgba(255, 224, 192, 0.72);
-  --border: rgba(255, 214, 175, 0.2);
-  --primary: #f97316;
-  --primary-soft: rgba(249, 115, 22, 0.2);
-  --ok: #4ade80;
-  --ok-soft: rgba(74, 222, 128, 0.16);
-  --warn: #fbbf24;
-  --warn-soft: rgba(251, 191, 36, 0.18);
-  --danger: #f87171;
-  --danger-soft: rgba(248, 113, 113, 0.18);
+  --cream: #f5e8d6;
+  --cream-ink: #3a1306;
+  --card: transparent;
+  --surface: rgba(245, 232, 214, 0.06);
+  --surface-strong: rgba(245, 232, 214, 0.08);
+  --text: #f5e8d6;
+  --muted: rgba(245, 232, 214, 0.68);
+  --border: rgba(245, 232, 214, 0.24);
+  --border-strong: rgba(245, 232, 214, 0.42);
+  --primary: #a44918;
+  --primary-soft: rgba(245, 232, 214, 0.14);
+  --ok: #86efac;
+  --ok-soft: rgba(134, 239, 172, 0.14);
+  --warn: #fcd34d;
+  --warn-soft: rgba(252, 211, 77, 0.14);
+  --danger: #fca5a5;
+  --danger-soft: rgba(252, 165, 165, 0.16);
 
   /* Landing 與全站同步之暗琥珀深橘絲絨漸層與微光色碼 */
   --landing-bg-center: #56210a;
   --landing-bg-mid: #2c0f04;
   --landing-bg-edge: #130502;
-  --landing-ink: #fce4c8;
+  --landing-ink: #f5e8d6;
   --landing-glow: #ffbe78;
 }
 
@@ -32,24 +35,26 @@
 body {
   margin: 0;
   font-family: 'Noto Sans TC', 'Microsoft JhengHei', 'PingFang TC', system-ui, -apple-system, sans-serif;
-  background: radial-gradient(
-    circle at 50% 18%,
-    var(--landing-bg-center) 0%,
-    var(--landing-bg-mid) 52%,
-    var(--landing-bg-edge) 100%
-  );
   background-color: var(--bg);
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.11'/%3E%3C/svg%3E"),
+    radial-gradient(120% 70% at 85% 0%, rgba(255, 178, 112, 0.22) 0%, transparent 55%),
+    radial-gradient(90% 60% at 0% 100%, rgba(12, 4, 1, 0.55) 0%, transparent 60%),
+    radial-gradient(70% 45% at 15% 30%, rgba(245, 232, 214, 0.06) 0%, transparent 70%),
+    linear-gradient(165deg, #56210a 0%, #2c0f04 48%, #130502 100%);
+  background-blend-mode: overlay, normal, normal, normal, normal;
   background-attachment: fixed;
   color: var(--text);
-  line-height: 1.5;
+  line-height: 1.75;
+  letter-spacing: 0.04em;
   min-height: 100dvh;
 }
 
 .app-wrap {
-  max-width: 560px;
+  max-width: 520px;
   margin: 0 auto;
   min-height: 100dvh;
-  padding-bottom: 62px;
+  padding-bottom: 64px;
 }
 
 .top-bar {
@@ -57,220 +62,288 @@ body {
   top: 0;
   z-index: 20;
   display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  padding: 14px 22px 12px;
+  background: rgba(34, 12, 4, 0.72);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid rgba(245, 232, 214, 0.18);
+  box-shadow: none;
+}
+
+.top-bar__sub-row {
+  display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 12px 16px;
-  background: rgba(24, 9, 4, 0.82);
-  backdrop-filter: blur(14px);
-  border-bottom: 1px solid rgba(255, 214, 175, 0.18);
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.28);
 }
 
-.top-bar__brand-group {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+.top-bar__refresh {
+  min-height: 28px;
+  padding: 2px 10px;
+  line-height: 1;
 }
 
 .top-bar__title {
   font-family: 'Noto Serif TC', 'Cormorant Garamond', Georgia, serif;
-  font-size: clamp(16px, 4.5vw, 20px);
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  line-height: 1.32;
-  color: #fff0dc;
-  text-shadow: 0 0 16px rgba(255, 168, 92, 0.32);
-  transform: skewX(-5deg);
+  font-size: clamp(16px, 4.4vw, 20px);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  line-height: 1.35;
+  color: var(--cream);
+  text-shadow: none;
+  transform: skewX(-4deg);
   transform-origin: left center;
 }
 
 .top-bar__sub {
   font-family: 'Noto Serif TC', Georgia, serif;
-  font-size: clamp(12.5px, 3.3vw, 14.5px);
+  font-size: clamp(14px, 3.8vw, 16px);
+  font-weight: 400;
   letter-spacing: 0.12em;
-  color: rgba(255, 230, 202, 0.82);
+  color: var(--muted);
+}
+
+/* 頁首金句逐字呼吸光波：與 Landing Logo 同頻 4.2s，自上引號一路點亮至下引號 */
+.quote-char {
+  display: inline-block;
+  animation: quoteCharBreath 4.2s ease-in-out infinite;
+}
+
+@keyframes quoteCharBreath {
+  0%,
+  100% {
+    opacity: 0.56;
+    text-shadow: 0 0 0 rgba(255, 190, 120, 0);
+  }
+  28%,
+  46% {
+    opacity: 1;
+    text-shadow: 0 0 6px rgba(255, 214, 160, 0.9), 0 0 14px rgba(255, 148, 66, 0.55);
+  }
+  75% {
+    opacity: 0.64;
+    text-shadow: 0 0 2px rgba(255, 190, 120, 0.18);
+  }
 }
 
 .sim-bar {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 8px 14px;
-  background: rgba(180, 83, 9, 0.24);
-  border-bottom: 1px solid rgba(251, 191, 36, 0.3);
-  font-size: 16px;
+  padding: 8px 22px;
+  background: rgba(245, 232, 214, 0.08);
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
   flex-wrap: wrap;
 }
 
 .sim-bar select {
   flex: 1;
   min-width: 150px;
-  padding: 4px 6px;
+  padding: 5px 8px;
   border-radius: 6px;
-  border: 1px solid rgba(251, 191, 36, 0.45);
-  background: var(--surface-strong);
+  border: 1px solid var(--border-strong);
+  background: transparent;
   color: var(--text);
-  font-size: 16px;
+  font-size: 14px;
 }
 
 .main-content {
-  padding: 14px;
+  padding: 20px 22px 24px;
 }
 
+/* 極簡 Editorial 去框化：捨棄厚重盒子陰影，改用細線與寬裕留白 */
 .card {
-  background: var(--card);
-  backdrop-filter: blur(12px);
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  padding: 16px;
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 224, 190, 0.06);
+  background: transparent;
+  backdrop-filter: none;
+  border: none;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  padding: 20px 0 18px;
+  box-shadow: none;
 }
 
 .card--compact {
-  padding: 12px 14px;
+  padding: 14px 0;
 }
 
 .card--highlight {
-  border-color: var(--primary);
-  box-shadow: 0 0 0 2px var(--primary-soft);
+  border-top: 1px solid var(--cream);
+  box-shadow: none;
 }
 
 .section-title {
-  margin: 0 0 10px;
-  font-size: 19px;
-  font-weight: 800;
+  margin: 0 0 14px;
+  font-family: 'Noto Serif TC', Georgia, serif;
+  font-size: 22px;
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  line-height: 1.4;
 }
 
 .stack-gap {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 14px;
 }
 
 .row-between {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
 }
 
 .seg-row {
   display: flex;
-  gap: 8px;
+  gap: 10px;
 }
 
 .seg-btn {
   flex: 1;
-  padding: 10px 8px;
-  border-radius: 10px;
+  padding: 11px 12px;
+  border-radius: 9999px;
   border: 1px solid var(--border);
-  background: var(--surface);
+  background: transparent;
   color: var(--text);
-  font-size: 17.5px;
-  font-weight: 700;
+  font-size: 15.5px;
+  font-weight: 400;
+  letter-spacing: 0.06em;
   cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
 }
 
 .seg-btn small {
   display: block;
-  font-size: 15px;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 400;
   color: var(--muted);
+  margin-top: 2px;
 }
 
 .seg-btn--sm {
-  padding: 7px 6px;
-  font-size: 16.5px;
+  padding: 8px 10px;
+  font-size: 14.5px;
 }
 
 .seg-btn--active {
-  background: var(--primary-soft);
-  border-color: var(--primary);
+  background: rgba(249, 115, 22, 0.2);
+  border-color: rgba(255, 224, 190, 0.78);
   color: var(--text);
+  font-weight: 600;
+  box-shadow: 0 6px 22px rgba(249, 115, 22, 0.45);
+  filter: brightness(1.14);
+  transform: none !important;
 }
 
-.seg-btn--ok {
-  background: var(--ok-soft);
-  border-color: var(--ok);
-  color: var(--ok);
+.seg-btn--active small {
+  color: var(--muted);
 }
 
+.seg-btn--ok,
 .seg-btn--danger {
-  background: var(--danger-soft);
-  border-color: var(--danger);
-  color: var(--danger);
+  background: rgba(249, 115, 22, 0.2);
+  border-color: rgba(255, 224, 190, 0.78);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: 0 6px 22px rgba(249, 115, 22, 0.45);
+  filter: brightness(1.14);
+  transform: none !important;
 }
 
 .seg-btn:disabled {
-  opacity: 0.45;
+  opacity: 0.4;
   cursor: not-allowed;
 }
 
 .slot-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
+  gap: 9px;
 }
 
 .slot-btn {
   padding: 11px 4px;
-  border-radius: 10px;
+  border-radius: 9999px;
   border: 1px solid var(--border);
-  background: var(--surface);
+  background: transparent;
   color: var(--text);
-  font-size: 18px;
-  font-weight: 700;
+  font-size: 15.5px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
 }
 
 .slot-btn--active {
-  background: linear-gradient(135deg, #ea580c, #c2410c);
-  border-color: rgba(255, 214, 175, 0.55);
-  color: #fff;
-  box-shadow: 0 0 14px rgba(249, 115, 22, 0.42);
+  background: rgba(249, 115, 22, 0.2);
+  border-color: rgba(255, 224, 190, 0.78);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: 0 6px 22px rgba(249, 115, 22, 0.45);
+  filter: brightness(1.14);
+  transform: none !important;
 }
 
+/* 仰月女曆風格單選大卡片：大圓角透明細線框 → 選中套用琥珀微光無縮放特效 */
 .radio-card {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
-  padding: 12px;
-  border-radius: 12px;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 20px;
   border: 1px solid var(--border);
-  background: var(--surface);
+  background: transparent;
   cursor: pointer;
+  transition: background 0.22s ease, color 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
 }
 
 .radio-card--active {
-  border-color: var(--primary);
-  background: var(--primary-soft);
+  border-color: rgba(255, 224, 190, 0.78);
+  background: rgba(249, 115, 22, 0.2);
+  color: var(--text);
+  box-shadow: 0 6px 22px rgba(249, 115, 22, 0.45);
+  filter: brightness(1.14);
+  transform: none !important;
+}
+
+.radio-card--active .radio-card__title {
+  color: var(--text);
+}
+
+.radio-card--active .radio-card__sub {
+  color: var(--muted);
 }
 
 .radio-card__title {
-  font-size: 18px;
-  font-weight: 800;
+  font-size: 16.5px;
+  font-weight: 500;
+  letter-spacing: 0.05em;
   display: flex;
   justify-content: space-between;
   gap: 8px;
 }
 
 .radio-card__sub {
-  font-size: 16px;
+  font-size: 14.5px;
   color: var(--muted);
+  margin-top: 4px;
+  line-height: 1.65;
 }
 
 .field-grid {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 14px;
 }
 
 .field-grid--3 {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  gap: 12px;
 }
 
 .field-grid--3 > :last-child {
@@ -280,48 +353,61 @@ body {
 .field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  font-size: 16.5px;
-  font-weight: 600;
+  gap: 6px;
+  font-size: 14.5px;
+  font-weight: 400;
+  letter-spacing: 0.05em;
+  color: var(--muted);
 }
 
+/* 仰月女曆招牌極簡直角輸入框 */
 .field input,
 .field textarea,
 .select-input {
   width: 100%;
-  padding: 10px 12px;
-  border-radius: 10px;
+  padding: 11px 14px;
+  border-radius: 2px;
   border: 1px solid var(--border);
-  font-size: 19px;
+  font-size: 16px;
   font-family: inherit;
   background: var(--surface-strong);
   color: var(--text);
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.field input:focus,
+.field textarea:focus,
+.select-input:focus {
+  outline: none;
+  border-color: var(--cream);
+  background: rgba(245, 232, 214, 0.12);
 }
 
 .field input::placeholder,
 .field textarea::placeholder {
-  color: rgba(255, 214, 175, 0.42);
+  color: rgba(245, 232, 214, 0.4);
 }
 
 .field input:disabled {
-  background: rgba(255, 214, 175, 0.05);
+  background: rgba(245, 232, 214, 0.04);
   color: var(--muted);
 }
 
 .proxy-box {
-  margin-top: 16px;
-  padding: 12px;
-  border-radius: 12px;
-  background: var(--surface);
-  border: 1px dashed rgba(255, 214, 175, 0.32);
+  margin-top: 18px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: transparent;
+  border: 1px solid var(--border);
 }
 
 .checkbox-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 17.5px;
-  font-weight: 600;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--text);
   cursor: pointer;
 }
 
@@ -329,7 +415,7 @@ body {
 .radio-card input[type='radio'],
 input[type='checkbox'],
 input[type='radio'] {
-  accent-color: var(--primary);
+  accent-color: var(--cream);
 }
 
 .checkbox-row input[type='checkbox'] {
@@ -338,55 +424,64 @@ input[type='radio'] {
   flex-shrink: 0;
 }
 
+/* 極簡膠囊按鈕：主 CTA 為實心暖奶油反轉、次按鈕為透明細線框 */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 11px 14px;
-  border-radius: 12px;
+  min-height: 44px;
+  padding: 10px 20px;
+  border-radius: 9999px;
   border: 1px solid transparent;
-  font-size: 18px;
-  font-weight: 700;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
   text-decoration: none;
   cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease, transform 0.18s ease;
 }
 
 .btn--primary {
-  background: linear-gradient(135deg, #ea580c, #c2410c);
-  border-color: rgba(255, 214, 175, 0.4);
-  color: #fff5ea;
-  box-shadow: 0 4px 18px rgba(234, 88, 12, 0.34);
+  background: var(--primary);
+  border-color: rgba(255, 224, 178, 0.48);
+  color: #fff7eb;
+  font-weight: 600;
+  box-shadow: 0 4px 18px rgba(217, 119, 6, 0.36);
 }
 
 .btn--danger {
-  background: rgba(220, 38, 38, 0.86);
+  background: rgba(220, 38, 38, 0.78);
+  border-color: rgba(252, 165, 165, 0.45);
   color: #fff;
 }
 
 .btn--ghost {
-  background: var(--surface);
+  background: transparent;
   color: var(--text);
   border-color: var(--border);
 }
 
 .btn--lg {
   width: 100%;
-  margin-top: 16px;
-  padding: 13px;
-  font-size: 19px;
+  margin-top: 18px;
+  min-height: 48px;
+  padding: 12px 24px;
+  font-size: 16px;
 }
 
 .btn--sm {
-  padding: 12px 10px;
-  font-size: 16.5px;
-  border-radius: 8px;
+  min-height: 38px;
+  padding: 8px 14px;
+  font-size: 14px;
+  border-radius: 9999px;
 }
 
 .btn--xs {
-  padding: 4px 8px;
-  font-size: 15.5px;
-  border-radius: 6px;
+  min-height: 30px;
+  padding: 4px 12px;
+  font-size: 13px;
+  border-radius: 9999px;
 }
 
 .badge {
@@ -413,6 +508,11 @@ input[type='radio'] {
 .badge--danger {
   background: var(--danger-soft);
   color: var(--danger);
+}
+
+.badge--center {
+  display: table;
+  margin: 0 auto 12px;
 }
 
 .slot-pill {
@@ -544,20 +644,23 @@ input[type='radio'] {
   font-size: 18px;
 }
 
+/* 頁尾橫幅導覽列 */
 .bottom-nav {
   position: fixed;
   left: 0;
   right: 0;
   bottom: 0;
   z-index: 30;
-  max-width: 560px;
+  max-width: 520px;
   margin: 0 auto;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   background: rgba(24, 9, 4, 0.88);
   backdrop-filter: blur(14px);
-  border-top: 1px solid rgba(255, 214, 175, 0.2);
+  border-top: 1px solid rgba(245, 232, 214, 0.2);
+  border-radius: 0;
   padding: 2px 4px env(safe-area-inset-bottom, 2px);
+  box-shadow: none;
 }
 
 .bottom-nav__btn {
@@ -568,29 +671,44 @@ input[type='radio'] {
   border: none;
   background: transparent;
   color: var(--muted);
-  font-size: 15.5px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
+  font-size: 14px;
+  font-weight: 400;
+  letter-spacing: 0.1em;
   line-height: 1.2;
   cursor: pointer;
+  position: relative;
 }
 
 .bottom-nav__btn--active {
-  color: var(--primary);
+  color: var(--cream);
+  font-weight: 600;
 }
 
-/* 5 步驟互斥手風琴與送出前確認摘要 */
+.bottom-nav__btn--active::after {
+  content: '';
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 18px;
+  height: 1.5px;
+  border-radius: 999px;
+  background: var(--cream);
+}
+
+/* 5 步驟互斥手風琴：去卡片化，改用細線與留白分隔 */
 .accordion-card {
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  overflow: hidden;
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+  background: transparent;
+  border: none;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  overflow: visible;
+  box-shadow: none;
 }
 
 .accordion-card--open {
-  border-color: var(--primary);
-  box-shadow: 0 0 0 2px var(--primary-soft);
+  border-top-color: var(--cream);
+  box-shadow: none;
 }
 
 .accordion-head {
@@ -599,7 +717,7 @@ input[type='radio'] {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 16px 15px;
+  padding: 18px 2px;
   border: none;
   background: transparent;
   color: var(--text);
@@ -609,30 +727,32 @@ input[type='radio'] {
 }
 
 .accordion-head__title {
-  font-size: 18.5px;
-  font-weight: 800;
+  font-family: 'Noto Serif TC', Georgia, serif;
+  font-size: 18px;
+  font-weight: 400;
+  letter-spacing: 0.06em;
 }
 
 .accordion-head__val {
-  font-size: 16.5px;
-  font-weight: 700;
-  color: var(--primary);
+  font-size: 14.5px;
+  font-weight: 500;
+  color: var(--cream);
   white-space: nowrap;
 }
 
 .accordion-head__val--empty {
   color: var(--muted);
-  font-weight: 600;
+  font-weight: 400;
 }
 
 .accordion-body {
-  padding: 10px 15px 15px;
-  border-top: 1px solid var(--border);
+  padding: 10px 2px 22px;
+  border-top: none;
 }
 
 .accordion-next {
   width: 100%;
-  margin-top: 12px;
+  margin-top: 16px;
 }
 
 /* 預約完成頁分享邀請卡與 QR Code */
@@ -716,10 +836,10 @@ input[type='radio'] {
 
 .confirm-summary__list li {
   display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 10px;
-  padding-bottom: 5px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding-bottom: 8px;
   border-bottom: 1px dashed var(--border);
 }
 
@@ -734,7 +854,7 @@ input[type='radio'] {
 }
 
 .confirm-summary__list strong {
-  text-align: right;
+  text-align: left;
   word-break: break-word;
 }
 

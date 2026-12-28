@@ -124,14 +124,14 @@ export function HelperDashboardView({
               )}
 
               {/* 工讀生：僅顯示預約服務與付款方式（付現欄不帶 checkbox，不經手收款） */}
-              <div className="row-between" style={{ marginTop: 6 }}>
+              <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 6 }}>
                 <span>{SERVICE_CATALOG[b.serviceType].label}</span>
                 <span className={`badge ${b.onlinePaid || b.cashPaid ? 'badge--ok' : 'badge--warn'}`}>
                   {b.paymentMethod === 'online'
                     ? '已線上付款'
                     : b.cashPaid
-                      ? '付現（老師已收）'
-                      : '付現（請引導向老師付款）'}
+                      ? '※ 付現（✔）'
+                      : '※ 付現（請引導向老師付款）'}
                 </span>
               </div>
 

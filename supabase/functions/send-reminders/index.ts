@@ -52,7 +52,7 @@ Deno.serve(async () => {
       await sendEmail(
         recipient,
         `【1 小時後開始】${b.start_label} 人類設計預約提醒`,
-        `<p>嗨 ${b.nickname}，提醒您 1 小時後（${b.event_date} ${b.start_label}）於亞洲身心靈文化祭（攤位 A5-3）報到！</p><p><a href="${appUrl}">查看我的預約</a></p>`
+        `<div style="font-family: 'Noto Sans TC', sans-serif; max-width: 520px; margin: 0 auto; color: #2c1409; line-height: 1.75;"><h3 style="margin: 0 0 10px; color: #a44918;">1 小時後開始｜預約提醒</h3><p>嗨 ${b.nickname}，提醒您 1 小時後（${b.event_date} ${b.start_label}）於亞洲身心靈文化祭（攤位 A5-3）報到！</p><p style="margin-top: 16px;"><a href="${appUrl}/?tab=my" style="display: inline-block; background: #a44918; color: #fff7eb; text-decoration: none; padding: 9px 18px; border-radius: 999px; font-weight: 600;">查看我的預約</a></p></div>`
       );
       await supabase.from('bookings').update({ reminded_60m_at: new Date().toISOString() }).eq('id', b.id);
       sentCount++;
@@ -60,7 +60,7 @@ Deno.serve(async () => {
       await sendEmail(
         recipient,
         `【30 分鐘後開始】${b.start_label} 請準備報到`,
-        `<p>嗨 ${b.nickname}，您的時段將於 30 分鐘後（${b.start_label}）開始，請提前至攤位向老師或工讀生報到。</p>`
+        `<div style="font-family: 'Noto Sans TC', sans-serif; max-width: 520px; margin: 0 auto; color: #2c1409; line-height: 1.75;"><h3 style="margin: 0 0 10px; color: #a44918;">30 分鐘後開始｜準備報到</h3><p>嗨 ${b.nickname}，您的時段將於 30 分鐘後（${b.start_label}）開始，請提前至亞洲身心靈文化祭（攤位 A5-3）向老師或工讀生報到。</p></div>`
       );
       await supabase.from('bookings').update({ reminded_30m_at: new Date().toISOString() }).eq('id', b.id);
       sentCount++;
@@ -68,7 +68,7 @@ Deno.serve(async () => {
       await sendEmail(
         recipient,
         `感謝今日參與！邀請填寫 1 分鐘回饋表單`,
-        `<p>嗨 ${b.nickname}，感謝今天來到亞洲身心靈文化祭（攤位 A5-3）！歡迎花 1 分鐘分享你的體驗與想法：</p><p><a href="${appUrl}/?feedback=${b.id}">前往填寫心得回饋</a></p>`
+        `<div style="font-family: 'Noto Sans TC', sans-serif; max-width: 520px; margin: 0 auto; color: #2c1409; line-height: 1.75;"><h3 style="margin: 0 0 10px; color: #a44918;">感謝今日參與</h3><p>嗨 ${b.nickname}，感謝今天來到亞洲身心靈文化祭（攤位 A5-3）！歡迎花 1 分鐘分享你的體驗與想法：</p><p style="margin-top: 16px;"><a href="${appUrl}/?feedback=${b.id}" style="display: inline-block; background: #a44918; color: #fff7eb; text-decoration: none; padding: 9px 18px; border-radius: 999px; font-weight: 600;">前往填寫心得回饋</a></p></div>`
       );
       await supabase.from('bookings').update({ feedback_0h_sent_at: new Date().toISOString() }).eq('id', b.id);
       sentCount++;
@@ -76,7 +76,7 @@ Deno.serve(async () => {
       await sendEmail(
         recipient,
         `【24H 沉澱回訪】這段時間有什麼新感受嗎？`,
-        `<p>嗨 ${b.nickname}，經過一天沉澱後，歡迎把新的體會填寫在回饋表單裡與我們分享：</p><p><a href="${appUrl}/?feedback=${b.id}">前往填寫心得回饋</a></p>`
+        `<div style="font-family: 'Noto Sans TC', sans-serif; max-width: 520px; margin: 0 auto; color: #2c1409; line-height: 1.75;"><h3 style="margin: 0 0 10px; color: #a44918;">24H 沉澱回訪</h3><p>嗨 ${b.nickname}，經過一天沉澱後，歡迎把新的體會填寫在回饋表單裡與我們分享：</p><p style="margin-top: 16px;"><a href="${appUrl}/?feedback=${b.id}" style="display: inline-block; background: #a44918; color: #fff7eb; text-decoration: none; padding: 9px 18px; border-radius: 999px; font-weight: 600;">前往填寫心得回饋</a></p></div>`
       );
       await supabase.from('bookings').update({ feedback_24h_sent_at: new Date().toISOString() }).eq('id', b.id);
       sentCount++;

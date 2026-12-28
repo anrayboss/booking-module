@@ -318,26 +318,14 @@ export function TeacherDashboardView({
                 <div className="alert-warn">已線上付款但缺席，已標記為「市集後退款」</div>
               )}
 
-              {/* 出生資料 ＋ 一鍵跑本命圖 */}
+              {/* 出生資料 */}
               <div className="info-box">
-                <div className="row-between">
+                <div>
+                  <small className="muted">出生資料</small>
                   <div>
-                    <small className="muted">出生資料</small>
-                    <div>
-                      {b.birthInfo.birthDate || '未填'} {b.birthInfo.birthTime || ''} ·{' '}
-                      {b.birthInfo.birthCity || '—'}
-                    </div>
+                    {b.birthInfo.birthDate || '未填'} {b.birthInfo.birthTime || ''} ·{' '}
+                    {b.birthInfo.birthCity || '—'}
                   </div>
-                  {b.birthInfo.birthDate && (
-                    <a
-                      href={`${METAVERSE_URL}/?${hdQuery}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="btn btn--ghost btn--sm"
-                    >
-                      一鍵跑圖
-                    </a>
-                  )}
                 </div>
                 {b.question && (
                   <div style={{ marginTop: 6 }}>
@@ -347,7 +335,7 @@ export function TeacherDashboardView({
                 )}
               </div>
 
-              {/* 付款方式（老師專屬：付現帶 checkbox + 實體折抵券 -100 + 現場加時 +500 現金） */}
+              {/* 付款方式（老師專屬：付現帶 checkbox + 實體折抵券 -100 + 一鍵跑圖 + 現場加時 +500 現金） */}
               <div className="pay-panel">
                 {b.paymentMethod === 'online' ? (
                   <div className="badge badge--ok">已線上付款（NT${b.basePrice}）</div>
@@ -370,6 +358,23 @@ export function TeacherDashboardView({
                   />
                   <span>實體折抵券（收券並現場退還 NT$100 現金）</span>
                 </label>
+
+                {/* 一鍵跑圖（置中；未來點擊後於此按鈕正下方直接往下展開內嵌跑圖結果） */}
+                {b.birthInfo.birthDate && (
+                  <div
+                    className="teacher-chart-trigger"
+                    style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginTop: 6 }}
+                  >
+                    <a
+                      href={`${METAVERSE_URL}/?${hdQuery}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="btn btn--ghost btn--sm"
+                    >
+                      一鍵跑圖
+                    </a>
+                  </div>
+                )}
 
                 {canOvertime && (
                   <label className="checkbox-row">
