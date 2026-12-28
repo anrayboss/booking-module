@@ -58,12 +58,18 @@ export function KnowledgeCardPopover({
   const [saving, setSaving] = useState(false);
   const [saveMsg, setSaveMsg] = useState('');
 
-  // 開啟泡泡時停用頁面滾動，並監聽 Esc 關閉
+  // 只鎖定 <html> 滾動（不可同時鎖 <body>，否則 <body> 會成為獨立 scroll container 導致 sticky .top-bar 飛出畫面）
+  // 同時補償桌機捲軸寬度避免頁面微幅橫移
   useEffect(() => {
-    const prevHtmlOverflow = document.documentElement.style.overflow;
-    const prevBodyOverflow = document.body.style.overflow;
-    document.documentElement.style.overflow = 'hidden';
-    document.body.style.overflow = 'hidden';
+    const html = document.documentElement;
+    const prevOverflow = html.style.overflow;
+    const prevPaddingRight = html.style.paddingRight;
+    const scrollbarW = window.innerWidth - html.clientWidth;
+
+    html.style.overflow = 'hidden';
+    if (scrollbarW > 0) {
+      html.style.paddingRight = `${scrollbarW}px`;
+    }
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -71,8 +77,8 @@ export function KnowledgeCardPopover({
     window.addEventListener('keydown', onKeyDown);
 
     return () => {
-      document.documentElement.style.overflow = prevHtmlOverflow;
-      document.body.style.overflow = prevBodyOverflow;
+      html.style.overflow = prevOverflow;
+      html.style.paddingRight = prevPaddingRight;
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [onClose]);
@@ -85,39 +91,24 @@ export function KnowledgeCardPopover({
 
   const viewportH = typeof window !== 'undefined' ? window.innerHeight : 800;
   const viewportW = typeof window !== 'undefined' ? window.innerWidth : 400;
-  const tailGap = 30;
-  const safeBottomPad = 18;
-  const safeTopPad = target.headerBottom + 14;
+  const gap = 10;
+  const safeBottomPad = 12;
+  const safeTopPad = target.headerBottom + 10;
 
-  const spaceBelow = viewportH - target.rect.bottom - tailGap - safeBottomPad;
-  const spaceAbove = target.rect.top - safeTopPad - tailGap;
-  const placement: 'bottom' | 'top' = spaceBelow >= 240 || spaceBelow >= spaceAbove ? 'bottom' : 'top';
-  const maxHeight = Math.max(180, Math.min(460, placement === 'bottom' ? spaceBelow : spaceAbove));
+  const spaceBelow = viewportH - target.rect.bottom - gap - safeBottomPad;
+  const spaceAbove = target.rect.top - safeTopPad - gap;
+  const placement: 'bottom' | 'top' = spaceBelow >= spaceAbove ? 'bottom' : 'top';
+  // 用滿該側剩餘畫面高度，極大化閱讀空間、減少出現滾軸
+  const maxHeight = Math.max(160, placement === 'bottom' ? spaceBelow : spaceAbove);
 
-  const bubbleLeft = Math.max(14, Math.min(target.rect.left, viewportW - target.rect.width - 14));
-  const bubbleWidth = Math.min(target.rect.width, viewportW - 28);
-  const bubbleTopY = target.rect.bottom + tailGap;
-  const bubbleBottomY = target.rect.top - tailGap;
-
-  // 計算斜長白色對話尖角（SVG polygon），精準指向點擊值的右側末端
-  const isShortValue = target.valRect.right < bubbleLeft + bubbleWidth * 0.72;
-  const tipX = isShortValue
-    ? target.valRect.right + 6
-    : Math.min(target.valRect.right, bubbleLeft + bubbleWidth * 0.42);
-  const tipY = isShortValue
-    ? target.valRect.top + target.valRect.height * 0.54
-    : placement === 'bottom'
-      ? target.rect.bottom + 4
-      : target.rect.top - 4;
-
-  const baseRightX = bubbleLeft + bubbleWidth - 10;
-  const baseLeftX =
-    placement === 'bottom'
-      ? Math.max(bubbleLeft + 24, Math.min(tipX + 46, bubbleLeft + bubbleWidth * 0.44))
-      : Math.max(bubbleLeft + 24, Math.min(tipX + 54, bubbleLeft + bubbleWidth * 0.62));
-  const baseY = placement === 'bottom' ? bubbleTopY + 3 : bubbleBottomY - 3;
-
-  const tailPoints = `${tipX},${tipY} ${baseLeftX},${baseY} ${baseRightX},${baseY}`;
+  // 卡片寬度盡量吃滿容器（左右僅留 12px 呼吸空間）
+  const bubbleWidth = Math.min(Math.max(target.rect.width + 20, 320), Math.min(500, viewportW - 24));
+  const bubbleLeft = Math.max(
+    12,
+    Math.min(target.rect.left - 10, viewportW - bubbleWidth - 12)
+  );
+  const bubbleTopY = target.rect.bottom + gap;
+  const bubbleBottomY = target.rect.top - gap;
 
   const hasContent = Boolean(data?.content && data.content.trim().length > 0);
   const shouldShowTextarea = !loading && (!hasContent || showEditor);
@@ -149,7 +140,7 @@ export function KnowledgeCardPopover({
 
   return createPortal(
     <div className="wb-spotlight-root" role="dialog" aria-modal="true" aria-label={headingTitle}>
-      {/* 全畫面霧化遮罩（從頁首 .top-bar 下緣起算，頁首保持完全銳利） */}
+      {/* 全畫面霧化遮罩（從頁首 .top-bar 下緣起算，頁首保持完全清晰固定） */}
       <div
         className="wb-spotlight-backdrop"
         style={{ top: `${target.headerBottom}px` }}
@@ -172,18 +163,7 @@ export function KnowledgeCardPopover({
         <strong className="wb-spotlight-anchor__val">{target.displayValue}</strong>
       </div>
 
-      {/* 斜長白色對話泡泡尾巴（全視窗 SVG 精準對齊，絕不被裁切） */}
-      <svg
-        className="wb-spotlight-tail-svg"
-        width={viewportW}
-        height={viewportH}
-        viewBox={`0 0 ${viewportW} ${viewportH}`}
-        aria-hidden="true"
-      >
-        <polygon points={tailPoints} fill="#ffffff" />
-      </svg>
-
-      {/* 白底圓角對話泡泡（依空間向上或向下展開） */}
+      {/* 白底圓角資訊卡（無尖角，盡量吃滿剩餘視窗空間） */}
       <div
         className={`wb-spotlight-bubble wb-spotlight-bubble--${placement}`}
         style={{
@@ -211,7 +191,7 @@ export function KnowledgeCardPopover({
         {/* 清晰實心分隔線 */}
         <hr className="wb-spotlight-divider" />
 
-        {/* 內文區：黑體（長文可在泡泡內獨立滾動） */}
+        {/* 內文區：黑體（超長時才在卡片內滾動） */}
         <div className="wb-spotlight-body">
           {loading && !hasContent && (
             <p className="wb-spotlight-muted">正在從 Notion 讀取解說…</p>

@@ -1440,21 +1440,13 @@ input[type='radio'] {
   border-bottom: 1px dashed rgba(245, 232, 214, 0.36);
 }
 
-.wb-spotlight-tail-svg {
-  position: fixed;
-  inset: 0;
-  z-index: 915;
-  pointer-events: none;
-  animation: wbSpotlightFadeIn 0.2s ease;
-}
-
 .wb-spotlight-bubble {
   position: fixed;
   z-index: 920;
   background: #ffffff;
   color: #1f1108;
-  border-radius: 10px;
-  padding: 20px 22px 20px;
+  border-radius: 14px;
+  padding: 16px 18px;
   box-shadow: 0 20px 48px rgba(0, 0, 0, 0.44);
   display: flex;
   flex-direction: column;
@@ -1464,8 +1456,8 @@ input[type='radio'] {
 
 .wb-spotlight-close {
   position: absolute;
-  top: 12px;
-  right: 14px;
+  top: 10px;
+  right: 12px;
   width: 28px;
   height: 28px;
   border: none;
@@ -1491,9 +1483,9 @@ input[type='radio'] {
   display: block;
   margin: 0 28px 0 0;
   font-family: 'Noto Serif TC', 'Cormorant Garamond', Georgia, serif;
-  font-size: 21px;
+  font-size: 19px;
   font-weight: 600;
-  line-height: 1.4;
+  line-height: 1.38;
   letter-spacing: 0.04em;
   color: #1f1108;
 }
@@ -1502,16 +1494,16 @@ input[type='radio'] {
 .wb-spotlight-divider {
   border: none;
   border-top: 2px solid #1f1108;
-  margin: 14px 0 16px;
+  margin: 10px 0 12px;
   width: 100%;
   flex-shrink: 0;
 }
 
-/* 內文：黑體，超長時在泡泡內滾動 */
+/* 內文：黑體，超長時在卡片內滾動 */
 .wb-spotlight-body {
   font-family: 'Noto Sans TC', 'Microsoft JhengHei', 'PingFang TC', system-ui, sans-serif;
-  font-size: 15px;
-  line-height: 1.82;
+  font-size: 14.5px;
+  line-height: 1.76;
   color: #24140b;
   overflow-y: auto;
   overscroll-behavior: contain;

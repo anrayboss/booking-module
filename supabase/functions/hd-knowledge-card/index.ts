@@ -163,6 +163,14 @@ function blockToLine(block: NotionBlock): string {
   return text;
 }
 
+function isNoiseToggleHeading(text: string): boolean {
+  const t = text.trim();
+  if (!t) return true;
+  if (/^\d{4}-\d{2}-\d{2}\s+.*(untitled|內文|草稿)/i.test(t)) return true;
+  if (/^(untitled|原文|內文|解說(\(自學手冊\))?)$/i.test(t)) return true;
+  return false;
+}
+
 async function collectTextRecursively(
   blocks: NotionBlock[],
   notionKey: string,
@@ -171,7 +179,8 @@ async function collectTextRecursively(
   const lines: string[] = [];
   for (const blk of blocks) {
     const line = blockToLine(blk);
-    if (line) lines.push(line);
+    const skipSelf = blk.type === 'toggle' && isNoiseToggleHeading(line);
+    if (line && !skipSelf) lines.push(line);
     if (blk.has_children && depth < 2) {
       const children = await fetchBlockChildren(blk.id, notionKey);
       const childLines = await collectTextRecursively(children, notionKey, depth + 1);
