@@ -1265,6 +1265,33 @@ input[type='radio'] {
   font-weight: 600;
 }
 
+.wb-planet-hit {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  margin: 0;
+  border-radius: 4px;
+  transition: background 0.15s ease;
+}
+
+.wb-planet-val.wb-planet-hit {
+  padding: 0 2px;
+}
+
+.wb-planet-hit:hover {
+  background: rgba(164, 73, 24, 0.12);
+}
+
+.wb-bodygraph-2d--interactive svg [id^="center-"],
+.wb-bodygraph-2d--interactive svg [id^="gate-"],
+.wb-bodygraph-2d--interactive svg [id^="arrow-"],
+.wb-bodygraph-2d--interactive svg [id^="text-"] {
+  cursor: pointer;
+}
+
 .wb-bodygraph-center {
   width: 100%;
   display: flex;
@@ -1304,7 +1331,6 @@ input[type='radio'] {
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  pointer-events: none;
 }
 
 .wb-props-list {

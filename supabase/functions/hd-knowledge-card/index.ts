@@ -23,6 +23,10 @@ const CATEGORY_DB_MAP: Record<string, string> = {
   Definition: '00c7ed7f-6129-4b1e-b2d7-c73a948df94a',
   'Incarnation Cross': 'c4b5cf49-ac56-4da0-887a-fbaa76bb1e94',
   Variables: '2af736c4-1b9c-4a96-9977-955e3191d273',
+  Center: '888c7cc0-4a7e-4526-b986-97c9a4ffb2ab',
+  Channel: '09084c47-7394-425d-a56f-442f1fe13d35',
+  Gate: '30fc1e20-990d-412d-926a-1a9512209536',
+  Planet: '7f4ec3b3-0389-4a4e-91d7-1d608ec554a8',
 };
 
 type RichTextItem = { plain_text?: string };
@@ -246,6 +250,53 @@ function buildSearchTokens(category: string, rawValue: string): string[] {
     // 去掉括號內的閘門編號，只留主名稱也加入比對
     const stripped = v.replace(/[（(][^）)]*[）)]/g, '').trim();
     if (stripped && stripped !== v) tokens.push(stripped);
+  } else if (category === 'Center') {
+    if (lower.includes('head') || v.includes('頂')) tokens.push('head', '頂輪', '頭頂');
+    if (lower.includes('ajna') || v.includes('邏輯') || v.includes('眉心')) tokens.push('ajna', '邏輯', '眉心');
+    if (lower.includes('throat') || v.includes('喉嚨')) tokens.push('throat', '喉嚨');
+    if (lower.includes('g') || v.includes('自我')) tokens.push('g center', 'g中心', '自我中心', 'g');
+    if (lower.includes('ego') || lower.includes('heart') || v.includes('意志力') || v.includes('心臟')) {
+      tokens.push('heart', 'ego', '意志力', '心臟');
+    }
+    if (lower.includes('sacral') || v.includes('薦骨')) tokens.push('sacral', '薦骨');
+    if (lower.includes('spleen') || lower.includes('splenic') || v.includes('直覺') || v.includes('脾')) {
+      tokens.push('spleen', 'splenic', '直覺', '脾臟');
+    }
+    if (lower.includes('solar') || v.includes('情緒')) tokens.push('solar plexus', '情緒');
+    if (lower.includes('root') || v.includes('根部')) tokens.push('root', '根部');
+  } else if (category === 'Channel') {
+    const m = v.match(/(\d+)\s*[-/]\s*(\d+)/);
+    if (m) {
+      tokens.unshift(`${m[1]}-${m[2]}`, `${m[2]}-${m[1]}`);
+    }
+  } else if (category === 'Gate') {
+    const m = v.match(/(\d+)/);
+    if (m) {
+      tokens.unshift(`gate ${m[1]}`, `${m[1]}閘門`, `${m[1]}號閘門`, m[1]);
+    }
+  } else if (category === 'Planet') {
+    const planetAlias: Record<string, string[]> = {
+      sun: ['sun', '太陽'],
+      earth: ['earth', '地球'],
+      'north node': ['north node', '北交點', '北交'],
+      'south node': ['south node', '南交點', '南交'],
+      moon: ['moon', '月亮'],
+      mercury: ['mercury', '水星'],
+      venus: ['venus', '金星'],
+      mars: ['mars', '火星'],
+      jupiter: ['jupiter', '木星'],
+      saturn: ['saturn', '土星'],
+      uranus: ['uranus', '天王星'],
+      neptune: ['neptune', '海王星'],
+      pluto: ['pluto', '冥王星'],
+      chiron: ['chiron', '凱龍'],
+      lilith: ['lilith', '莉莉絲'],
+    };
+    for (const [k, aliases] of Object.entries(planetAlias)) {
+      if (lower.includes(k) || aliases.some((a) => v.includes(a))) {
+        tokens.unshift(...aliases);
+      }
+    }
   }
 
   return Array.from(new Set(tokens.filter(Boolean)));
@@ -265,6 +316,10 @@ function matchBestPage(
     rawValue.toLowerCase().includes('generator') &&
     !rawValue.toLowerCase().includes('manifesting');
 
+  // Gate 特例：用精準數字邊界比對，避免 "Gate 1" 誤中 "Gate 10" 或 "Gate 61"
+  const gateNumMatch = category === 'Gate' ? rawValue.match(/(\d+)/) : null;
+  const targetGateNum = gateNumMatch ? gateNumMatch[1] : '';
+
   let best: { page: Record<string, unknown>; score: number } | null = null;
 
   for (const page of pages) {
@@ -276,6 +331,17 @@ function matchBestPage(
       isPureGenerator &&
       (normTitle.includes('manifesting') || normTitle.includes('顯示'))
     ) {
+      continue;
+    }
+
+    if (category === 'Gate' && targetGateNum) {
+      // 檢查標題開頭或非數字邊界出現精準閘門編號
+      const exactNumRegex = new RegExp(`(^|[^0-9])${targetGateNum}([^0-9]|$)`);
+      if (exactNumRegex.test(title.trim())) {
+        const startsWithNum = new RegExp(`^(gate\\s*)?0?${targetGateNum}([^0-9]|$)`, 'i').test(title.trim());
+        const score = startsWithNum ? 120 : 90;
+        if (!best || score > best.score) best = { page, score };
+      }
       continue;
     }
 

@@ -35,18 +35,42 @@ function loadBodyGraphSvg(): Promise<string> {
   return svgFetchPromise;
 }
 
+export interface ChartElementClick {
+  category: 'Center' | 'Channel' | 'Gate' | 'Planet' | 'Variables';
+  value: string;
+  displayValue: string;
+}
+
+const CENTER_DISPLAY_NAMES: Record<CenterId, string> = {
+  head: 'Head 頂輪中心',
+  ajna: 'Ajna 邏輯中心',
+  throat: 'Throat 喉嚨中心',
+  g: 'G Center 自我中心',
+  ego: 'Heart / Ego 意志力中心',
+  sacral: 'Sacral 薦骨中心',
+  spleen: 'Spleen 直覺中心',
+  solar: 'Solar Plexus 情緒中心',
+  root: 'Root 根部中心',
+};
+
+const SVG_ID_TO_CENTER_ID: Record<string, CenterId> = Object.fromEntries(
+  Object.entries(CENTER_ID_TO_SVG_ID).map(([k, v]) => [v, k as CenterId])
+) as Record<string, CenterId>;
+
 export function BodyGraph2DChart({
   derived,
   showArrows = true,
   showArrowValues = true,
   className = '',
   svgRef,
+  onElementClick,
 }: {
   derived: DerivedBodygraphProps;
   showArrows?: boolean;
   showArrowValues?: boolean;
   className?: string;
   svgRef?: React.MutableRefObject<SVGSVGElement | null>;
+  onElementClick?: (item: ChartElementClick) => void;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [svgMarkup, setSvgMarkup] = useState<string>(cachedSvgMarkup || '');
@@ -150,10 +174,9 @@ export function BodyGraph2DChart({
       }
     });
 
-    // 4. 四箭頭（放大 1.5 倍，曼陀羅內傳入 showArrows=false 則完全隱藏）與 CTB 數值
+    // 4. 四箭頭（放大 1.5 倍，水平維持原位，上排上提至頂輪底～邏輯頂、下排對齊邏輯中下，曼陀羅內隱藏）與 CTB 數值
     if (!showArrows) return;
 
-    const ARROW_SHIFT_Y = 18;
     const ARROW_SCALE = 1.5;
     const ARROW_ORIGIN: Record<'tl' | 'bl' | 'tr' | 'br', [number, number]> = {
       tl: [28.92, 41.1],
@@ -161,11 +184,17 @@ export function BodyGraph2DChart({
       tr: [158.02, 39.6],
       br: [158.2, 67.9],
     };
+    const ARROW_SHIFT_Y_MAP: Record<'tl' | 'bl' | 'tr' | 'br', number> = {
+      tl: 6,
+      tr: 7.5,
+      bl: 16,
+      br: 16,
+    };
     const ARROW_TEXT_ANCHOR: Record<'tl' | 'bl' | 'tr' | 'br', [number, number]> = {
-      tl: [28.92, 54.6 + ARROW_SHIFT_Y],
-      bl: [28.92, 81.4 + ARROW_SHIFT_Y],
-      tr: [158.02, 53.2 + ARROW_SHIFT_Y],
-      br: [158.2, 81.4 + ARROW_SHIFT_Y],
+      tl: [28.92, 54.6 + ARROW_SHIFT_Y_MAP.tl],
+      bl: [28.92, 81.4 + ARROW_SHIFT_Y_MAP.bl],
+      tr: [158.02, 53.2 + ARROW_SHIFT_Y_MAP.tr],
+      br: [158.2, 81.4 + ARROW_SHIFT_Y_MAP.br],
     };
 
     derived.variables.forEach((v) => {
@@ -176,7 +205,8 @@ export function BodyGraph2DChart({
       const textBase = root.querySelector<SVGElement>(`#text-${v.position}-base`);
       const arrowFill = v.side === 'design' ? designColor : personalityColor;
       const [ox, oy] = ARROW_ORIGIN[v.position];
-      const arrowTransform = `translate(${ox}, ${oy + ARROW_SHIFT_Y}) scale(${ARROW_SCALE}) translate(${-ox}, ${-oy})`;
+      const shiftY = ARROW_SHIFT_Y_MAP[v.position];
+      const arrowTransform = `translate(${ox}, ${oy + shiftY}) scale(${ARROW_SCALE}) translate(${-ox}, ${-oy})`;
 
       if (arrowLeft) {
         arrowLeft.setAttribute('transform', arrowTransform);
@@ -220,10 +250,62 @@ export function BodyGraph2DChart({
     });
   }, [svgMarkup, derived, showArrows, showArrowValues, svgRef]);
 
+  const handleSvgClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!onElementClick) return;
+    let node = e.target as Element | null;
+    while (node && node !== e.currentTarget) {
+      const id = node.id || '';
+      // 1. 點擊四箭頭或數值
+      const arrowMatch = id.match(/^(?:arrow|text)-(tl|bl|tr|br)-/);
+      if (arrowMatch) {
+        const pos = arrowMatch[1] as 'tl' | 'bl' | 'tr' | 'br';
+        const v = derived.variables.find((item) => item.position === pos);
+        if (v) {
+          const text = `${v.label} ${v.isLeft ? 'L' : 'R'} ${v.color}.${v.tone}.${v.base}`;
+          onElementClick({ category: 'Variables', value: text, displayValue: text });
+          return;
+        }
+      }
+      // 2. 點擊閘門圓圈／數字 → 開啟 Gate 資訊卡
+      const gateCircleMatch = id.match(/^gate-(?:circle|text|label)-(\d+)/);
+      if (gateCircleMatch) {
+        const g = Number(gateCircleMatch[1]);
+        onElementClick({ category: 'Gate', value: `Gate ${g}`, displayValue: `Gate ${g}（${g} 號閘門）` });
+        return;
+      }
+      // 3. 點擊通道線（#gate-N-design / #gate-N-personality）：若所屬通道已接通開 Channel，否則開 Gate
+      const gatePathMatch = id.match(/^gate-(\d+)-(?:design|personality)$/);
+      if (gatePathMatch) {
+        const g = Number(gatePathMatch[1]);
+        const activeCh = derived.activeChannels.find((ch) => ch.gates[0] === g || ch.gates[1] === g);
+        if (activeCh) {
+          const chCode = `${activeCh.gates[0]}-${activeCh.gates[1]}`;
+          onElementClick({
+            category: 'Channel',
+            value: chCode,
+            displayValue: `Channel ${chCode}`,
+          });
+        } else {
+          onElementClick({ category: 'Gate', value: `Gate ${g}`, displayValue: `Gate ${g}（${g} 號閘門）` });
+        }
+        return;
+      }
+      // 4. 點擊九大中心
+      if (SVG_ID_TO_CENTER_ID[id]) {
+        const cid = SVG_ID_TO_CENTER_ID[id];
+        const label = CENTER_DISPLAY_NAMES[cid];
+        onElementClick({ category: 'Center', value: label, displayValue: label });
+        return;
+      }
+      node = node.parentElement;
+    }
+  };
+
   return (
     <div
       ref={containerRef}
-      className={`wb-bodygraph-2d ${className}`}
+      className={`wb-bodygraph-2d ${onElementClick ? 'wb-bodygraph-2d--interactive' : ''} ${className}`}
+      onClick={handleSvgClick}
       dangerouslySetInnerHTML={{ __html: svgMarkup }}
     />
   );

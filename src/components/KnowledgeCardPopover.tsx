@@ -14,6 +14,7 @@ export interface KnowledgeCardData {
 }
 
 export interface KnowledgePopoverTarget {
+  mode?: 'anchored' | 'fullscreen';
   category: string;
   value: string;
   displayValue: string;
@@ -89,6 +90,7 @@ export function KnowledgeCardPopover({
     setSaveMsg('');
   }, [target.category, target.value]);
 
+  const isFullscreen = target.mode === 'fullscreen';
   const viewportH = typeof window !== 'undefined' ? window.innerHeight : 800;
   const viewportW = typeof window !== 'undefined' ? window.innerWidth : 400;
   const gap = 10;
@@ -102,11 +104,12 @@ export function KnowledgeCardPopover({
   const maxHeight = Math.max(160, placement === 'bottom' ? spaceBelow : spaceAbove);
 
   // 卡片寬度盡量吃滿容器（左右僅留 12px 呼吸空間）
-  const bubbleWidth = Math.min(Math.max(target.rect.width + 20, 320), Math.min(500, viewportW - 24));
-  const bubbleLeft = Math.max(
-    12,
-    Math.min(target.rect.left - 10, viewportW - bubbleWidth - 12)
-  );
+  const bubbleWidth = isFullscreen
+    ? Math.min(500, viewportW - 24)
+    : Math.min(Math.max(target.rect.width + 20, 320), Math.min(500, viewportW - 24));
+  const bubbleLeft = isFullscreen
+    ? Math.round((viewportW - bubbleWidth) / 2)
+    : Math.max(12, Math.min(target.rect.left - 10, viewportW - bubbleWidth - 12));
   const bubbleTopY = target.rect.bottom + gap;
   const bubbleBottomY = target.rect.top - gap;
 
@@ -149,31 +152,42 @@ export function KnowledgeCardPopover({
         onTouchMove={(e) => e.preventDefault()}
       />
 
-      {/* 無框聚光層：原位浮起點擊的標題與值（上下排列，無任何底框與邊框） */}
-      <div
-        className="wb-spotlight-anchor"
-        style={{
-          top: `${target.rect.top}px`,
-          left: `${target.rect.left}px`,
-          width: `${target.rect.width}px`,
-        }}
-        onClick={onClose}
-      >
-        <span className="wb-spotlight-anchor__label">{target.category}</span>
-        <strong className="wb-spotlight-anchor__val">{target.displayValue}</strong>
-      </div>
+      {/* 無框聚光層：僅屬性列模式原位浮起目標標題與值；圖表元素採滿版卡片不重複渲染 */}
+      {!isFullscreen && (
+        <div
+          className="wb-spotlight-anchor"
+          style={{
+            top: `${target.rect.top}px`,
+            left: `${target.rect.left}px`,
+            width: `${target.rect.width}px`,
+          }}
+          onClick={onClose}
+        >
+          <span className="wb-spotlight-anchor__label">{target.category}</span>
+          <strong className="wb-spotlight-anchor__val">{target.displayValue}</strong>
+        </div>
+      )}
 
-      {/* 白底圓角資訊卡（無尖角，盡量吃滿剩餘視窗空間） */}
+      {/* 白底圓角資訊卡（屬性模式吃滿該側剩餘空間；圖表模式除頁首外滿版） */}
       <div
-        className={`wb-spotlight-bubble wb-spotlight-bubble--${placement}`}
-        style={{
-          left: `${bubbleLeft}px`,
-          width: `${bubbleWidth}px`,
-          maxHeight: `${maxHeight}px`,
-          ...(placement === 'bottom'
-            ? { top: `${bubbleTopY}px` }
-            : { bottom: `${viewportH - bubbleBottomY}px` }),
-        }}
+        className={`wb-spotlight-bubble ${isFullscreen ? 'wb-spotlight-bubble--fullscreen' : `wb-spotlight-bubble--${placement}`}`}
+        style={
+          isFullscreen
+            ? {
+                left: `${bubbleLeft}px`,
+                width: `${bubbleWidth}px`,
+                top: `${target.headerBottom + 10}px`,
+                bottom: '12px',
+              }
+            : {
+                left: `${bubbleLeft}px`,
+                width: `${bubbleWidth}px`,
+                maxHeight: `${maxHeight}px`,
+                ...(placement === 'bottom'
+                  ? { top: `${bubbleTopY}px` }
+                  : { bottom: `${viewportH - bubbleBottomY}px` }),
+              }
+        }
         onClick={(e) => e.stopPropagation()}
       >
         <button

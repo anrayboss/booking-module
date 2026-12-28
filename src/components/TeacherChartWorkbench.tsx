@@ -11,7 +11,7 @@ import {
   DerivedBodygraphProps,
   PLANET_ORDER_CORE,
 } from '../engine/hdCalculator';
-import { BodyGraph2DChart } from './BodyGraph2DChart';
+import { BodyGraph2DChart, ChartElementClick } from './BodyGraph2DChart';
 import { BasicMandala2DChart } from './BasicMandala2DChart';
 import { PlanetGlyphIcon } from './PlanetGlyph';
 import {
@@ -316,6 +316,63 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
     }
   };
 
+  const openFullscreenChartCard = async (item: ChartElementClick) => {
+    const topBar = document.querySelector('.top-bar');
+    const headerBottom = topBar ? Math.max(0, Math.round(topBar.getBoundingClientRect().bottom)) : 0;
+    const zeroRect = { top: headerBottom, left: 0, width: 0, height: 0, bottom: headerBottom, right: 0 };
+
+    setActivePopover({
+      mode: 'fullscreen',
+      category: item.category,
+      value: item.value,
+      displayValue: item.displayValue,
+      rect: zeroRect,
+      valRect: zeroRect,
+      headerBottom,
+    });
+    setPopoverError('');
+
+    const cacheKey = `${item.category}::${item.value}`;
+    if (cardCache[cacheKey]?.source === 'notion') {
+      setPopoverLoading(false);
+      return;
+    }
+
+    if (!IS_SUPABASE_CONFIGURED || !supabase) {
+      setPopoverLoading(false);
+      setPopoverError('本機模擬模式無法連線至雲端 Notion 資料庫');
+      return;
+    }
+
+    setPopoverLoading(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('hd-knowledge-card', {
+        body: { action: 'get', category: item.category, value: item.value },
+      });
+      if (error) throw new Error(error.message || '讀取 Notion 資訊卡失敗');
+      if (!data?.ok) throw new Error(data?.error || '讀取 Notion 資訊卡失敗');
+
+      setCardCache((prev) => ({
+        ...prev,
+        [cacheKey]: {
+          found: Boolean(data.found),
+          source: 'notion',
+          needsConnection: Boolean(data.needsConnection),
+          errorHint: (data.content || '').trim() ? '' : data.errorHint || '',
+          title: data.title || item.displayValue,
+          tagline: data.tagline || '',
+          content: (data.content || '').trim(),
+          pageId: data.pageId || '',
+          toggleBlockId: data.toggleBlockId || '',
+        },
+      }));
+    } catch (err) {
+      setPopoverError(err instanceof Error ? err.message : '讀取 Notion 資訊卡失敗');
+    } finally {
+      setPopoverLoading(false);
+    }
+  };
+
   const handleSaveKnowledgeCard = async (newContent: string) => {
     if (!activePopover) return;
     if (!IS_SUPABASE_CONFIGURED || !supabase) {
@@ -480,12 +537,30 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                     const a = ephem.design[k];
                     return (
                       <div key={`d-${k}`} className="wb-planet-row">
-                        <span className="wb-planet-sym">
+                        <button
+                          type="button"
+                          className="wb-planet-sym wb-planet-hit"
+                          onClick={() =>
+                            openFullscreenChartCard({ category: 'Planet', value: k, displayValue: k })
+                          }
+                          title={`檢視星體 ${k} 資訊卡`}
+                        >
                           <PlanetGlyphIcon body={k} size={13} strokeWidth={1.35} />
-                        </span>
-                        <span className="wb-planet-val">
+                        </button>
+                        <button
+                          type="button"
+                          className="wb-planet-val wb-planet-hit"
+                          onClick={() =>
+                            openFullscreenChartCard({
+                              category: 'Gate',
+                              value: `Gate ${a.gate}`,
+                              displayValue: `Gate ${a.gate}（${a.gate} 號閘門）`,
+                            })
+                          }
+                          title={`檢視 Gate ${a.gate} 資訊卡`}
+                        >
                           {a.gate}.{a.line}
-                        </span>
+                        </button>
                       </div>
                     );
                   })}
@@ -517,9 +592,15 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                   </button>
                 </div>
 
-                {/* 中央：2D 本命人體圖（含放大 1.5x 四箭頭＋CTB 數值） */}
+                {/* 中央：2D 本命人體圖（含放大 1.5x 四箭頭＋CTB 數值，點擊元素開滿版資訊卡） */}
                 <div className="wb-bodygraph-center">
-                  <BodyGraph2DChart derived={derived} showArrows showArrowValues svgRef={bodygraphSvgRef} />
+                  <BodyGraph2DChart
+                    derived={derived}
+                    showArrows
+                    showArrowValues
+                    svgRef={bodygraphSvgRef}
+                    onElementClick={openFullscreenChartCard}
+                  />
                 </div>
 
                 {/* 右欄：意識/個性 13 星體 ＋ 虛線凱龍／莉莉絲獨立開關 */}
@@ -529,12 +610,30 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                     const a = ephem.personality[k];
                     return (
                       <div key={`p-${k}`} className="wb-planet-row">
-                        <span className="wb-planet-val">
+                        <button
+                          type="button"
+                          className="wb-planet-val wb-planet-hit"
+                          onClick={() =>
+                            openFullscreenChartCard({
+                              category: 'Gate',
+                              value: `Gate ${a.gate}`,
+                              displayValue: `Gate ${a.gate}（${a.gate} 號閘門）`,
+                            })
+                          }
+                          title={`檢視 Gate ${a.gate} 資訊卡`}
+                        >
                           {a.gate}.{a.line}
-                        </span>
-                        <span className="wb-planet-sym">
+                        </button>
+                        <button
+                          type="button"
+                          className="wb-planet-sym wb-planet-hit"
+                          onClick={() =>
+                            openFullscreenChartCard({ category: 'Planet', value: k, displayValue: k })
+                          }
+                          title={`檢視星體 ${k} 資訊卡`}
+                        >
                           <PlanetGlyphIcon body={k} size={13} strokeWidth={1.35} />
-                        </span>
+                        </button>
                       </div>
                     );
                   })}
@@ -577,6 +676,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                 showLilith={showLilith}
                 mandalaSvgRef={mandalaSvgRef}
                 coreSvgRef={mandalaCoreSvgRef}
+                onElementClick={openFullscreenChartCard}
               />
               {/* 曼陀羅頁籤專屬虛線凱龍／莉莉絲開關（與本命圖同步連動） */}
               <div className="wb-mandala-toggles">

@@ -8,8 +8,26 @@ import {
   PLANET_SYMBOLS,
   PlanetaryActivation,
 } from '../engine/hdCalculator';
-import { BodyGraph2DChart } from './BodyGraph2DChart';
+import { BodyGraph2DChart, ChartElementClick } from './BodyGraph2DChart';
 import { PLANET_GLYPH_PATHS } from './PlanetGlyph';
+
+const PLANET_DISPLAY_ZH: Partial<Record<CelestialBodyKey, string>> = {
+  Sun: 'Sun 太陽',
+  Earth: 'Earth 地球',
+  'North Node': 'North Node 北交點',
+  'South Node': 'South Node 南交點',
+  Moon: 'Moon 月亮',
+  Mercury: 'Mercury 水星',
+  Venus: 'Venus 金星',
+  Mars: 'Mars 火星',
+  Jupiter: 'Jupiter 木星',
+  Saturn: 'Saturn 土星',
+  Uranus: 'Uranus 天王星',
+  Neptune: 'Neptune 海王星',
+  Pluto: 'Pluto 冥王星',
+  Chiron: 'Chiron 凱龍',
+  Lilith: 'Lilith 莉莉絲',
+};
 
 const ANGLE_SUP_MAP: Partial<Record<CelestialBodyKey, [string, string]>> = {
   ASC: ['A', 'SC'],
@@ -81,6 +99,7 @@ export function BasicMandala2DChart({
   showLilith = false,
   mandalaSvgRef,
   coreSvgRef,
+  onElementClick,
 }: {
   derived: DerivedBodygraphProps;
   design: Record<CelestialBodyKey, PlanetaryActivation>;
@@ -89,6 +108,7 @@ export function BasicMandala2DChart({
   showLilith?: boolean;
   mandalaSvgRef?: React.MutableRefObject<SVGSVGElement | null>;
   coreSvgRef?: React.MutableRefObject<SVGSVGElement | null>;
+  onElementClick?: (item: ChartElementClick) => void;
 }) {
   const designColor = '#ff8800';
   const personalityColor = '#1e293b';
@@ -287,13 +307,27 @@ export function BasicMandala2DChart({
               );
             }
             const glyph = PLANET_GLYPH_PATHS[entry.body];
+            const planetLabel = PLANET_DISPLAY_ZH[entry.body] || entry.body;
+            const handlePlanetClick = onElementClick
+              ? (e: React.MouseEvent) => {
+                  e.stopPropagation();
+                  onElementClick({
+                    category: 'Planet',
+                    value: entry.body,
+                    displayValue: planetLabel,
+                  });
+                }
+              : undefined;
             if (glyph) {
               const s = 1.28 * shrink;
               return (
                 <g
                   key={`ps-${gate.gate}-${entry.side}-${entry.body}-${idx}`}
                   transform={`translate(${px}, ${py}) scale(${s.toFixed(3)})`}
+                  style={handlePlanetClick ? { cursor: 'pointer' } : undefined}
+                  onClick={handlePlanetClick}
                 >
+                  <circle cx={0} cy={0} r={10} fill="transparent" />
                   <path
                     d={glyph.d}
                     stroke={fill}
@@ -307,7 +341,18 @@ export function BasicMandala2DChart({
               );
             }
             return (
-              <text key={`ps-${gate.gate}-${entry.side}-${entry.body}-${idx}`} x={px} y={py} textAnchor="middle" dominantBaseline="middle" fontSize={(16.5 * shrink).toFixed(1)} fontWeight={700} fill={fill}>
+              <text
+                key={`ps-${gate.gate}-${entry.side}-${entry.body}-${idx}`}
+                x={px}
+                y={py}
+                textAnchor="middle"
+                dominantBaseline="middle"
+                fontSize={(16.5 * shrink).toFixed(1)}
+                fontWeight={700}
+                fill={fill}
+                style={handlePlanetClick ? { cursor: 'pointer' } : undefined}
+                onClick={handlePlanetClick}
+              >
                 {entry.sym}
               </text>
             );
@@ -322,8 +367,26 @@ export function BasicMandala2DChart({
           const [hexX, hexY] = polar(R_HEX_CENTER, a);
           const rotDeg = (a * 180) / Math.PI + 90;
 
+          const a0 = a - SECTOR_RAD / 2;
+          const a1 = a + SECTOR_RAD / 2;
           return (
-            <g key={`gn-${gate.gate}`}>
+            <g
+              key={`gn-${gate.gate}`}
+              style={onElementClick ? { cursor: 'pointer' } : undefined}
+              onClick={
+                onElementClick
+                  ? () =>
+                      onElementClick({
+                        category: 'Gate',
+                        value: `Gate ${gate.gate}`,
+                        displayValue: `Gate ${gate.gate}（${gate.gate} 號閘門）`,
+                      })
+                  : undefined
+              }
+            >
+              {onElementClick && (
+                <path d={describeArcWedge(R_GATE_INNER, 485, a0, a1)} fill="transparent" />
+              )}
               <g transform={`translate(${numX}, ${numY}) rotate(${rotDeg})`}>
                 <text
                   textAnchor="middle"
@@ -354,9 +417,15 @@ export function BasicMandala2DChart({
         })}
       </svg>
 
-      {/* 正中央內嵌 2D 人體圖（曼陀羅內不顯示四箭頭） */}
+      {/* 正中央內嵌 2D 人體圖（曼陀羅內不顯示四箭頭，點擊元素亦展開滿版資訊卡） */}
       <div className="wb-mandala-core">
-        <BodyGraph2DChart derived={derived} showArrows={false} showArrowValues={false} svgRef={coreSvgRef} />
+        <BodyGraph2DChart
+          derived={derived}
+          showArrows={false}
+          showArrowValues={false}
+          svgRef={coreSvgRef}
+          onElementClick={onElementClick}
+        />
       </div>
     </div>
   );
