@@ -119,7 +119,7 @@ export function HelperDashboardView({
 
               {b.isProxy && b.proxyInfo && (
                 <div className="proxy-tag">
-                  👥 代報名者：{b.proxyInfo.name}（{b.proxyInfo.phone}）須現場報到
+                  代報名者：{b.proxyInfo.name}（{b.proxyInfo.phone}）須現場報到
                 </div>
               )}
 

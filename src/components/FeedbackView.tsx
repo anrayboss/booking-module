@@ -44,7 +44,7 @@ export function FeedbackView({
     return (
       <section className="card">
         <div className="badge badge--ok">已收到您的回饋</div>
-        <h2 className="section-title">謝謝你的分享 ✨</h2>
+        <h2 className="section-title">謝謝你的分享</h2>
         <p className="muted">
           你的心得已同步記錄完成，祝福你在接下來的每一天都活出屬於自己的能量節奏！
         </p>
@@ -116,7 +116,7 @@ export function FeedbackView({
       {errMsg && <div className="alert-error">{errMsg}</div>}
 
       <button type="submit" className="btn btn--primary btn--lg" disabled={submitting}>
-        {submitting ? '送出中…' : '💌 送出心得回饋'}
+        {submitting ? '送出中…' : '送出心得回饋'}
       </button>
       <button type="button" className="btn btn--ghost" onClick={onDone}>
         稍後再填，返回首頁

@@ -248,12 +248,12 @@ export function App() {
       <nav className="bottom-nav" aria-label="身分與功能切換">
         {(
           [
-            ['customer_book', '📅', '預約'],
-            ['customer_my', 'ℹ️', '我的預約'],
-            ['teacher', '🔮', '老師'],
-            ['helper', '📋', '工讀'],
-          ] as Array<[RoleView, string, string]>
-        ).map(([k, icon, label]) => (
+            ['customer_book', '預約'],
+            ['customer_my', '我的預約'],
+            ['teacher', '老師'],
+            ['helper', '工讀'],
+          ] as Array<[RoleView, string]>
+        ).map(([k, label]) => (
           <button
             key={k}
             type="button"
@@ -264,8 +264,7 @@ export function App() {
               setView(k);
             }}
           >
-            <span>{icon}</span>
-            <small>{label}</small>
+            <span>{label}</span>
           </button>
         ))}
       </nav>

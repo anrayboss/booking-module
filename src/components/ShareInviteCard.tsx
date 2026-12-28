@@ -55,7 +55,7 @@ export function ShareInviteCard() {
     try {
       await navigator.share({
         title: 'Victor & Mendy 的人類圖天命相談室',
-        text: '邀請你一起來逛市集、用人類圖更瞭解自己✨',
+        text: '邀請你一起來逛市集、用人類圖更瞭解自己',
         url: shareUrl,
       });
     } catch {
@@ -71,12 +71,12 @@ export function ShareInviteCard() {
         style={{ width: '100%' }}
         onClick={() => setOpen((v) => !v)}
       >
-        {open ? '▲ 收合分享邀請' : '一鍵分享給朋友🙌'}
+        {open ? '▲ 收合分享邀請' : '一鍵分享給朋友'}
       </button>
 
       {open && (
         <div className="share-invite-panel">
-          <div className="share-invite-title">邀請朋友一起來逛攤預約 ✨</div>
+          <div className="share-invite-title">邀請朋友一起來逛攤預約</div>
           <p className="muted" style={{ margin: 0, textAlign: 'center' }}>
             出示 QR Code 給朋友掃描，或一鍵複製連結傳到 LINE / IG！
           </p>
@@ -93,11 +93,11 @@ export function ShareInviteCard() {
 
           <div className="share-actions">
             <button type="button" className="btn btn--primary btn--sm" onClick={handleCopy}>
-              {copied ? '✔ 已複製邀請連結！' : '📋 複製邀請文案與連結'}
+              {copied ? '✔ 已複製邀請連結！' : '複製邀請文案與連結'}
             </button>
             {canNativeShare && (
               <button type="button" className="btn btn--ghost btn--sm" onClick={handleNativeShare}>
-                📤 系統直接分享
+                系統直接分享
               </button>
             )}
             {qrDataUrl && (
@@ -107,7 +107,7 @@ export function ShareInviteCard() {
                 className="btn btn--ghost btn--sm"
                 style={{ textDecoration: 'none', textAlign: 'center' }}
               >
-                ⬇️ 下載 QR Code 圖片
+                下載 QR Code 圖片
               </a>
             )}
           </div>

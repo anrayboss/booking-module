@@ -317,7 +317,7 @@ export function BookingFormView({
                   }
                 }}
               >
-                💳 前往 PayUni 收銀台完成付款（NT${pendingBooking.basePrice}）
+                前往 PayUni 收銀台完成付款（NT${pendingBooking.basePrice}）
               </button>
               <button
                 type="button"
@@ -325,7 +325,7 @@ export function BookingFormView({
                 disabled={submitting}
                 onClick={() => handlePaymentOutcome('abandoned')}
               >
-                ↩️ 取消並馬上釋出時段（可改選現場付現）
+                取消並馬上釋出時段（可改選現場付現）
               </button>
             </>
           ) : (
@@ -352,7 +352,7 @@ export function BookingFormView({
                 disabled={submitting}
                 onClick={() => handlePaymentOutcome('abandoned')}
               >
-                ↩️ 取消跳出（馬上釋出時段）
+                取消跳出（馬上釋出時段）
               </button>
             </>
           )}
@@ -378,7 +378,7 @@ export function BookingFormView({
             disabled={submitting}
             onClick={handleRetryCash}
           >
-            💵 改為「現場付現」並重新鎖定原時段
+            改為「現場付現」並重新鎖定原時段
           </button>
           <button
             type="button"
@@ -388,7 +388,7 @@ export function BookingFormView({
               setErrorMsg('');
             }}
           >
-            🔄 返回重選時段／重新線上付款
+            返回重選時段／重新線上付款
           </button>
         </div>
       </section>
@@ -400,7 +400,7 @@ export function BookingFormView({
     return (
       <section className="card">
         <div className="badge badge--ok">預約成功</div>
-        <h2 className="section-title">已為您保留時段 ✨</h2>
+        <h2 className="section-title">已為您保留時段</h2>
         <div className="summary-box">
           <div>
             <span>預約老師</span>
@@ -442,7 +442,7 @@ export function BookingFormView({
             className="btn btn--primary"
             onClick={() => onGoMyBookings(confirmedBooking.email)}
           >
-            📋 查看我的預約（可編輯聯絡方式／出生資料限改一次）
+            查看我的預約（可編輯聯絡方式／出生資料限改一次）
           </button>
           <button
             type="button"
@@ -781,14 +781,14 @@ export function BookingFormView({
                 className={`seg-btn ${paymentMethod === 'online' ? 'seg-btn--active' : ''}`}
                 onClick={() => setPaymentMethod('online')}
               >
-                💳 線上付款（推薦・PayUni）
+                線上付款（推薦・PayUni）
               </button>
               <button
                 type="button"
                 className={`seg-btn ${paymentMethod === 'cash' ? 'seg-btn--active' : ''}`}
                 onClick={() => setPaymentMethod('cash')}
               >
-                💵 現場付現
+                現場付現
               </button>
             </div>
             <p className="hint-text">

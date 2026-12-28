@@ -49,7 +49,7 @@ body {
   max-width: 560px;
   margin: 0 auto;
   min-height: 100dvh;
-  padding-bottom: 84px;
+  padding-bottom: 62px;
 }
 
 .top-bar {
@@ -550,25 +550,22 @@ body {
   background: rgba(24, 9, 4, 0.88);
   backdrop-filter: blur(14px);
   border-top: 1px solid rgba(255, 214, 175, 0.2);
-  padding: 6px 4px env(safe-area-inset-bottom, 6px);
+  padding: 2px 4px env(safe-area-inset-bottom, 2px);
 }
 
 .bottom-nav__btn {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 2px;
-  padding: 6px 2px;
+  justify-content: center;
+  padding: 10px 4px;
   border: none;
   background: transparent;
   color: var(--muted);
-  font-size: 22px;
-  cursor: pointer;
-}
-
-.bottom-nav__btn small {
-  font-size: 15px;
+  font-size: 15.5px;
   font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1.2;
+  cursor: pointer;
 }
 
 .bottom-nav__btn--active {

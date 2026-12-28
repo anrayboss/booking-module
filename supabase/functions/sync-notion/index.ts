@@ -114,7 +114,7 @@ async function sendConfirmationEmailIfNeeded(
 
   const html = `
     <div style="font-family: 'Noto Sans TC', sans-serif; max-width: 520px; margin: 0 auto; color: #0f172a; line-height: 1.7;">
-      <h2 style="margin: 0 0 8px; color: #0a36e6;">預約成功 ✨ Victor &amp; Mendy 的人類圖天命相談室</h2>
+      <h2 style="margin: 0 0 8px; color: #0a36e6;">預約成功｜Victor &amp; Mendy 的人類圖天命相談室</h2>
       <p style="margin: 0 0 16px; color: #475569;">嗨 ${b.nickname}，我們已為您保留以下亞洲身心靈文化祭（攤位 A5-3）的預約時段：</p>
       <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 16px; margin-bottom: 16px;">
         <div><strong>預約老師：</strong>${teacherName} 老師</div>

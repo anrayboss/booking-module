@@ -68,7 +68,7 @@ Deno.serve(async () => {
       await sendEmail(
         recipient,
         `感謝今日參與！邀請填寫 1 分鐘回饋表單`,
-        `<p>嗨 ${b.nickname}，感謝今天來到亞洲身心靈文化祭（攤位 A5-3）！歡迎花 1 分鐘分享你的體驗與想法：</p><p><a href="${appUrl}/?feedback=${b.id}">👉 前往填寫心得回饋</a></p>`
+        `<p>嗨 ${b.nickname}，感謝今天來到亞洲身心靈文化祭（攤位 A5-3）！歡迎花 1 分鐘分享你的體驗與想法：</p><p><a href="${appUrl}/?feedback=${b.id}">前往填寫心得回饋</a></p>`
       );
       await supabase.from('bookings').update({ feedback_0h_sent_at: new Date().toISOString() }).eq('id', b.id);
       sentCount++;
@@ -76,7 +76,7 @@ Deno.serve(async () => {
       await sendEmail(
         recipient,
         `【24H 沉澱回訪】這段時間有什麼新感受嗎？`,
-        `<p>嗨 ${b.nickname}，經過一天沉澱後，歡迎把新的體會填寫在回饋表單裡與我們分享：</p><p><a href="${appUrl}/?feedback=${b.id}">👉 前往填寫心得回饋</a></p>`
+        `<p>嗨 ${b.nickname}，經過一天沉澱後，歡迎把新的體會填寫在回饋表單裡與我們分享：</p><p><a href="${appUrl}/?feedback=${b.id}">前往填寫心得回饋</a></p>`
       );
       await supabase.from('bookings').update({ feedback_24h_sent_at: new Date().toISOString() }).eq('id', b.id);
       sentCount++;

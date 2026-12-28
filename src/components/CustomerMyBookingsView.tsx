@@ -228,7 +228,7 @@ export function CustomerMyBookingsView({
                 setVerifiedEmail(emailInput.trim().toLowerCase() || 'dev-preview@local');
               }}
             >
-              🛠️ DEV：免驗證預覽我的預約與回饋頁
+              DEV：免驗證預覽我的預約與回饋頁
             </button>
           )}
         </form>
@@ -311,7 +311,7 @@ export function CustomerMyBookingsView({
                   </div>
                   <div className="seg-row" style={{ marginTop: 8 }}>
                     <button type="button" className="btn btn--ghost btn--sm" onClick={() => startEdit(b)}>
-                      ✏️ 編輯聯絡方式{birthLocked ? '' : '／出生資料'}
+                      編輯聯絡方式{birthLocked ? '' : '／出生資料'}
                     </button>
                     {onOpenFeedback && (
                       <button
@@ -319,7 +319,7 @@ export function CustomerMyBookingsView({
                         className="btn btn--primary btn--sm"
                         onClick={() => onOpenFeedback(b.id)}
                       >
-                        💌 填寫回饋
+                        填寫回饋
                       </button>
                     )}
                   </div>
@@ -364,7 +364,7 @@ export function CustomerMyBookingsView({
                   </div>
                   <div className="seg-row">
                     <button type="button" className="btn btn--primary" onClick={() => handleSaveEdit(b)}>
-                      💾 儲存
+                      儲存
                     </button>
                     <button type="button" className="btn btn--ghost" onClick={() => setEditingId(null)}>
                       取消

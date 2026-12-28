@@ -274,7 +274,7 @@ export function TeacherDashboardView({
 
               {b.isProxy && b.proxyInfo && (
                 <div className="proxy-tag">
-                  👥 代報名者：{b.proxyInfo.name}（{b.proxyInfo.phone}）須現場報到
+                  代報名者：{b.proxyInfo.name}（{b.proxyInfo.phone}）須現場報到
                 </div>
               )}
 
@@ -309,13 +309,13 @@ export function TeacherDashboardView({
                         setNewSlotId('');
                       }}
                     >
-                      🔄 改約
+                      改約
                     </button>
                   )}
                 </div>
               )}
               {b.refundPending && (
-                <div className="alert-warn">⚠️ 已線上付款但缺席，已標記為「市集後退款」</div>
+                <div className="alert-warn">已線上付款但缺席，已標記為「市集後退款」</div>
               )}
 
               {/* 出生資料 ＋ 一鍵跑本命圖 */}
@@ -350,7 +350,7 @@ export function TeacherDashboardView({
               {/* 付款方式（老師專屬：付現帶 checkbox + 實體折抵券 -100 + 現場加時 +500 現金） */}
               <div className="pay-panel">
                 {b.paymentMethod === 'online' ? (
-                  <div className="badge badge--ok">💳 已線上付款（NT${b.basePrice}）</div>
+                  <div className="badge badge--ok">已線上付款（NT${b.basePrice}）</div>
                 ) : (
                   <label className="checkbox-row">
                     <input
@@ -358,7 +358,7 @@ export function TeacherDashboardView({
                       checked={b.cashPaid}
                       onChange={(e) => handleCashPaid(b, e.target.checked)}
                     />
-                    <span>💵 付現（現場收到 NT${b.basePrice} 後打勾）</span>
+                    <span>付現（現場收到 NT${b.basePrice} 後打勾）</span>
                   </label>
                 )}
 
@@ -368,7 +368,7 @@ export function TeacherDashboardView({
                     checked={b.voucherDiscount > 0}
                     onChange={(e) => handleVoucher(b, e.target.checked)}
                   />
-                  <span>🎟️ 實體折抵券（收券並現場退還 NT$100 現金）</span>
+                  <span>實體折抵券（收券並現場退還 NT$100 現金）</span>
                 </label>
 
                 {canOvertime && (
@@ -378,7 +378,7 @@ export function TeacherDashboardView({
                       checked={b.overtimeAdded}
                       onChange={(e) => handleOvertime(b, e.target.checked)}
                     />
-                    <span>⏱️ 現場加時 15min（+NT$500 現金，自動鎖定下一格空檔）</span>
+                    <span>現場加時 15min（+NT$500 現金，自動鎖定下一格空檔）</span>
                   </label>
                 )}
               </div>
