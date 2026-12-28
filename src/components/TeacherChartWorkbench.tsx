@@ -14,6 +14,11 @@ import {
 import { BodyGraph2DChart } from './BodyGraph2DChart';
 import { BasicMandala2DChart } from './BasicMandala2DChart';
 import { PlanetGlyphIcon } from './PlanetGlyph';
+import {
+  KnowledgeCardData,
+  KnowledgeCardPopover,
+  KnowledgePopoverTarget,
+} from './KnowledgeCardPopover';
 import { compositeMandalaToPngBlob, svgElementToPngBlob } from '../utils/svgToPng';
 import { IS_SUPABASE_CONFIGURED, supabase } from '../services/supabaseClient';
 
@@ -61,6 +66,12 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
   const [savingNotion, setSavingNotion] = useState(false);
   const [saveStatus, setSaveStatus] = useState('');
 
+  // Notion 資訊卡狀態與快取（含 Profile「人類設計 Lifestyle」一句話描述）
+  const [cardCache, setCardCache] = useState<Record<string, KnowledgeCardData>>({});
+  const [activePopover, setActivePopover] = useState<KnowledgePopoverTarget | null>(null);
+  const [popoverLoading, setPopoverLoading] = useState(false);
+  const [popoverError, setPopoverError] = useState('');
+
   const bodygraphSvgRef = useRef<SVGSVGElement | null>(null);
   const mandalaSvgRef = useRef<SVGSVGElement | null>(null);
   const mandalaCoreSvgRef = useRef<SVGSVGElement | null>(null);
@@ -100,6 +111,157 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
       angles: false,
     });
   }, [ephem, showChiron]);
+
+  // 跑圖完成後自動向 Notion 讀取 Profile 的「人類設計 Lifestyle」一句話描述
+  useEffect(() => {
+    if (!derived || !IS_SUPABASE_CONFIGURED || !supabase) return;
+    const cacheKey = `Profile::${derived.Profile}`;
+    if (cardCache[cacheKey]) return;
+
+    let alive = true;
+    supabase.functions
+      .invoke('hd-knowledge-card', {
+        body: { action: 'get', category: 'Profile', value: derived.Profile },
+      })
+      .then(({ data }) => {
+        if (!alive || !data?.ok) return;
+        setCardCache((prev) => ({
+          ...prev,
+          [cacheKey]: {
+            found: Boolean(data.found),
+            needsConnection: Boolean(data.needsConnection),
+            errorHint: data.errorHint || '',
+            title: data.title || derived.Profile,
+            tagline: data.tagline || '',
+            content: data.content || '',
+            pageId: data.pageId || '',
+            toggleBlockId: data.toggleBlockId || '',
+          },
+        }));
+      })
+      .catch(() => {
+        // 靜默忽略預載失敗，點擊時可再試
+      });
+
+    return () => {
+      alive = false;
+    };
+  }, [derived?.Profile]);
+
+  const formatProfileDisplay = (profileCode: string): string => {
+    const cached = cardCache[`Profile::${profileCode}`];
+    const tagline = cached?.tagline?.trim();
+    if (!tagline) return profileCode;
+    // 若屬性已含「6/2：...」前綴，去掉重複數字前綴改以「6 / 2 · 一句話描述」呈現
+    const stripped = tagline.replace(/^\d\s*\/\s*\d\s*[：:·\-—\s]*/, '').trim();
+    return stripped ? `${profileCode} · ${stripped}` : tagline;
+  };
+
+  const openKnowledgeCard = async (
+    category: string,
+    rawValue: string,
+    displayValue: string,
+    liEl: HTMLLIElement | null
+  ) => {
+    if (!liEl) return;
+    const rect = liEl.getBoundingClientRect();
+    const topBar = document.querySelector('.top-bar');
+    const headerBottom = topBar ? Math.max(0, Math.round(topBar.getBoundingClientRect().bottom)) : 0;
+
+    setActivePopover({
+      category,
+      value: rawValue,
+      displayValue,
+      rect: {
+        top: rect.top,
+        left: rect.left,
+        width: rect.width,
+        height: rect.height,
+        bottom: rect.bottom,
+        right: rect.right,
+      },
+      headerBottom,
+    });
+    setPopoverError('');
+
+    const cacheKey = `${category}::${rawValue}`;
+    if (cardCache[cacheKey]) {
+      setPopoverLoading(false);
+      return;
+    }
+
+    if (!IS_SUPABASE_CONFIGURED || !supabase) {
+      setPopoverLoading(false);
+      setPopoverError('本機模擬模式無法連線至雲端 Notion 資料庫');
+      return;
+    }
+
+    setPopoverLoading(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('hd-knowledge-card', {
+        body: { action: 'get', category, value: rawValue },
+      });
+      if (error) throw new Error(error.message || '讀取 Notion 資訊卡失敗');
+      if (!data?.ok) throw new Error(data?.error || '讀取 Notion 資訊卡失敗');
+
+      setCardCache((prev) => ({
+        ...prev,
+        [cacheKey]: {
+          found: Boolean(data.found),
+          needsConnection: Boolean(data.needsConnection),
+          errorHint: data.errorHint || '',
+          title: data.title || rawValue,
+          tagline: data.tagline || '',
+          content: data.content || '',
+          pageId: data.pageId || '',
+          toggleBlockId: data.toggleBlockId || '',
+        },
+      }));
+    } catch (err) {
+      setPopoverError(err instanceof Error ? err.message : '讀取 Notion 資訊卡失敗');
+    } finally {
+      setPopoverLoading(false);
+    }
+  };
+
+  const handleSaveKnowledgeCard = async (newContent: string) => {
+    if (!activePopover) return;
+    if (!IS_SUPABASE_CONFIGURED || !supabase) {
+      throw new Error('本機模擬模式無法寫回 Notion');
+    }
+    const cacheKey = `${activePopover.category}::${activePopover.value}`;
+    const existing = cardCache[cacheKey];
+
+    const { data, error } = await supabase.functions.invoke('hd-knowledge-card', {
+      body: {
+        action: 'save',
+        category: activePopover.category,
+        value: activePopover.value,
+        pageId: existing?.pageId || '',
+        toggleBlockId: existing?.toggleBlockId || '',
+        content: newContent,
+      },
+    });
+
+    if (error) throw new Error(error.message || '寫回 Notion 失敗');
+    if (!data?.ok) throw new Error(data?.error || '寫回 Notion 失敗');
+
+    const mergedContent = existing?.content
+      ? `${existing.content}\n\n${newContent}`
+      : newContent;
+
+    setCardCache((prev) => ({
+      ...prev,
+      [cacheKey]: {
+        found: true,
+        title: existing?.title || activePopover.value,
+        tagline: existing?.tagline || '',
+        content: mergedContent,
+        pageId: data.pageId || existing?.pageId || '',
+        toggleBlockId: data.toggleBlockId || existing?.toggleBlockId || '',
+      },
+    }));
+  };
 
   const handleNoteChange = (val: string) => {
     setNotes(val);
@@ -346,37 +508,62 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
             </div>
           </div>
 
-          {/* 英文原名人類設計屬性摘要（同步寫回 Notion HD 設計 List View） */}
+          {/* 英文原名人類設計屬性摘要（點擊值可展開 2D 聚光霧化 Notion 資訊卡） */}
           <ul className="confirm-summary__list wb-props-list">
-            <li>
-              <span>Type</span>
-              <strong>{derived.Type}</strong>
-            </li>
-            <li>
-              <span>Profile</span>
-              <strong>{derived.Profile}</strong>
-            </li>
-            <li>
-              <span>Authority</span>
-              <strong>{derived.Authority}</strong>
-            </li>
-            <li>
-              <span>Definition</span>
-              <strong>{derived.Definition}</strong>
-            </li>
-            <li>
-              <span>Incarnation Cross</span>
-              <strong>{derived.CrossChinese || derived.CrossEnglish}</strong>
-            </li>
-            <li>
-              <span>Variables</span>
-              <strong>{formatVariablesString(derived)}</strong>
-            </li>
-            <li>
-              <span>Zen HD Mode</span>
-              <strong>{derived.Mode}</strong>
-            </li>
+            {(
+              [
+                { category: 'Type', raw: derived.Type, display: derived.Type },
+                {
+                  category: 'Profile',
+                  raw: derived.Profile,
+                  display: formatProfileDisplay(derived.Profile),
+                },
+                { category: 'Authority', raw: derived.Authority, display: derived.Authority },
+                { category: 'Definition', raw: derived.Definition, display: derived.Definition },
+                {
+                  category: 'Incarnation Cross',
+                  raw: derived.CrossChinese || derived.CrossEnglish,
+                  display: derived.CrossChinese || derived.CrossEnglish,
+                },
+                {
+                  category: 'Variables',
+                  raw: formatVariablesString(derived),
+                  display: formatVariablesString(derived),
+                },
+                { category: 'Zen HD Mode', raw: derived.Mode, display: derived.Mode },
+              ] as const
+            ).map((item) => (
+              <li key={item.category} className="wb-prop-item">
+                <span>{item.category}</span>
+                <button
+                  type="button"
+                  className="wb-prop-trigger"
+                  onClick={(e) =>
+                    openKnowledgeCard(
+                      item.category,
+                      item.raw,
+                      item.display,
+                      e.currentTarget.closest('li')
+                    )
+                  }
+                  title={`點擊檢視「${item.category}」Notion 資訊卡`}
+                >
+                  <strong>{item.display}</strong>
+                </button>
+              </li>
+            ))}
           </ul>
+
+          {activePopover && (
+            <KnowledgeCardPopover
+              target={activePopover}
+              data={cardCache[`${activePopover.category}::${activePopover.value}`] || null}
+              loading={popoverLoading}
+              error={popoverError}
+              onClose={() => setActivePopover(null)}
+              onSaveContent={handleSaveKnowledgeCard}
+            />
+          )}
 
           {/* 老師現場解讀筆記（供復盤用）與「Notion 存檔」按鈕 */}
           <label className="field" style={{ marginTop: 14 }}>

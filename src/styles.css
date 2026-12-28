@@ -1239,14 +1239,26 @@ input[type='radio'] {
 .wb-planet-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 3px;
+  gap: 2px;
   line-height: 1.35;
 }
 
+.wb-planet-col--design .wb-planet-row {
+  justify-content: flex-start;
+}
+
+.wb-planet-col--personality .wb-planet-row {
+  justify-content: flex-end;
+}
+
 .wb-planet-sym {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 5px;
   font-size: 13px;
   font-weight: 700;
+  flex-shrink: 0;
 }
 
 .wb-planet-val {
@@ -1303,10 +1315,9 @@ input[type='radio'] {
 .wb-extra-planet-btn {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 3px;
+  gap: 2px;
   margin-top: 4px;
-  padding: 3px 5px;
+  padding: 3px 2px;
   border-radius: 6px;
   border: 1px dashed currentColor;
   background: transparent;
@@ -1316,6 +1327,14 @@ input[type='radio'] {
   font-family: inherit;
   cursor: pointer;
   transition: opacity 0.2s ease, background 0.2s ease, border-style 0.2s ease;
+}
+
+.wb-planet-col--design .wb-extra-planet-btn {
+  justify-content: flex-start;
+}
+
+.wb-planet-col--personality .wb-extra-planet-btn {
+  justify-content: flex-end;
 }
 
 .wb-extra-planet-btn--on {
@@ -1337,4 +1356,308 @@ input[type='radio'] {
   font-size: 12px;
   color: #4a2c1c;
   gap: 5px;
+}
+
+/* 屬性值可點擊觸發 2D 聚光資訊卡 */
+.wb-prop-item {
+  align-items: baseline;
+}
+
+.wb-prop-trigger {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 2px 0;
+  margin: 0;
+  color: inherit;
+  font: inherit;
+  text-align: right;
+  cursor: pointer;
+  border-bottom: 1px dashed rgba(245, 232, 214, 0.34);
+  transition: border-color 0.2s ease, color 0.2s ease;
+}
+
+.wb-prop-trigger:hover,
+.wb-prop-trigger:focus-visible {
+  outline: none;
+  border-bottom-color: var(--landing-glow);
+  color: var(--landing-glow);
+}
+
+/* ============================================================================
+   2D 強調聚光霧化資訊卡（白底圓角對話泡泡＋頁首與目標列保持銳利）
+   ============================================================================ */
+
+.wb-spotlight-root {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  pointer-events: none;
+}
+
+.wb-spotlight-backdrop {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 900;
+  background: rgba(19, 5, 2, 0.56);
+  backdrop-filter: blur(7px);
+  -webkit-backdrop-filter: blur(7px);
+  pointer-events: auto;
+  animation: wbSpotlightFadeIn 0.2s ease;
+}
+
+.wb-spotlight-anchor {
+  position: fixed;
+  z-index: 910;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgba(44, 15, 4, 0.92);
+  border: 1px solid rgba(255, 190, 120, 0.45);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.42);
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.wb-spotlight-anchor__label {
+  font-size: 15px;
+  color: rgba(245, 232, 214, 0.78);
+  flex-shrink: 0;
+}
+
+.wb-spotlight-anchor__val {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--cream);
+  text-align: right;
+  line-height: 1.45;
+}
+
+.wb-spotlight-bubble {
+  position: fixed;
+  z-index: 920;
+  background: #ffffff;
+  color: #2c1409;
+  border-radius: 16px;
+  padding: 18px 20px 18px;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.46), 0 2px 10px rgba(0, 0, 0, 0.18);
+  display: flex;
+  flex-direction: column;
+  pointer-events: auto;
+  animation: wbBubblePop 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.wb-spotlight-tail {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  background: #ffffff;
+  transform: rotate(45deg);
+}
+
+.wb-spotlight-tail--bottom {
+  top: -7px;
+  box-shadow: -2px -2px 4px rgba(0, 0, 0, 0.05);
+}
+
+.wb-spotlight-tail--top {
+  bottom: -7px;
+  box-shadow: 2px 2px 4px rgba(0, 0, 0, 0.08);
+}
+
+.wb-spotlight-close {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 9999px;
+  background: transparent;
+  color: rgba(44, 20, 9, 0.56);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.wb-spotlight-close:hover {
+  background: rgba(44, 20, 9, 0.08);
+  color: #2c1409;
+}
+
+/* 標題：襯線體＋獨立一行 */
+.wb-spotlight-title {
+  display: block;
+  margin: 0 28px 0 0;
+  font-family: 'Noto Serif TC', 'Cormorant Garamond', Georgia, serif;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.45;
+  letter-spacing: 0.06em;
+  color: #2c1409;
+}
+
+/* 實心分隔線 */
+.wb-spotlight-divider {
+  border: none;
+  border-top: 1px solid rgba(44, 20, 9, 0.22);
+  margin: 12px 0;
+  width: 100%;
+  flex-shrink: 0;
+}
+
+/* 內文：黑體，超長時在泡泡內滾動 */
+.wb-spotlight-body {
+  font-family: 'Noto Sans TC', 'Microsoft JhengHei', 'PingFang TC', system-ui, sans-serif;
+  font-size: 14.5px;
+  line-height: 1.78;
+  color: #2c1409;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 2px;
+}
+
+.wb-spotlight-prose p {
+  margin: 0 0 10px;
+  white-space: pre-wrap;
+}
+
+.wb-spotlight-prose p:last-child {
+  margin-bottom: 0;
+}
+
+.wb-spotlight-muted {
+  margin: 0 0 10px;
+  color: rgba(44, 20, 9, 0.62);
+  font-size: 13.5px;
+}
+
+.wb-spotlight-hint {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(164, 73, 24, 0.08);
+  color: #7c3511;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.wb-spotlight-err {
+  margin: 8px 0 0;
+  color: #9b2c1a;
+  font-size: 13px;
+}
+
+.wb-spotlight-ok {
+  margin: 8px 0 0;
+  color: #2c5e2e;
+  font-size: 13px;
+}
+
+.wb-spotlight-actions-row {
+  margin-top: 12px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.wb-spotlight-link-btn {
+  border: none;
+  background: transparent;
+  padding: 2px 0;
+  font-family: inherit;
+  font-size: 13px;
+  color: #a44918;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.wb-spotlight-editor {
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.wb-spotlight-textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(44, 20, 9, 0.24);
+  background: #fffaf5;
+  color: #2c1409;
+  font-family: 'Noto Sans TC', 'Microsoft JhengHei', sans-serif;
+  font-size: 14px;
+  line-height: 1.65;
+  resize: vertical;
+}
+
+.wb-spotlight-textarea:focus {
+  outline: none;
+  border-color: #a44918;
+  box-shadow: 0 0 0 2px rgba(164, 73, 24, 0.16);
+}
+
+.wb-spotlight-editor-bar {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.wb-spotlight-btn-primary {
+  border: none;
+  border-radius: 8px;
+  padding: 8px 16px;
+  background: #a44918;
+  color: #fffaf5;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: opacity 0.16s ease;
+}
+
+.wb-spotlight-btn-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.wb-spotlight-btn-ghost {
+  border: 1px solid rgba(44, 20, 9, 0.24);
+  border-radius: 8px;
+  padding: 8px 14px;
+  background: transparent;
+  color: #2c1409;
+  font-family: inherit;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+
+@keyframes wbSpotlightFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes wbBubblePop {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }

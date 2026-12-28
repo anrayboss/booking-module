@@ -1,0 +1,595 @@
+/**
+ * Supabase Edge Function: hd-knowledge-card
+ * 職責：
+ * 1. action = "get"：依人類設計屬性（Type / Profile / Authority / Definition / Incarnation Cross / Variables / Zen HD Mode）
+ *    查詢 Victor 的 Notion「人類設計資料庫」對應子資料庫，回傳一句話描述（如 Profile 的「人類設計 Lifestyle」）
+ *    與 Page Body「解說(自學手冊)」內的完整內文。
+ * 2. action = "save"：當資訊卡抓不到內文（或老師要補充）時，將文字直接寫回 Notion 對應頁面內的「解說(自學手冊)」區塊。
+ */
+
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+
+const NOTION_VERSION = '2022-06-28';
+const ROOT_PAGE_ID = '4688a268-1712-420b-9167-567a66776a7f';
+
+const CATEGORY_DB_MAP: Record<string, string> = {
+  Type: '7ae4839c-2d32-4eb8-a82e-d55640e6936b',
+  Authority: 'b55dca3a-e837-4fac-8d80-e9676c833e18',
+  Profile: 'e4d2d37a-de4b-4ca0-9e0d-35a2ccf354ba',
+  Definition: '00c7ed7f-6129-4b1e-b2d7-c73a948df94a',
+  'Incarnation Cross': 'c4b5cf49-ac56-4da0-887a-fbaa76bb1e94',
+  Variables: '2af736c4-1b9c-4a96-9977-955e3191d273',
+};
+
+type RichTextItem = { plain_text?: string };
+type NotionBlock = {
+  id: string;
+  type: string;
+  has_children?: boolean;
+  [key: string]: unknown;
+};
+
+function jsonRes(payload: unknown, status = 200) {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
+  });
+}
+
+function notionHeaders(notionKey: string) {
+  return {
+    Authorization: `Bearer ${notionKey}`,
+    'Notion-Version': NOTION_VERSION,
+    'Content-Type': 'application/json',
+  };
+}
+
+function normalize(str: string): string {
+  return str
+    .toLowerCase()
+    .replace(/[\s\-_/（）()「」『』：:，,、·｜|]/g, '')
+    .trim();
+}
+
+function extractPlainText(items?: RichTextItem[]): string {
+  if (!Array.isArray(items)) return '';
+  return items.map((t) => t?.plain_text || '').join('');
+}
+
+function getPageTitle(page: Record<string, unknown>): string {
+  const props = (page.properties || {}) as Record<string, Record<string, unknown>>;
+  for (const prop of Object.values(props)) {
+    if (prop?.type === 'title') {
+      return extractPlainText(prop.title as RichTextItem[]);
+    }
+  }
+  return '';
+}
+
+function getPageTextProperty(page: Record<string, unknown>, propName: string): string {
+  const props = (page.properties || {}) as Record<string, Record<string, unknown>>;
+  const prop = props[propName];
+  if (!prop) return '';
+  if (prop.type === 'rich_text') return extractPlainText(prop.rich_text as RichTextItem[]);
+  if (prop.type === 'title') return extractPlainText(prop.title as RichTextItem[]);
+  if (prop.type === 'select' && prop.select && typeof prop.select === 'object') {
+    return String((prop.select as { name?: string }).name || '');
+  }
+  return '';
+}
+
+function getTitlePropertyKey(dbSchema: Record<string, unknown>): string {
+  const props = (dbSchema.properties || {}) as Record<string, Record<string, unknown>>;
+  for (const [key, prop] of Object.entries(props)) {
+    if (prop?.type === 'title') return key;
+  }
+  return 'Name';
+}
+
+async function queryAllDatabasePages(
+  dbId: string,
+  notionKey: string
+): Promise<{ pages: Array<Record<string, unknown>>; error?: string; status?: number }> {
+  const pages: Array<Record<string, unknown>> = [];
+  let cursor: string | undefined = undefined;
+  let guard = 0;
+
+  while (guard < 5) {
+    guard++;
+    const body: Record<string, unknown> = { page_size: 100 };
+    if (cursor) body.start_cursor = cursor;
+
+    const res = await fetch(`https://api.notion.com/v1/databases/${dbId}/query`, {
+      method: 'POST',
+      headers: notionHeaders(notionKey),
+      body: JSON.stringify(body),
+    });
+
+    if (!res.ok) {
+      const txt = await res.text();
+      return { pages: [], error: txt, status: res.status };
+    }
+
+    const data = (await res.json()) as {
+      results?: Array<Record<string, unknown>>;
+      has_more?: boolean;
+      next_cursor?: string;
+    };
+    if (Array.isArray(data.results)) pages.push(...data.results);
+    if (!data.has_more || !data.next_cursor) break;
+    cursor = data.next_cursor;
+  }
+
+  return { pages };
+}
+
+async function fetchBlockChildren(blockId: string, notionKey: string): Promise<NotionBlock[]> {
+  const blocks: NotionBlock[] = [];
+  let cursor: string | undefined = undefined;
+  let guard = 0;
+
+  while (guard < 4) {
+    guard++;
+    const url = new URL(`https://api.notion.com/v1/blocks/${blockId}/children`);
+    url.searchParams.set('page_size', '100');
+    if (cursor) url.searchParams.set('start_cursor', cursor);
+
+    const res = await fetch(url.toString(), { headers: notionHeaders(notionKey) });
+    if (!res.ok) break;
+    const data = (await res.json()) as {
+      results?: NotionBlock[];
+      has_more?: boolean;
+      next_cursor?: string;
+    };
+    if (Array.isArray(data.results)) blocks.push(...data.results);
+    if (!data.has_more || !data.next_cursor) break;
+    cursor = data.next_cursor;
+  }
+
+  return blocks;
+}
+
+function blockToLine(block: NotionBlock): string {
+  const b = block[block.type] as { rich_text?: RichTextItem[] } | undefined;
+  const text = extractPlainText(b?.rich_text).trim();
+  if (!text) return '';
+  if (block.type === 'bulleted_list_item' || block.type === 'numbered_list_item') {
+    return `• ${text}`;
+  }
+  return text;
+}
+
+async function collectTextRecursively(
+  blocks: NotionBlock[],
+  notionKey: string,
+  depth = 0
+): Promise<string[]> {
+  const lines: string[] = [];
+  for (const blk of blocks) {
+    const line = blockToLine(blk);
+    if (line) lines.push(line);
+    if (blk.has_children && depth < 2) {
+      const children = await fetchBlockChildren(blk.id, notionKey);
+      const childLines = await collectTextRecursively(children, notionKey, depth + 1);
+      lines.push(...childLines);
+    }
+  }
+  return lines;
+}
+
+function buildSearchTokens(category: string, rawValue: string): string[] {
+  const v = rawValue.trim();
+  const lower = v.toLowerCase();
+  const tokens: string[] = [v];
+
+  if (category === 'Profile') {
+    const m = v.match(/(\d)\s*\/\s*(\d)/);
+    if (m) tokens.unshift(`${m[1]}/${m[2]}`);
+  } else if (category === 'Type') {
+    if (lower.includes('manifesting generator') || v.includes('顯示生產') || v.includes('顯示建造')) {
+      tokens.unshift('manifesting generator', '顯示生產者', '顯示建造者');
+    } else if (lower.includes('generator') || v.includes('生產') || v.includes('建造')) {
+      tokens.unshift('generator', '生產者', '建造者');
+    } else if (lower.includes('manifestor') || v.includes('顯示')) {
+      tokens.unshift('manifestor', '顯示者', '發起者');
+    } else if (lower.includes('projector') || v.includes('投射')) {
+      tokens.unshift('projector', '投射者', '引導者');
+    } else if (lower.includes('reflector') || v.includes('反映')) {
+      tokens.unshift('reflector', '反映者', '反映鏡');
+    }
+  } else if (category === 'Authority') {
+    if (lower.includes('emotional') || v.includes('情緒')) tokens.push('emotional', '情緒');
+    if (lower.includes('sacral') || v.includes('薦骨')) tokens.push('sacral', '薦骨');
+    if (lower.includes('splenic') || v.includes('直覺') || v.includes('脾')) tokens.push('splenic', '直覺');
+    if (lower.includes('ego') || v.includes('意志力')) tokens.push('ego', '意志力');
+    if (lower.includes('self') || v.includes('自我')) tokens.push('self', '自我投射');
+    if (lower.includes('mental') || lower.includes('environment') || v.includes('環境')) {
+      tokens.push('mental', 'environmental', '環境', '無內在');
+    }
+    if (lower.includes('lunar') || v.includes('月亮')) tokens.push('lunar', '月亮');
+  } else if (category === 'Definition') {
+    if (lower.includes('quadruple') || v.includes('四分')) tokens.push('quadruple', '四分');
+    else if (lower.includes('triple') || v.includes('三分')) tokens.push('triple', '三分');
+    else if (lower.includes('single') || v.includes('單一')) tokens.push('single', '單一');
+    else if (lower.includes('split') || v.includes('二分')) tokens.push('split', '二分');
+    else if (lower.includes('no') || v.includes('無')) tokens.push('no definition', '無定義');
+  } else if (category === 'Variables') {
+    // 例：PLR DLL｜... → 取前段四箭頭代碼
+    const code = v.split(/[｜|]/)[0]?.trim() || v;
+    tokens.unshift(code);
+    const m = code.match(/P([LR])([LR])\s*D([LR])([LR])/i);
+    if (m) {
+      // 常見四箭頭表示法：PLR DLL、DRR PRL、LRRL 等
+      tokens.push(`P${m[1]}${m[2]}D${m[3]}${m[4]}`);
+      tokens.push(`D${m[3]}${m[4]}P${m[1]}${m[2]}`);
+      tokens.push(`${m[3]}${m[4]}${m[1]}${m[2]}`);
+    }
+  } else if (category === 'Incarnation Cross') {
+    // 去掉括號內的閘門編號，只留主名稱也加入比對
+    const stripped = v.replace(/[（(][^）)]*[）)]/g, '').trim();
+    if (stripped && stripped !== v) tokens.push(stripped);
+  }
+
+  return Array.from(new Set(tokens.filter(Boolean)));
+}
+
+function matchBestPage(
+  pages: Array<Record<string, unknown>>,
+  category: string,
+  rawValue: string
+): Record<string, unknown> | null {
+  const tokens = buildSearchTokens(category, rawValue);
+  const normTokens = tokens.map(normalize).filter(Boolean);
+
+  // Type 特例：避免 "Generator" 誤中 "Manifesting Generator"
+  const isPureGenerator =
+    category === 'Type' &&
+    rawValue.toLowerCase().includes('generator') &&
+    !rawValue.toLowerCase().includes('manifesting');
+
+  let best: { page: Record<string, unknown>; score: number } | null = null;
+
+  for (const page of pages) {
+    const title = getPageTitle(page);
+    if (!title) continue;
+    const normTitle = normalize(title);
+
+    if (
+      isPureGenerator &&
+      (normTitle.includes('manifesting') || normTitle.includes('顯示'))
+    ) {
+      continue;
+    }
+
+    let score = 0;
+    for (let i = 0; i < normTokens.length; i++) {
+      const tk = normTokens[i];
+      if (!tk) continue;
+      const weight = i === 0 ? 10 : 6;
+      if (normTitle === tk) {
+        score = Math.max(score, 100 + weight);
+      } else if (normTitle.startsWith(tk)) {
+        score = Math.max(score, 70 + weight);
+      } else if (normTitle.includes(tk) || tk.includes(normTitle)) {
+        score = Math.max(score, 45 + weight);
+      }
+    }
+
+    if (score > 0 && (!best || score > best.score)) {
+      best = { page, score };
+    }
+  }
+
+  return best ? best.page : null;
+}
+
+async function handleZenModeGet(value: string, notionKey: string) {
+  const blocks = await fetchBlockChildren(ROOT_PAGE_ID, notionKey);
+  if (blocks.length === 0) {
+    return {
+      ok: true,
+      found: false,
+      needsConnection: true,
+      title: value,
+      tagline: '',
+      content: '',
+      pageId: ROOT_PAGE_ID,
+      toggleBlockId: '',
+    };
+  }
+
+  const lower = value.toLowerCase();
+  const wantDo = lower.includes('to do') || value.includes('執行');
+  const wantBe = lower.includes('to be') || lower.includes('wait') || value.includes('臨在') || value.includes('等候');
+
+  for (const blk of blocks) {
+    if (blk.type !== 'toggle') continue;
+    const head = blockToLine(blk);
+    const headLow = head.toLowerCase();
+    const matched =
+      (wantDo && (headLow.includes('to do') || head.includes('執行'))) ||
+      (wantBe && (headLow.includes('to be') || head.includes('臨在') || head.includes('等候')));
+    if (matched) {
+      const children = blk.has_children ? await fetchBlockChildren(blk.id, notionKey) : [];
+      const lines = await collectTextRecursively(children, notionKey);
+      return {
+        ok: true,
+        found: true,
+        title: head || value,
+        tagline: '',
+        content: lines.join('\n\n'),
+        pageId: ROOT_PAGE_ID,
+        toggleBlockId: blk.id,
+      };
+    }
+  }
+
+  return {
+    ok: true,
+    found: false,
+    title: value,
+    tagline: '',
+    content: '',
+    pageId: ROOT_PAGE_ID,
+    toggleBlockId: '',
+  };
+}
+
+function toParagraphBlocks(text: string) {
+  const lines = text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  return lines.map((line) => ({
+    object: 'block',
+    type: 'paragraph',
+    paragraph: {
+      rich_text: [{ type: 'text', text: { content: line.slice(0, 1900) } }],
+    },
+  }));
+}
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') {
+    return new Response('ok', { headers: CORS_HEADERS });
+  }
+
+  try {
+    const notionKey = Deno.env.get('NOTION_API_KEY');
+    if (!notionKey) {
+      return jsonRes({ ok: false, error: '未設定 NOTION_API_KEY' }, 500);
+    }
+
+    const body = (await req.json()) as {
+      action?: 'get' | 'save';
+      category: string;
+      value: string;
+      pageId?: string;
+      toggleBlockId?: string;
+      content?: string;
+    };
+
+    const action = body.action || 'get';
+    const category = (body.category || '').trim();
+    const value = (body.value || '').trim();
+
+    if (!category || !value) {
+      return jsonRes({ ok: false, error: '缺少 category 或 value' }, 400);
+    }
+
+    // ==================== ACTION: GET ====================
+    if (action === 'get') {
+      if (category === 'Zen HD Mode') {
+        const res = await handleZenModeGet(value, notionKey);
+        return jsonRes(res);
+      }
+
+      const dbId = CATEGORY_DB_MAP[category];
+      if (!dbId) {
+        return jsonRes({ ok: false, error: `不支援的屬性分類：${category}` }, 400);
+      }
+
+      const { pages, error, status } = await queryAllDatabasePages(dbId, notionKey);
+      if (error) {
+        const needsConnection = status === 404 || status === 403;
+        return jsonRes({
+          ok: true,
+          found: false,
+          needsConnection,
+          errorHint: needsConnection
+            ? 'Notion 整合尚未授權存取「人類設計資料庫」，請至該頁面右上角「⋯ → 連結 (Connections)」加入整合。'
+            : error,
+          title: value,
+          tagline: '',
+          content: '',
+          pageId: '',
+          toggleBlockId: '',
+        });
+      }
+
+      const matchedPage = matchBestPage(pages, category, value);
+      if (!matchedPage) {
+        return jsonRes({
+          ok: true,
+          found: false,
+          title: value,
+          tagline: '',
+          content: '',
+          pageId: '',
+          toggleBlockId: '',
+        });
+      }
+
+      const pageId = String(matchedPage.id || '');
+      const title = getPageTitle(matchedPage) || value;
+      const tagline =
+        category === 'Profile' ? getPageTextProperty(matchedPage, '人類設計 Lifestyle') : '';
+
+      // 抓取 Page Body，優先找「解說(自學手冊)」toggle 區塊
+      const topBlocks = await fetchBlockChildren(pageId, notionKey);
+      let toggleBlockId = '';
+      let contentLines: string[] = [];
+
+      const manualToggle = topBlocks.find((blk) => {
+        if (blk.type !== 'toggle') return false;
+        const head = blockToLine(blk);
+        return head.includes('解說') && head.includes('自學手冊');
+      });
+
+      if (manualToggle) {
+        toggleBlockId = manualToggle.id;
+        if (manualToggle.has_children) {
+          const children = await fetchBlockChildren(manualToggle.id, notionKey);
+          contentLines = await collectTextRecursively(children, notionKey);
+        }
+      } else {
+        // 若無「解說(自學手冊)」折疊塊，先嘗試找任意標題含「解說」的 toggle，否則抓整個 Page Body 文字
+        const anyExplainToggle = topBlocks.find((blk) => {
+          if (blk.type !== 'toggle') return false;
+          return blockToLine(blk).includes('解說');
+        });
+        if (anyExplainToggle) {
+          toggleBlockId = anyExplainToggle.id;
+          if (anyExplainToggle.has_children) {
+            const children = await fetchBlockChildren(anyExplainToggle.id, notionKey);
+            contentLines = await collectTextRecursively(children, notionKey);
+          }
+        } else {
+          contentLines = await collectTextRecursively(topBlocks, notionKey);
+        }
+      }
+
+      return jsonRes({
+        ok: true,
+        found: true,
+        title,
+        tagline,
+        content: contentLines.join('\n\n').trim(),
+        pageId,
+        toggleBlockId,
+      });
+    }
+
+    // ==================== ACTION: SAVE ====================
+    if (action === 'save') {
+      const content = (body.content || '').trim();
+      if (!content) {
+        return jsonRes({ ok: false, error: '請先輸入要寫回 Notion 的內文' }, 400);
+      }
+
+      const paragraphs = toParagraphBlocks(content);
+      let targetToggleId = body.toggleBlockId || '';
+      let targetPageId = body.pageId || '';
+
+      // 1. 已有 toggleBlockId：直接把段落追加進「解說(自學手冊)」折疊區塊內
+      if (targetToggleId) {
+        const res = await fetch(`https://api.notion.com/v1/blocks/${targetToggleId}/children`, {
+          method: 'PATCH',
+          headers: notionHeaders(notionKey),
+          body: JSON.stringify({ children: paragraphs }),
+        });
+        if (!res.ok) {
+          const txt = await res.text();
+          return jsonRes({ ok: false, error: `寫回 Notion 失敗：${txt}` }, res.status);
+        }
+        return jsonRes({ ok: true, pageId: targetPageId, toggleBlockId: targetToggleId, content });
+      }
+
+      // 2. 已有 pageId 但尚未有「解說(自學手冊)」折疊區塊：建立該折疊區塊並填入段落
+      if (targetPageId) {
+        const toggleTitle = category === 'Zen HD Mode' ? value : '解說(自學手冊)';
+        const res = await fetch(`https://api.notion.com/v1/blocks/${targetPageId}/children`, {
+          method: 'PATCH',
+          headers: notionHeaders(notionKey),
+          body: JSON.stringify({
+            children: [
+              {
+                object: 'block',
+                type: 'toggle',
+                toggle: {
+                  rich_text: [{ type: 'text', text: { content: toggleTitle } }],
+                  children: paragraphs,
+                },
+              },
+            ],
+          }),
+        });
+        if (!res.ok) {
+          const txt = await res.text();
+          return jsonRes({ ok: false, error: `寫回 Notion 頁面失敗：${txt}` }, res.status);
+        }
+        const data = (await res.json()) as { results?: Array<{ id?: string }> };
+        targetToggleId = data.results?.[0]?.id || '';
+        return jsonRes({ ok: true, pageId: targetPageId, toggleBlockId: targetToggleId, content });
+      }
+
+      // 3. 連對應頁面都沒有：在對應子資料庫建立新頁面並建立「解說(自學手冊)」折疊區塊
+      const dbId = CATEGORY_DB_MAP[category];
+      if (!dbId) {
+        return jsonRes({ ok: false, error: '找不到對應的 Notion 資料庫可寫回' }, 400);
+      }
+
+      const dbRes = await fetch(`https://api.notion.com/v1/databases/${dbId}`, {
+        headers: notionHeaders(notionKey),
+      });
+      if (!dbRes.ok) {
+        const txt = await dbRes.text();
+        return jsonRes(
+          {
+            ok: false,
+            error:
+              dbRes.status === 404 || dbRes.status === 403
+                ? 'Notion 整合尚未授權存取「人類設計資料庫」，請先至該頁面右上角「⋯ → 連結 (Connections)」加入整合。'
+                : `讀取資料庫結構失敗：${txt}`,
+          },
+          dbRes.status
+        );
+      }
+      const dbSchema = (await dbRes.json()) as Record<string, unknown>;
+      const titleKey = getTitlePropertyKey(dbSchema);
+
+      const createRes = await fetch('https://api.notion.com/v1/pages', {
+        method: 'POST',
+        headers: notionHeaders(notionKey),
+        body: JSON.stringify({
+          parent: { database_id: dbId },
+          properties: {
+            [titleKey]: {
+              title: [{ type: 'text', text: { content: value } }],
+            },
+          },
+          children: [
+            {
+              object: 'block',
+              type: 'toggle',
+              toggle: {
+                rich_text: [{ type: 'text', text: { content: '解說(自學手冊)' } }],
+                children: paragraphs,
+              },
+            },
+          ],
+        }),
+      });
+
+      if (!createRes.ok) {
+        const txt = await createRes.text();
+        return jsonRes({ ok: false, error: `建立 Notion 頁面失敗：${txt}` }, createRes.status);
+      }
+
+      const created = (await createRes.json()) as { id?: string };
+      targetPageId = created.id || '';
+      return jsonRes({ ok: true, pageId: targetPageId, toggleBlockId: '', content });
+    }
+
+    return jsonRes({ ok: false, error: `未知的 action：${action}` }, 400);
+  } catch (err) {
+    return jsonRes(
+      { ok: false, error: err instanceof Error ? err.message : String(err) },
+      500
+    );
+  }
+});
