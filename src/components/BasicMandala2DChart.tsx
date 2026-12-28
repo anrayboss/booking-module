@@ -1,0 +1,320 @@
+import { useMemo } from 'react';
+import { MANDALA_GATES, QuadrantId } from '../data/mandalaData';
+import {
+  CelestialBodyKey,
+  DerivedBodygraphProps,
+  getMandalaPlanetList,
+  isAngleBody,
+  PLANET_SYMBOLS,
+  PlanetaryActivation,
+} from '../engine/hdCalculator';
+import { BodyGraph2DChart } from './BodyGraph2DChart';
+
+const ANGLE_SUP_MAP: Partial<Record<CelestialBodyKey, [string, string]>> = {
+  ASC: ['A', 'SC'],
+  DSC: ['D', 'SC'],
+  MC: ['M', 'C'],
+  IC: ['I', 'C'],
+};
+
+/** 純向量 12 星座天文符號（零系統 Emoji），順序對齊 Rave Mandala */
+const ZODIAC_RING: ReadonlyArray<{ name: string; path: string }> = [
+  { name: '水瓶', path: 'M-5,-2 L-3,-4 L-1,-2 L1,-4 L3,-2 L5,-4 M-5,2 L-3,0 L-1,2 L1,0 L3,2 L5,0' },
+  { name: '雙魚', path: 'M-4,-5 C-1,-2 -1,2 -4,5 M4,-5 C1,-2 1,2 4,5 M-5,0 L5,0' },
+  { name: '牡羊', path: 'M-5,-2 C-5,-5.5 -1,-5.5 0,-1 C1,-5.5 5,-5.5 5,-2 M0,-1 L0,5' },
+  { name: '金牛', path: 'M-4,-5 C-3,-2 3,-2 4,-5 M0,-2 A3.4,3.4 0 1,0 0,4.8 A3.4,3.4 0 1,0 0,-2' },
+  { name: '雙子', path: 'M-5,-5 Q0,-3 5,-5 M-5,5 Q0,3 5,5 M-2.2,-4 L-2.2,4 M2.2,-4 L2.2,4' },
+  { name: '巨蟹', path: 'M-3.5,-2.5 A1.8,1.8 0 1,0 -3.5,-2.49 M-3.5,-4.3 C1,-4.3 4,-2.5 5,0 M3.5,2.5 A1.8,1.8 0 1,0 3.5,2.49 M3.5,4.3 C-1,4.3 -4,2.5 -5,0' },
+  { name: '獅子', path: 'M-3.2,2.2 A2,2 0 1,0 -3.2,2.19 M-1.5,1 C-1.5,-4 3.5,-5 3.5,-1 C3.5,2 1.5,4.5 3.8,4.8' },
+  { name: '處女', path: 'M-5,-4 L-5,3 M-5,-2 C-5,-4.5 -2,-4.5 -2,-2 L-2,3 M-2,-2 C-2,-4.5 1,-4.5 1,-2 L1,3 C1,4.8 3.5,4.5 4.8,2 M1,-1 C4,-3.5 5.2,-1 2.2,4.5' },
+  { name: '天秤', path: 'M-5,3.5 L5,3.5 M-5,1 L-2.2,1 A2.6,2.6 0 1,1 2.2,1 L5,1' },
+  { name: '天蠍', path: 'M-5,-4 L-5,3 M-5,-2 C-5,-4.5 -2,-4.5 -2,-2 L-2,3 M-2,-2 C-2,-4.5 1,-4.5 1,-2 L1,2.5 C1,4.5 3.2,4.5 4.5,3 M3,2 L4.8,3 L3.6,4.8' },
+  { name: '射手', path: 'M-4.5,4.5 L4.5,-4.5 M0.5,-4.5 L4.5,-4.5 L4.5,-0.5 M-2.8,-0.2 L0.2,2.8' },
+  { name: '摩羯', path: 'M-5,-4 L-2.5,3 L0.5,-2.5 C2,-4.5 4.5,-3 3.5,0 C2.5,2.5 0.5,4 3.8,4.5 C5.2,4.5 5.2,1.5 3,2' },
+];
+
+const CX = 500;
+const CY = 500;
+const R_HEX_CENTER = 452;
+const R_LINE_BAND_OUTER = 434;
+const R_LINE_BAND_INNER = 420;
+const R_GATE_INNER = 374;
+const R_ZODIAC_INNER = 324;
+const R_PLANET_START = 304;
+const R_PLANET_STEP = 20;
+const R_INNER_RING = 190;
+const SECTOR_RAD = (Math.PI * 2) / 64;
+const LINE_RAD = SECTOR_RAD / 6;
+
+const QUAD_NUM_COLOR: Record<QuadrantId, string> = {
+  initiation: '#b45309',
+  civilization: '#9a3412',
+  duality: '#1e3a5f',
+  mutation: '#3f6212',
+};
+
+function wheelIndexToSvgRad(wheelFloat: number): number {
+  return -Math.PI / 2 - ((wheelFloat - 57.5) / 64) * Math.PI * 2;
+}
+
+function polar(r: number, rad: number): [number, number] {
+  return [CX + Math.cos(rad) * r, CY + Math.sin(rad) * r];
+}
+
+function describeArcWedge(rInner: number, rOuter: number, startRad: number, endRad: number): string {
+  const [x1, y1] = polar(rOuter, startRad);
+  const [x2, y2] = polar(rOuter, endRad);
+  const [x3, y3] = polar(rInner, endRad);
+  const [x4, y4] = polar(rInner, startRad);
+  return `M ${x1} ${y1} A ${rOuter} ${rOuter} 0 0 1 ${x2} ${y2} L ${x3} ${y3} A ${rInner} ${rInner} 0 0 0 ${x4} ${y4} Z`;
+}
+
+/**
+ * 基礎 2D 曼陀羅（行星符號＋12 星座純向量環＋64 閘門數字與 6 爻定義環＋最外圈 64 易經卦象＋中央 2D 人體圖）
+ */
+export function BasicMandala2DChart({
+  derived,
+  design,
+  personality,
+  mandalaSvgRef,
+  coreSvgRef,
+}: {
+  derived: DerivedBodygraphProps;
+  design: Record<CelestialBodyKey, PlanetaryActivation>;
+  personality: Record<CelestialBodyKey, PlanetaryActivation>;
+  mandalaSvgRef?: React.MutableRefObject<SVGSVGElement | null>;
+  coreSvgRef?: React.MutableRefObject<SVGSVGElement | null>;
+}) {
+  const designColor = '#c84b31';
+  const personalityColor = '#1e293b';
+  const bothColor = '#7c2d12';
+  const strokeColor = '#4a2c1c';
+  const softStroke = 'rgba(74, 44, 28, 0.14)';
+
+  const { activeLineMap, gatePlanetsMap } = useMemo(() => {
+    const lineMap = new Map<string, { d: boolean; p: boolean }>();
+    const byGate = new Map<number, Array<{ body: CelestialBodyKey; sym: string; side: 'd' | 'p' }>>();
+    const bodies = getMandalaPlanetList({ nodes: true, chiron: false, lilith: false, angles: false });
+
+    for (const body of bodies) {
+      const sym = PLANET_SYMBOLS[body];
+      const dItem = design[body];
+      if (dItem && !isAngleBody(body)) {
+        const key = `${dItem.gate}.${dItem.line}`;
+        const cur = lineMap.get(key) || { d: false, p: false };
+        cur.d = true;
+        lineMap.set(key, cur);
+        const arr = byGate.get(dItem.gate) || [];
+        arr.push({ body, sym, side: 'd' });
+        byGate.set(dItem.gate, arr);
+      }
+      const pItem = personality[body];
+      if (pItem) {
+        const key = `${pItem.gate}.${pItem.line}`;
+        const cur = lineMap.get(key) || { d: false, p: false };
+        cur.p = true;
+        lineMap.set(key, cur);
+        const arr = byGate.get(pItem.gate) || [];
+        arr.push({ body, sym, side: 'p' });
+        byGate.set(pItem.gate, arr);
+      }
+    }
+    return { activeLineMap: lineMap, gatePlanetsMap: byGate };
+  }, [design, personality]);
+
+  const activeGateSet = useMemo(() => new Set(derived.activeGates), [derived.activeGates]);
+
+  return (
+    <div className="wb-mandala-wrap">
+      <svg
+        ref={(el) => {
+          if (mandalaSvgRef) mandalaSvgRef.current = el;
+        }}
+        viewBox="0 0 1000 1000"
+        className="wb-mandala-svg"
+        role="img"
+        aria-label="基礎版 2D 人類設計曼陀羅"
+      >
+        {/* 暖白紙底圓 */}
+        <circle cx={CX} cy={CY} r={R_LINE_BAND_INNER} fill="#fffaf5" />
+
+        {/* 1. 內圈 64 條輕量放射格線 */}
+        {MANDALA_GATES.map((gate) => {
+          const a = gate.angleRad + SECTOR_RAD / 2;
+          const [x1, y1] = polar(R_INNER_RING, a);
+          const [x2, y2] = polar(R_ZODIAC_INNER, a);
+          return <line key={`ir-${gate.gate}`} x1={x1} y1={y1} x2={x2} y2={y2} stroke={softStroke} strokeWidth={0.75} />;
+        })}
+
+        {/* 2. 定義閘門淡暖橘底 */}
+        {MANDALA_GATES.map((gate) => {
+          if (!activeGateSet.has(gate.gate)) return null;
+          const a0 = gate.angleRad - SECTOR_RAD / 2;
+          const a1 = gate.angleRad + SECTOR_RAD / 2;
+          return (
+            <path
+              key={`gb-${gate.gate}`}
+              d={describeArcWedge(R_GATE_INNER, R_LINE_BAND_INNER, a0, a1)}
+              fill="rgba(217, 119, 6, 0.16)"
+            />
+          );
+        })}
+
+        {/* 3. 6 爻細環定義色塊 */}
+        {MANDALA_GATES.map((gate) => {
+          const startAngle = gate.angleRad + SECTOR_RAD / 2;
+          return [1, 2, 3, 4, 5, 6].map((line) => {
+            const st = activeLineMap.get(`${gate.gate}.${line}`);
+            if (!st) return null;
+            const aStart = startAngle - (line - 1) * LINE_RAD;
+            const aEnd = startAngle - line * LINE_RAD;
+            const fill = st.d && st.p ? bothColor : st.d ? designColor : personalityColor;
+            return (
+              <path
+                key={`lb-${gate.gate}-${line}`}
+                d={describeArcWedge(R_LINE_BAND_INNER, R_LINE_BAND_OUTER, aEnd, aStart)}
+                fill={fill}
+              />
+            );
+          });
+        })}
+
+        {/* 4. 384 條 6 爻細刻度線 */}
+        {MANDALA_GATES.map((gate) => {
+          const startAngle = gate.angleRad + SECTOR_RAD / 2;
+          return [1, 2, 3, 4, 5].map((line) => {
+            const a = startAngle - line * LINE_RAD;
+            const [x1, y1] = polar(R_LINE_BAND_INNER, a);
+            const [x2, y2] = polar(R_LINE_BAND_OUTER, a);
+            return (
+              <line
+                key={`tk-${gate.gate}-${line}`}
+                x1={x1}
+                y1={y1}
+                x2={x2}
+                y2={y2}
+                stroke="rgba(74, 44, 28, 0.28)"
+                strokeWidth={0.6}
+              />
+            );
+          });
+        })}
+
+        {/* 5. 64 條閘門分隔線 */}
+        {MANDALA_GATES.map((gate) => {
+          const a = gate.angleRad + SECTOR_RAD / 2;
+          const [x1, y1] = polar(R_GATE_INNER, a);
+          const [x2, y2] = polar(R_LINE_BAND_OUTER, a);
+          return <line key={`gd-${gate.gate}`} x1={x1} y1={y1} x2={x2} y2={y2} stroke={strokeColor} strokeWidth={0.9} opacity={0.78} />;
+        })}
+
+        {/* 6. 12 星座純向量符號環（無 Emoji） */}
+        {ZODIAC_RING.map((z, i) => {
+          const startIdx = i * (64 / 12) - 5 / 6;
+          const midIdx = (i + 0.5) * (64 / 12) - 5 / 6;
+          const startRad = wheelIndexToSvgRad(startIdx);
+          const midRad = wheelIndexToSvgRad(midIdx);
+          const [lx1, ly1] = polar(R_ZODIAC_INNER, startRad);
+          const [lx2, ly2] = polar(R_GATE_INNER, startRad);
+          const [tx, ty] = polar((R_ZODIAC_INNER + R_GATE_INNER) / 2, midRad);
+          const deg = (midRad * 180) / Math.PI + 90;
+
+          return (
+            <g key={z.name}>
+              <line x1={lx1} y1={ly1} x2={lx2} y2={ly2} stroke={strokeColor} strokeWidth={1.2} />
+              <g transform={`translate(${tx}, ${ty}) rotate(${deg})`}>
+                <g transform="translate(-14, 0) scale(1.45)">
+                  <path d={z.path} stroke={strokeColor} strokeWidth={1.1} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+                </g>
+                <text x={14} y={1} textAnchor="middle" dominantBaseline="middle" fontSize="14.5" fill={strokeColor} fontWeight={600}>
+                  {z.name}
+                </text>
+              </g>
+            </g>
+          );
+        })}
+
+        {/* 同心圓細邊線 */}
+        <circle cx={CX} cy={CY} r={R_LINE_BAND_INNER} fill="none" stroke={strokeColor} strokeWidth={1.1} />
+        <circle cx={CX} cy={CY} r={R_GATE_INNER} fill="none" stroke={strokeColor} strokeWidth={1.3} />
+        <circle cx={CX} cy={CY} r={R_ZODIAC_INNER} fill="none" stroke={strokeColor} strokeWidth={1.3} />
+
+        {/* 7. 行星符號放射列 */}
+        {MANDALA_GATES.map((gate) => {
+          const list = gatePlanetsMap.get(gate.gate);
+          if (!list || list.length === 0) return null;
+          const count = list.length;
+          const maxSpan = R_PLANET_START - (R_INNER_RING + 12);
+          const requiredSpan = (count - 1) * R_PLANET_STEP;
+          const shrink = requiredSpan > maxSpan && requiredSpan > 0 ? Math.max(0.5, maxSpan / requiredSpan) : 1;
+          const step = count > 1 ? Math.min(R_PLANET_STEP, maxSpan / (count - 1)) : 0;
+
+          return list.map((entry, idx) => {
+            const [px, py] = polar(R_PLANET_START - idx * step, gate.angleRad);
+            const angleSup = ANGLE_SUP_MAP[entry.body];
+            const fill = entry.side === 'd' ? designColor : personalityColor;
+            if (angleSup) {
+              return (
+                <text key={`ps-${gate.gate}-${entry.side}-${entry.body}-${idx}`} x={px} y={py} textAnchor="middle" dominantBaseline="middle" fontSize={(13 * shrink).toFixed(1)} fontWeight={700} fill={fill}>
+                  {angleSup[0]}
+                  <tspan fontSize={(8.5 * shrink).toFixed(1)} dy={(-4 * shrink).toFixed(1)}>
+                    {angleSup[1]}
+                  </tspan>
+                </text>
+              );
+            }
+            return (
+              <text key={`ps-${gate.gate}-${entry.side}-${entry.body}-${idx}`} x={px} y={py} textAnchor="middle" dominantBaseline="middle" fontSize={(16.5 * shrink).toFixed(1)} fontWeight={700} fill={fill}>
+                {entry.sym}
+              </text>
+            );
+          });
+        })}
+
+        {/* 8. 64 閘門數字 ＋ 最外圈 64 易經六爻卦象 */}
+        {MANDALA_GATES.map((gate) => {
+          const a = gate.angleRad;
+          const isActive = activeGateSet.has(gate.gate);
+          const [numX, numY] = polar((R_GATE_INNER + R_LINE_BAND_INNER) / 2, a);
+          const [hexX, hexY] = polar(R_HEX_CENTER, a);
+          const rotDeg = (a * 180) / Math.PI + 90;
+
+          return (
+            <g key={`gn-${gate.gate}`}>
+              <g transform={`translate(${numX}, ${numY}) rotate(${rotDeg})`}>
+                <text
+                  textAnchor="middle"
+                  dominantBaseline="middle"
+                  fontSize={isActive ? '16' : '14'}
+                  fontWeight={isActive ? 800 : 600}
+                  fill={QUAD_NUM_COLOR[gate.quadrant]}
+                >
+                  {gate.gate}
+                </text>
+              </g>
+              <g transform={`translate(${hexX}, ${hexY}) rotate(${rotDeg})`}>
+                {gate.lines.map((isYang, idx) => {
+                  const y = (2.5 - idx) * 4.4;
+                  if (isYang === 1) {
+                    return <line key={idx} x1={-10} y1={y} x2={10} y2={y} stroke={strokeColor} strokeWidth={2.2} />;
+                  }
+                  return (
+                    <g key={idx}>
+                      <line x1={-10} y1={y} x2={-2.2} y2={y} stroke={strokeColor} strokeWidth={2.2} />
+                      <line x1={2.2} y1={y} x2={10} y2={y} stroke={strokeColor} strokeWidth={2.2} />
+                    </g>
+                  );
+                })}
+              </g>
+            </g>
+          );
+        })}
+      </svg>
+
+      {/* 正中央內嵌 2D 人體圖 */}
+      <div className="wb-mandala-core">
+        <BodyGraph2DChart derived={derived} showArrowValues={false} svgRef={coreSvgRef} />
+      </div>
+    </div>
+  );
+}

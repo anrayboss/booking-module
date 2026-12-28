@@ -17,10 +17,9 @@ import {
   toggleOvertime,
   updateBooking,
 } from '../services/bookingStore';
+import { TeacherChartWorkbench } from './TeacherChartWorkbench';
 
 type TeacherFilter = 'current' | 'hour' | 'all';
-
-const METAVERSE_URL = (import.meta.env.VITE_METAVERSE_APP_URL || 'http://localhost:5173').replace(/\/$/, '');
 
 export function TeacherDashboardView({
   teacherId,
@@ -37,6 +36,7 @@ export function TeacherDashboardView({
 }) {
   const [filter, setFilter] = useState<TeacherFilter>('all');
   const [dateFilter, setDateFilter] = useState<EventDate>('2027-01-02');
+  const [expandedChartId, setExpandedChartId] = useState<string | null>(null);
   const [rescheduleTarget, setRescheduleTarget] = useState<BookingRecord | null>(null);
   const [newSlotId, setNewSlotId] = useState('');
   const [msg, setMsg] = useState('');
@@ -246,13 +246,6 @@ export function TeacherDashboardView({
             Boolean(slot?.nextSlotId) &&
             (b.overtimeAdded || !occupiedIds.has(slot!.nextSlotId!));
 
-          const hdQuery = new URLSearchParams({
-            name: b.nickname,
-            birthDate: b.birthInfo.birthDate,
-            birthTime: b.birthInfo.birthTime,
-            city: b.birthInfo.birthCity,
-          }).toString();
-
           return (
             <article key={b.id} className="card">
               <div className="row-between">
@@ -359,20 +352,20 @@ export function TeacherDashboardView({
                   <span>實體折抵券（收券並現場退還 NT$100 現金）</span>
                 </label>
 
-                {/* 一鍵跑圖（置中；未來點擊後於此按鈕正下方直接往下展開內嵌跑圖結果） */}
+                {/* 一鍵跑圖（置中；點擊後於按鈕正下方直接往下展開內嵌 2D 工作臺） */}
                 {b.birthInfo.birthDate && (
                   <div
                     className="teacher-chart-trigger"
-                    style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginTop: 6 }}
+                    style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginTop: 6, width: '100%' }}
                   >
-                    <a
-                      href={`${METAVERSE_URL}/?${hdQuery}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="btn btn--ghost btn--sm"
+                    <button
+                      type="button"
+                      className={`btn btn--sm ${expandedChartId === b.id ? 'btn--primary' : 'btn--ghost'}`}
+                      onClick={() => setExpandedChartId((prev) => (prev === b.id ? null : b.id))}
                     >
-                      一鍵跑圖
-                    </a>
+                      {expandedChartId === b.id ? '收合跑圖工作臺' : '一鍵跑圖'}
+                    </button>
+                    {expandedChartId === b.id && <TeacherChartWorkbench booking={b} />}
                   </div>
                 )}
 
