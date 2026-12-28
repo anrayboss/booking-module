@@ -1543,6 +1543,79 @@ input[type='radio'] {
   padding-right: 2px;
 }
 
+/* 卡片內 Notion 屬性區（置於分隔線與內文之間，含常駐屬性＋摺疊更多屬性） */
+.wb-card-props {
+  margin-bottom: 12px;
+}
+
+.wb-card-props__list {
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wb-card-props__list--more {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(31, 17, 8, 0.14);
+}
+
+.wb-card-props__row {
+  display: grid;
+  grid-template-columns: minmax(84px, 34%) 1fr;
+  gap: 8px;
+  align-items: baseline;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.wb-card-props__row dt {
+  color: rgba(31, 17, 8, 0.56);
+  font-weight: 500;
+  word-break: break-word;
+}
+
+.wb-card-props__row dd {
+  margin: 0;
+  color: #1f1108;
+  font-weight: 500;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.wb-card-props__more {
+  margin-top: 8px;
+}
+
+.wb-card-props__toggle {
+  appearance: none;
+  border: none;
+  background: rgba(31, 17, 8, 0.05);
+  color: #5a2c12;
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: background 0.16s ease;
+}
+
+.wb-card-props__toggle:hover {
+  background: rgba(164, 73, 24, 0.12);
+}
+
+.wb-card-props__sep {
+  border: none;
+  border-top: 1px solid rgba(31, 17, 8, 0.14);
+  margin: 12px 0 0;
+}
+
 .wb-spotlight-prose p {
   margin: 0 0 10px;
   white-space: pre-wrap;

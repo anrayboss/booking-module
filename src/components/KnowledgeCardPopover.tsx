@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 
+export interface CardPropertyItem {
+  key: string;
+  value: string;
+  group: 'primary' | 'more';
+}
+
 export interface KnowledgeCardData {
   found: boolean;
   source?: 'notion' | 'dictionary';
@@ -8,6 +14,7 @@ export interface KnowledgeCardData {
   errorHint?: string;
   title: string;
   tagline: string;
+  properties?: CardPropertyItem[];
   content: string;
   pageId: string;
   toggleBlockId: string;
@@ -56,6 +63,7 @@ export function KnowledgeCardPopover({
 }: KnowledgeCardPopoverProps) {
   const [draft, setDraft] = useState('');
   const [showEditor, setShowEditor] = useState(false);
+  const [showMoreProps, setShowMoreProps] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveMsg, setSaveMsg] = useState('');
 
@@ -87,6 +95,7 @@ export function KnowledgeCardPopover({
   useEffect(() => {
     setDraft('');
     setShowEditor(false);
+    setShowMoreProps(false);
     setSaveMsg('');
   }, [target.category, target.value]);
 
@@ -114,6 +123,10 @@ export function KnowledgeCardPopover({
   const bubbleBottomY = target.rect.top - gap;
 
   const hasContent = Boolean(data?.content && data.content.trim().length > 0);
+  const allProps = data?.properties || [];
+  const primaryProps = allProps.filter((p) => p.group === 'primary');
+  const moreProps = allProps.filter((p) => p.group === 'more');
+  const hasProps = primaryProps.length > 0 || moreProps.length > 0;
   const shouldShowTextarea = !loading && (!hasContent || showEditor);
 
   const headingTitle = (() => {
@@ -205,9 +218,52 @@ export function KnowledgeCardPopover({
         {/* 清晰實心分隔線 */}
         <hr className="wb-spotlight-divider" />
 
-        {/* 內文區：黑體（超長時才在卡片內滾動） */}
+        {/* 內文區：黑體（屬性表＋摺疊區置於分隔線與內文之間，超長時在卡片內滾動） */}
         <div className="wb-spotlight-body">
-          {loading && !hasContent && (
+          {hasProps && (
+            <div className="wb-card-props">
+              {primaryProps.length > 0 && (
+                <dl className="wb-card-props__list">
+                  {primaryProps.map((p) => (
+                    <div key={p.key} className="wb-card-props__row">
+                      <dt>{p.key}</dt>
+                      <dd>{p.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+
+              {moreProps.length > 0 && (
+                <div className="wb-card-props__more">
+                  <button
+                    type="button"
+                    className="wb-card-props__toggle"
+                    onClick={() => setShowMoreProps((v) => !v)}
+                    aria-expanded={showMoreProps}
+                  >
+                    <span>{showMoreProps ? '▾' : '▸'}</span>
+                    <span>
+                      {showMoreProps ? '收合更多屬性' : `展開更多屬性（${moreProps.length}）`}
+                    </span>
+                  </button>
+                  {showMoreProps && (
+                    <dl className="wb-card-props__list wb-card-props__list--more">
+                      {moreProps.map((p) => (
+                        <div key={p.key} className="wb-card-props__row">
+                          <dt>{p.key}</dt>
+                          <dd>{p.value}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  )}
+                </div>
+              )}
+
+              <hr className="wb-card-props__sep" />
+            </div>
+          )}
+
+          {loading && !hasContent && !hasProps && (
             <p className="wb-spotlight-muted">正在從 Notion 讀取解說…</p>
           )}
 

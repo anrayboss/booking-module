@@ -86,6 +86,138 @@ function getPageTextProperty(page: Record<string, unknown>, propName: string): s
   return '';
 }
 
+type CardPropertyItem = {
+  key: string;
+  value: string;
+  group: 'primary' | 'more';
+};
+
+const HIDDEN_PROP_PATTERNS = [
+  /客戶/,
+  /^SOL/i,
+  /^Related to/i,
+  /^素材$/,
+  /^潤稿$/,
+  /^謝頓書內容$/,
+  /^高低頻描述$/,
+  /^最後更新$/,
+  /^更新時間$/,
+];
+
+const PRIMARY_PROP_ORDER: Record<string, string[]> = {
+  Type: ['4. 真我 Signature', '5. 非自己主題 Not-Self Theme'],
+  Profile: ['人類設計 Lifestyle'],
+  Center: ['新翻譯', '中心定位', '定義(%)', '未定義(%)', '基礎解釋', '開放時的低頻', '開放祝福語'],
+  Channel: [
+    'Design of ~',
+    '迴路電路',
+    '特殊通道',
+    '五感通道',
+    '通道技能(參考64keys)',
+    '陰影',
+    '天賦',
+    '悉地',
+  ],
+  Gate: [
+    '中心',
+    '象限',
+    '星座',
+    '卦名',
+    'Ra易經名/中譯',
+    '易經原名',
+    '陰影',
+    '天賦',
+    '悉地',
+  ],
+  'Incarnation Cross': ['RA 原文', '日期(±1)', '黑太陽星座', '代表人物'],
+};
+
+function formatPropertyValue(prop: Record<string, unknown>): string {
+  const type = String(prop?.type || '');
+  if (type === 'rich_text') return extractPlainText(prop.rich_text as RichTextItem[]).trim();
+  if (type === 'select') {
+    const sel = prop.select as { name?: string } | null;
+    return sel?.name ? String(sel.name).trim() : '';
+  }
+  if (type === 'multi_select') {
+    const arr = (prop.multi_select || []) as Array<{ name?: string }>;
+    return arr.map((x) => x?.name || '').filter(Boolean).join('、');
+  }
+  if (type === 'number') {
+    return typeof prop.number === 'number' ? String(prop.number) : '';
+  }
+  if (type === 'url') return typeof prop.url === 'string' ? prop.url.trim() : '';
+  if (type === 'formula') {
+    const f = prop.formula as Record<string, unknown> | undefined;
+    if (!f) return '';
+    if (f.type === 'string') return String(f.string || '').trim();
+    if (f.type === 'number' && typeof f.number === 'number') return String(f.number);
+    return '';
+  }
+  if (type === 'rollup') {
+    const r = prop.rollup as Record<string, unknown> | undefined;
+    if (!r) return '';
+    if (r.type === 'number' && typeof r.number === 'number') return String(r.number);
+    if (r.type === 'array' && Array.isArray(r.array)) {
+      return (r.array as Array<Record<string, unknown>>)
+        .map((item) => formatPropertyValue(item))
+        .filter(Boolean)
+        .join('、');
+    }
+    return '';
+  }
+  return '';
+}
+
+function extractPageProperties(
+  page: Record<string, unknown>,
+  category: string
+): CardPropertyItem[] {
+  const props = (page.properties || {}) as Record<string, Record<string, unknown>>;
+  const primaryOrder = PRIMARY_PROP_ORDER[category] || [];
+  const primarySet = new Set(primaryOrder);
+
+  const primaryList: CardPropertyItem[] = [];
+  const moreList: CardPropertyItem[] = [];
+
+  // 先依定義順序蒐集主要屬性
+  for (const key of primaryOrder) {
+    const prop = props[key];
+    if (!prop || prop.type === 'title' || prop.type === 'relation' || prop.type === 'files') continue;
+    const val = formatPropertyValue(prop);
+    if (val) primaryList.push({ key, value: val, group: 'primary' });
+  }
+
+  // 其餘非空且非內部管理欄位收入摺疊區（若該分類未指定 primaryOrder，前 4 項作 primary）
+  for (const [key, prop] of Object.entries(props)) {
+    if (primarySet.has(key)) continue;
+    if (!prop || prop.type === 'title' || prop.type === 'relation' || prop.type === 'files' || prop.type === 'checkbox' || prop.type === 'last_edited_time') {
+      continue;
+    }
+    if (HIDDEN_PROP_PATTERNS.some((re) => re.test(key))) continue;
+    const val = formatPropertyValue(prop);
+    if (!val) continue;
+    if (primaryOrder.length === 0 && primaryList.length < 4) {
+      primaryList.push({ key, value: val, group: 'primary' });
+    } else {
+      moreList.push({ key, value: val, group: 'more' });
+    }
+  }
+
+  // Gate 的一爻～六爻若在 moreList 中，依序排到最前面方便閱讀
+  const lineOrder = ['一爻', '二爻', '三爻', '四爻', '五爻', '六爻'];
+  moreList.sort((a, b) => {
+    const ia = lineOrder.indexOf(a.key);
+    const ib = lineOrder.indexOf(b.key);
+    if (ia !== -1 && ib !== -1) return ia - ib;
+    if (ia !== -1) return -1;
+    if (ib !== -1) return 1;
+    return 0;
+  });
+
+  return [...primaryList, ...moreList];
+}
+
 function getTitlePropertyKey(dbSchema: Record<string, unknown>): string {
   const props = (dbSchema.properties || {}) as Record<string, Record<string, unknown>>;
   for (const [key, prop] of Object.entries(props)) {
@@ -508,6 +640,7 @@ Deno.serve(async (req) => {
       const title = getPageTitle(matchedPage) || value;
       const tagline =
         category === 'Profile' ? getPageTextProperty(matchedPage, '人類設計 Lifestyle') : '';
+      const properties = extractPageProperties(matchedPage, category);
 
       // 抓取 Page Body：
       // - Incarnation Cross：優先抓「Love Your Human Design」區段（含底下「原文」toggle 內所有段落）
@@ -602,6 +735,7 @@ Deno.serve(async (req) => {
         found: true,
         title,
         tagline,
+        properties,
         content: contentLines.join('\n\n').trim(),
         pageId,
         toggleBlockId,

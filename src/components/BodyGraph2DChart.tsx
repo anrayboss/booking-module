@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { CenterId, GATE_BY_NUMBER } from '../data/mandalaData';
+import { CenterId, CHANNELS, GATE_BY_NUMBER } from '../data/mandalaData';
 import { DerivedBodygraphProps } from '../engine/hdCalculator';
 
 const COVERING_GATES = new Set([15, 5, 2, 14, 46, 29]);
@@ -273,13 +273,15 @@ export function BodyGraph2DChart({
         onElementClick({ category: 'Gate', value: `Gate ${g}`, displayValue: `Gate ${g}（${g} 號閘門）` });
         return;
       }
-      // 3. 點擊通道線（#gate-N-design / #gate-N-personality）：若所屬通道已接通開 Channel，否則開 Gate
+      // 3. 點擊通道線（#gate-N-design / #gate-N-personality）：一律開啟對應 Channel 卡片
       const gatePathMatch = id.match(/^gate-(\d+)-(?:design|personality)$/);
       if (gatePathMatch) {
         const g = Number(gatePathMatch[1]);
-        const activeCh = derived.activeChannels.find((ch) => ch.gates[0] === g || ch.gates[1] === g);
-        if (activeCh) {
-          const chCode = `${activeCh.gates[0]}-${activeCh.gates[1]}`;
+        const targetCh =
+          derived.activeChannels.find((ch) => ch.gates[0] === g || ch.gates[1] === g) ||
+          CHANNELS.find((ch) => ch.gates[0] === g || ch.gates[1] === g);
+        if (targetCh) {
+          const chCode = `${targetCh.gates[0]}-${targetCh.gates[1]}`;
           onElementClick({
             category: 'Channel',
             value: chCode,

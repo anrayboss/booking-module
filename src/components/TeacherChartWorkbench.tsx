@@ -92,6 +92,51 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
   const bodygraphSvgRef = useRef<SVGSVGElement | null>(null);
   const mandalaSvgRef = useRef<SVGSVGElement | null>(null);
   const mandalaCoreSvgRef = useRef<SVGSVGElement | null>(null);
+  const longPressTimerRef = useRef<number | null>(null);
+  const longPressTriggeredRef = useRef(false);
+
+  // 短按切換顯示／長按（450ms）開啟凱龍或莉莉絲滿版資訊卡
+  const makeExtraPlanetHandlers = (
+    onToggle: () => void,
+    planetKey: 'Chiron' | 'Lilith',
+    displayLabel: string
+  ) => ({
+    onPointerDown: () => {
+      longPressTriggeredRef.current = false;
+      if (longPressTimerRef.current !== null) window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = window.setTimeout(() => {
+        longPressTriggeredRef.current = true;
+        openFullscreenChartCard({
+          category: 'Planet',
+          value: planetKey,
+          displayValue: displayLabel,
+        });
+      }, 450);
+    },
+    onPointerUp: () => {
+      if (longPressTimerRef.current !== null) {
+        window.clearTimeout(longPressTimerRef.current);
+        longPressTimerRef.current = null;
+      }
+      if (!longPressTriggeredRef.current) {
+        onToggle();
+      }
+      longPressTriggeredRef.current = false;
+    },
+    onPointerLeave: () => {
+      if (longPressTimerRef.current !== null) {
+        window.clearTimeout(longPressTimerRef.current);
+        longPressTimerRef.current = null;
+      }
+    },
+    onPointerCancel: () => {
+      if (longPressTimerRef.current !== null) {
+        window.clearTimeout(longPressTimerRef.current);
+        longPressTimerRef.current = null;
+      }
+    },
+    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+  });
 
   const utcInfo = useMemo(
     () => resolveLocalDateTimeToUtc(booking.birthInfo.birthDate, booking.birthInfo.birthTime || '12:00', ianaTz),
@@ -150,6 +195,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
             errorHint: data.errorHint || '',
             title: data.title || derived.Profile,
             tagline: data.tagline || '',
+            properties: Array.isArray(data.properties) ? data.properties : [],
             content: data.content || '',
             pageId: data.pageId || '',
             toggleBlockId: data.toggleBlockId || '',
@@ -288,6 +334,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
           errorHint: finalContent ? '' : data.errorHint || '',
           title: finalTitle,
           tagline: data.tagline || dictEntry?.tagline || '',
+          properties: Array.isArray(data.properties) ? data.properties : [],
           content: finalContent,
           pageId: data.pageId || '',
           toggleBlockId: data.toggleBlockId || '',
@@ -361,6 +408,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
           errorHint: (data.content || '').trim() ? '' : data.errorHint || '',
           title: data.title || item.displayValue,
           tagline: data.tagline || '',
+          properties: Array.isArray(data.properties) ? data.properties : [],
           content: (data.content || '').trim(),
           pageId: data.pageId || '',
           toggleBlockId: data.toggleBlockId || '',
@@ -567,8 +615,8 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                   <button
                     type="button"
                     className={`wb-extra-planet-btn ${showChiron ? 'wb-extra-planet-btn--on' : ''}`}
-                    onClick={() => setShowChiron((v) => !v)}
-                    title="切換顯示凱龍（兩側連動並計入人體圖）"
+                    {...makeExtraPlanetHandlers(() => setShowChiron((v) => !v), 'Chiron', 'Chiron 凱龍')}
+                    title="短按切換顯示凱龍／長按開啟凱龍資訊卡"
                   >
                     <span className="wb-planet-sym">
                       <PlanetGlyphIcon body="Chiron" size={12} strokeWidth={1.35} />
@@ -580,8 +628,8 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                   <button
                     type="button"
                     className={`wb-extra-planet-btn ${showLilith ? 'wb-extra-planet-btn--on' : ''}`}
-                    onClick={() => setShowLilith((v) => !v)}
-                    title="切換顯示莉莉絲（兩側連動，僅顯示符號與爻線）"
+                    {...makeExtraPlanetHandlers(() => setShowLilith((v) => !v), 'Lilith', 'Lilith 莉莉絲')}
+                    title="短按切換顯示莉莉絲／長按開啟莉莉絲資訊卡"
                   >
                     <span className="wb-planet-sym">
                       <PlanetGlyphIcon body="Lilith" size={12} strokeWidth={1.35} />
@@ -640,8 +688,8 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                   <button
                     type="button"
                     className={`wb-extra-planet-btn ${showChiron ? 'wb-extra-planet-btn--on' : ''}`}
-                    onClick={() => setShowChiron((v) => !v)}
-                    title="切換顯示凱龍（兩側連動並計入人體圖）"
+                    {...makeExtraPlanetHandlers(() => setShowChiron((v) => !v), 'Chiron', 'Chiron 凱龍')}
+                    title="短按切換顯示凱龍／長按開啟凱龍資訊卡"
                   >
                     <span className="wb-planet-val">
                       {showChiron ? `${ephem.personality.Chiron.gate}.${ephem.personality.Chiron.line}` : '凱龍'}
@@ -653,8 +701,8 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                   <button
                     type="button"
                     className={`wb-extra-planet-btn ${showLilith ? 'wb-extra-planet-btn--on' : ''}`}
-                    onClick={() => setShowLilith((v) => !v)}
-                    title="切換顯示莉莉絲（兩側連動，僅顯示符號與爻線）"
+                    {...makeExtraPlanetHandlers(() => setShowLilith((v) => !v), 'Lilith', 'Lilith 莉莉絲')}
+                    title="短按切換顯示莉莉絲／長按開啟莉莉絲資訊卡"
                   >
                     <span className="wb-planet-val">
                       {showLilith ? `${ephem.personality.Lilith.gate}.${ephem.personality.Lilith.line}` : '莉莉絲'}
@@ -678,12 +726,13 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                 coreSvgRef={mandalaCoreSvgRef}
                 onElementClick={openFullscreenChartCard}
               />
-              {/* 曼陀羅頁籤專屬虛線凱龍／莉莉絲開關（與本命圖同步連動） */}
+              {/* 曼陀羅頁籤專屬虛線凱龍／莉莉絲開關（短按切換顯示／長按開啟資訊卡） */}
               <div className="wb-mandala-toggles">
                 <button
                   type="button"
                   className={`wb-extra-planet-btn wb-extra-planet-btn--pill ${showChiron ? 'wb-extra-planet-btn--on' : ''}`}
-                  onClick={() => setShowChiron((v) => !v)}
+                  {...makeExtraPlanetHandlers(() => setShowChiron((v) => !v), 'Chiron', 'Chiron 凱龍')}
+                  title="短按切換顯示凱龍／長按開啟凱龍資訊卡"
                 >
                   <PlanetGlyphIcon body="Chiron" size={12} strokeWidth={1.35} />
                   <span>凱龍{showChiron ? '（已開啟）' : ''}</span>
@@ -691,7 +740,8 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                 <button
                   type="button"
                   className={`wb-extra-planet-btn wb-extra-planet-btn--pill ${showLilith ? 'wb-extra-planet-btn--on' : ''}`}
-                  onClick={() => setShowLilith((v) => !v)}
+                  {...makeExtraPlanetHandlers(() => setShowLilith((v) => !v), 'Lilith', 'Lilith 莉莉絲')}
+                  title="短按切換顯示莉莉絲／長按開啟莉莉絲資訊卡"
                 >
                   <PlanetGlyphIcon body="Lilith" size={12} strokeWidth={1.35} />
                   <span>莉莉絲{showLilith ? '（已開啟）' : ''}</span>
