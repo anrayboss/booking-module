@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 export interface KnowledgeCardData {
   found: boolean;
+  source?: 'notion' | 'dictionary';
   needsConnection?: boolean;
   errorHint?: string;
   title: string;
@@ -17,6 +18,14 @@ export interface KnowledgePopoverTarget {
   value: string;
   displayValue: string;
   rect: {
+    top: number;
+    left: number;
+    width: number;
+    height: number;
+    bottom: number;
+    right: number;
+  };
+  valRect: {
     top: number;
     left: number;
     width: number;
@@ -48,7 +57,6 @@ export function KnowledgeCardPopover({
   const [showEditor, setShowEditor] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveMsg, setSaveMsg] = useState('');
-  const bubbleRef = useRef<HTMLDivElement | null>(null);
 
   // 開啟泡泡時停用頁面滾動，並監聽 Esc 關閉
   useEffect(() => {
@@ -69,7 +77,6 @@ export function KnowledgeCardPopover({
     };
   }, [onClose]);
 
-  // 切換目標時重置編輯狀態
   useEffect(() => {
     setDraft('');
     setShowEditor(false);
@@ -78,27 +85,46 @@ export function KnowledgeCardPopover({
 
   const viewportH = typeof window !== 'undefined' ? window.innerHeight : 800;
   const viewportW = typeof window !== 'undefined' ? window.innerWidth : 400;
-  const gap = 14;
+  const tailGap = 30;
   const safeBottomPad = 18;
   const safeTopPad = target.headerBottom + 14;
 
-  const spaceBelow = viewportH - target.rect.bottom - gap - safeBottomPad;
-  const spaceAbove = target.rect.top - safeTopPad - gap;
-  const placement: 'bottom' | 'top' = spaceBelow >= 230 || spaceBelow >= spaceAbove ? 'bottom' : 'top';
-  const maxHeight = Math.max(170, Math.min(420, placement === 'bottom' ? spaceBelow : spaceAbove));
+  const spaceBelow = viewportH - target.rect.bottom - tailGap - safeBottomPad;
+  const spaceAbove = target.rect.top - safeTopPad - tailGap;
+  const placement: 'bottom' | 'top' = spaceBelow >= 240 || spaceBelow >= spaceAbove ? 'bottom' : 'top';
+  const maxHeight = Math.max(180, Math.min(460, placement === 'bottom' ? spaceBelow : spaceAbove));
 
   const bubbleLeft = Math.max(14, Math.min(target.rect.left, viewportW - target.rect.width - 14));
   const bubbleWidth = Math.min(target.rect.width, viewportW - 28);
+  const bubbleTopY = target.rect.bottom + tailGap;
+  const bubbleBottomY = target.rect.top - tailGap;
 
-  // 對話泡泡尖角對準右側值的位置（約泡泡右側 24% 處）
-  const tailRight = Math.max(24, Math.min(bubbleWidth - 32, Math.round(bubbleWidth * 0.22)));
+  // 計算斜長白色對話尖角（SVG polygon），精準指向點擊值的右側末端
+  const isShortValue = target.valRect.right < bubbleLeft + bubbleWidth * 0.72;
+  const tipX = isShortValue
+    ? target.valRect.right + 6
+    : Math.min(target.valRect.right, bubbleLeft + bubbleWidth * 0.42);
+  const tipY = isShortValue
+    ? target.valRect.top + target.valRect.height * 0.54
+    : placement === 'bottom'
+      ? target.rect.bottom + 4
+      : target.rect.top - 4;
+
+  const baseRightX = bubbleLeft + bubbleWidth - 10;
+  const baseLeftX =
+    placement === 'bottom'
+      ? Math.max(bubbleLeft + 24, Math.min(tipX + 46, bubbleLeft + bubbleWidth * 0.44))
+      : Math.max(bubbleLeft + 24, Math.min(tipX + 54, bubbleLeft + bubbleWidth * 0.62));
+  const baseY = placement === 'bottom' ? bubbleTopY + 3 : bubbleBottomY - 3;
+
+  const tailPoints = `${tipX},${tipY} ${baseLeftX},${baseY} ${baseRightX},${baseY}`;
 
   const hasContent = Boolean(data?.content && data.content.trim().length > 0);
   const shouldShowTextarea = !loading && (!hasContent || showEditor);
 
   const headingTitle = (() => {
     if (data?.title && data.title.trim()) return data.title.trim();
-    return `${target.category} · ${target.value}`;
+    return target.value;
   })();
 
   const handleSubmitSave = async () => {
@@ -123,7 +149,7 @@ export function KnowledgeCardPopover({
 
   return createPortal(
     <div className="wb-spotlight-root" role="dialog" aria-modal="true" aria-label={headingTitle}>
-      {/* 全畫面霧化遮罩（從頁首 .top-bar 下緣開始，頁首保持完全清晰） */}
+      {/* 全畫面霧化遮罩（從頁首 .top-bar 下緣起算，頁首保持完全銳利） */}
       <div
         className="wb-spotlight-backdrop"
         style={{ top: `${target.headerBottom}px` }}
@@ -132,14 +158,13 @@ export function KnowledgeCardPopover({
         onTouchMove={(e) => e.preventDefault()}
       />
 
-      {/* 被點擊的標題＋值聚光層（精準覆蓋原位，保持銳利不霧化且不被泡泡遮擋） */}
+      {/* 無框聚光層：原位浮起點擊的標題與值（上下排列，無任何底框與邊框） */}
       <div
         className="wb-spotlight-anchor"
         style={{
-          top: `${target.rect.top - 6}px`,
-          left: `${target.rect.left - 10}px`,
-          width: `${target.rect.width + 20}px`,
-          minHeight: `${target.rect.height + 12}px`,
+          top: `${target.rect.top}px`,
+          left: `${target.rect.left}px`,
+          width: `${target.rect.width}px`,
         }}
         onClick={onClose}
       >
@@ -147,26 +172,30 @@ export function KnowledgeCardPopover({
         <strong className="wb-spotlight-anchor__val">{target.displayValue}</strong>
       </div>
 
+      {/* 斜長白色對話泡泡尾巴（全視窗 SVG 精準對齊，絕不被裁切） */}
+      <svg
+        className="wb-spotlight-tail-svg"
+        width={viewportW}
+        height={viewportH}
+        viewBox={`0 0 ${viewportW} ${viewportH}`}
+        aria-hidden="true"
+      >
+        <polygon points={tailPoints} fill="#ffffff" />
+      </svg>
+
       {/* 白底圓角對話泡泡（依空間向上或向下展開） */}
       <div
-        ref={bubbleRef}
         className={`wb-spotlight-bubble wb-spotlight-bubble--${placement}`}
         style={{
           left: `${bubbleLeft}px`,
           width: `${bubbleWidth}px`,
           maxHeight: `${maxHeight}px`,
           ...(placement === 'bottom'
-            ? { top: `${target.rect.bottom + gap}px` }
-            : { bottom: `${viewportH - target.rect.top + gap}px` }),
+            ? { top: `${bubbleTopY}px` }
+            : { bottom: `${viewportH - bubbleBottomY}px` }),
         }}
         onClick={(e) => e.stopPropagation()}
       >
-        <span
-          className={`wb-spotlight-tail wb-spotlight-tail--${placement}`}
-          style={{ right: `${tailRight}px` }}
-          aria-hidden="true"
-        />
-
         <button
           type="button"
           className="wb-spotlight-close"
@@ -179,20 +208,22 @@ export function KnowledgeCardPopover({
         {/* 標題：襯線體＋獨立一行 */}
         <h4 className="wb-spotlight-title">{headingTitle}</h4>
 
-        {/* 實心分隔線 */}
+        {/* 清晰實心分隔線 */}
         <hr className="wb-spotlight-divider" />
 
-        {/* 內文區：黑體（可於泡泡內獨立滾動） */}
+        {/* 內文區：黑體（長文可在泡泡內獨立滾動） */}
         <div className="wb-spotlight-body">
-          {loading && <p className="wb-spotlight-muted">正在從 Notion 讀取解說…</p>}
+          {loading && !hasContent && (
+            <p className="wb-spotlight-muted">正在從 Notion 讀取解說…</p>
+          )}
 
-          {!loading && error && <p className="wb-spotlight-err">{error}</p>}
+          {!loading && error && !hasContent && <p className="wb-spotlight-err">{error}</p>}
 
-          {!loading && data?.errorHint && (
+          {!loading && data?.errorHint && !hasContent && (
             <p className="wb-spotlight-hint">{data.errorHint}</p>
           )}
 
-          {!loading && hasContent && (
+          {hasContent && (
             <div className="wb-spotlight-prose">
               {data!.content.split(/\n{2,}/).map((para, idx) => (
                 <p key={idx}>{para}</p>
@@ -213,7 +244,7 @@ export function KnowledgeCardPopover({
                 className="wb-spotlight-link-btn"
                 onClick={() => setShowEditor(true)}
               >
-                補充內文並寫回 Notion
+                補充／翻譯並寫回 Notion
               </button>
             </div>
           )}
@@ -223,7 +254,7 @@ export function KnowledgeCardPopover({
               <textarea
                 rows={4}
                 className="wb-spotlight-textarea"
-                placeholder={`輸入「${target.value}」的解說內容，將直接寫入 Notion 對應頁面…`}
+                placeholder={`輸入「${target.value}」的解說或中文翻譯，將直接寫入 Notion 對應頁面…`}
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
               />

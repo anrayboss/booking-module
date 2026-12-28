@@ -229,6 +229,11 @@ function buildSearchTokens(category: string, rawValue: string): string[] {
       tokens.push(`${m[3]}${m[4]}${m[1]}${m[2]}`);
     }
   } else if (category === 'Incarnation Cross') {
+    // 抽出 4 個閘門編號（例如 "(37/40 | 5/35)" → "37-40-5-35"）優先精準比對 Notion 標題
+    const gm = v.match(/(\d+)\s*\/\s*(\d+)\s*\|\s*(\d+)\s*\/\s*(\d+)/);
+    if (gm) {
+      tokens.unshift(`${gm[1]}-${gm[2]}-${gm[3]}-${gm[4]}`);
+    }
     // 去掉括號內的閘門編號，只留主名稱也加入比對
     const stripped = v.replace(/[（(][^）)]*[）)]/g, '').trim();
     if (stripped && stripped !== v) tokens.push(stripped);
@@ -429,37 +434,91 @@ Deno.serve(async (req) => {
       const tagline =
         category === 'Profile' ? getPageTextProperty(matchedPage, '人類設計 Lifestyle') : '';
 
-      // 抓取 Page Body，優先找「解說(自學手冊)」toggle 區塊
+      // 抓取 Page Body：
+      // - Incarnation Cross：優先抓「Love Your Human Design」區段（含底下「原文」toggle 內所有段落）
+      // - 其他屬性：優先抓「解說(自學手冊)」toggle 區塊
       const topBlocks = await fetchBlockChildren(pageId, notionKey);
       let toggleBlockId = '';
       let contentLines: string[] = [];
 
-      const manualToggle = topBlocks.find((blk) => {
-        if (blk.type !== 'toggle') return false;
-        const head = blockToLine(blk);
-        return head.includes('解說') && head.includes('自學手冊');
-      });
-
-      if (manualToggle) {
-        toggleBlockId = manualToggle.id;
-        if (manualToggle.has_children) {
-          const children = await fetchBlockChildren(manualToggle.id, notionKey);
-          contentLines = await collectTextRecursively(children, notionKey);
+      if (category === 'Incarnation Cross') {
+        const lyhdIdx = topBlocks.findIndex((blk) =>
+          blockToLine(blk).toLowerCase().includes('love your human design')
+        );
+        if (lyhdIdx !== -1) {
+          const lyhdBlock = topBlocks[lyhdIdx];
+          if (lyhdBlock.type === 'toggle') {
+            toggleBlockId = lyhdBlock.id;
+            if (lyhdBlock.has_children) {
+              const children = await fetchBlockChildren(lyhdBlock.id, notionKey);
+              contentLines = await collectTextRecursively(children, notionKey);
+            }
+          } else {
+            // 收集該 heading 之後、直到下一個 divider 或 heading_* 之間的所有內容
+            const sectionBlocks: NotionBlock[] = [];
+            for (let i = lyhdIdx + 1; i < topBlocks.length; i++) {
+              const blk = topBlocks[i];
+              if (
+                blk.type === 'divider' ||
+                blk.type === 'heading_1' ||
+                blk.type === 'heading_2' ||
+                blk.type === 'heading_3'
+              ) {
+                break;
+              }
+              sectionBlocks.push(blk);
+            }
+            // 若區段內有 toggle（例如「原文」），記住其 blockId 方便寫回，並展開收集子段落（跳過「原文」標籤本身）
+            for (const sblk of sectionBlocks) {
+              if (sblk.type === 'toggle') {
+                if (!toggleBlockId) toggleBlockId = sblk.id;
+                if (sblk.has_children) {
+                  const children = await fetchBlockChildren(sblk.id, notionKey);
+                  const childLines = await collectTextRecursively(children, notionKey);
+                  contentLines.push(...childLines);
+                }
+              } else {
+                const line = blockToLine(sblk);
+                if (line) contentLines.push(line);
+                if (sblk.has_children) {
+                  const children = await fetchBlockChildren(sblk.id, notionKey);
+                  const childLines = await collectTextRecursively(children, notionKey);
+                  contentLines.push(...childLines);
+                }
+              }
+            }
+          }
         }
-      } else {
-        // 若無「解說(自學手冊)」折疊塊，先嘗試找任意標題含「解說」的 toggle，否則抓整個 Page Body 文字
-        const anyExplainToggle = topBlocks.find((blk) => {
+      }
+
+      if (contentLines.length === 0 && category !== 'Incarnation Cross') {
+        const manualToggle = topBlocks.find((blk) => {
           if (blk.type !== 'toggle') return false;
-          return blockToLine(blk).includes('解說');
+          const head = blockToLine(blk);
+          return head.includes('解說') && head.includes('自學手冊');
         });
-        if (anyExplainToggle) {
-          toggleBlockId = anyExplainToggle.id;
-          if (anyExplainToggle.has_children) {
-            const children = await fetchBlockChildren(anyExplainToggle.id, notionKey);
+
+        if (manualToggle) {
+          toggleBlockId = manualToggle.id;
+          if (manualToggle.has_children) {
+            const children = await fetchBlockChildren(manualToggle.id, notionKey);
             contentLines = await collectTextRecursively(children, notionKey);
           }
         } else {
-          contentLines = await collectTextRecursively(topBlocks, notionKey);
+          // 若無「解說(自學手冊)」折疊塊，先嘗試找任意標題含「解說」的 toggle，否則抓整個 Page Body 文字
+          const anyExplainToggle = topBlocks.find((blk) => {
+            if (blk.type !== 'toggle') return false;
+            return blockToLine(blk).includes('解說');
+          });
+          if (anyExplainToggle) {
+            toggleBlockId = anyExplainToggle.id;
+            if (anyExplainToggle.has_children) {
+              const children = await fetchBlockChildren(anyExplainToggle.id, notionKey);
+              contentLines = await collectTextRecursively(children, notionKey);
+            }
+          } else {
+            contentLines = await collectTextRecursively(topBlocks, notionKey);
+          }
         }
       }
 

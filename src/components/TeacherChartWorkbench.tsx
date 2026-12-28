@@ -19,6 +19,7 @@ import {
   KnowledgeCardPopover,
   KnowledgePopoverTarget,
 } from './KnowledgeCardPopover';
+import { lookupHdDictionary } from '../data/hdDictionary';
 import { compositeMandalaToPngBlob, svgElementToPngBlob } from '../utils/svgToPng';
 import { IS_SUPABASE_CONFIGURED, supabase } from '../services/supabaseClient';
 
@@ -150,21 +151,29 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
 
   const formatProfileDisplay = (profileCode: string): string => {
     const cached = cardCache[`Profile::${profileCode}`];
-    const tagline = cached?.tagline?.trim();
-    if (!tagline) return profileCode;
-    // 若屬性已含「6/2：...」前綴，去掉重複數字前綴改以「6 / 2 · 一句話描述」呈現
-    const stripped = tagline.replace(/^\d\s*\/\s*\d\s*[：:·\-—\s]*/, '').trim();
-    return stripped ? `${profileCode} · ${stripped}` : tagline;
+    const notionTagline = cached?.tagline?.trim();
+    if (notionTagline) {
+      const stripped = notionTagline.replace(/^\d\s*\/\s*\d\s*[：:·\-—\s]*/, '').trim();
+      return stripped ? `${profileCode} · ${stripped}` : notionTagline;
+    }
+    const dictFallback = lookupHdDictionary('Profile', profileCode);
+    if (dictFallback?.tagline) {
+      return `${profileCode} · ${dictFallback.tagline}`;
+    }
+    return profileCode;
   };
 
   const openKnowledgeCard = async (
     category: string,
     rawValue: string,
     displayValue: string,
-    liEl: HTMLLIElement | null
+    triggerEl: HTMLButtonElement | null
   ) => {
-    if (!liEl) return;
+    const liEl = triggerEl?.closest('li') as HTMLLIElement | null;
+    if (!liEl || !triggerEl) return;
     const rect = liEl.getBoundingClientRect();
+    const strongEl = triggerEl.querySelector('strong') || triggerEl;
+    const valRect = strongEl.getBoundingClientRect();
     const topBar = document.querySelector('.top-bar');
     const headerBottom = topBar ? Math.max(0, Math.round(topBar.getBoundingClientRect().bottom)) : 0;
 
@@ -180,19 +189,49 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
         bottom: rect.bottom,
         right: rect.right,
       },
+      valRect: {
+        top: valRect.top,
+        left: valRect.left,
+        width: valRect.width,
+        height: valRect.height,
+        bottom: valRect.bottom,
+        right: valRect.right,
+      },
       headerBottom,
     });
     setPopoverError('');
 
     const cacheKey = `${category}::${rawValue}`;
-    if (cardCache[cacheKey]) {
+    const dictEntry = lookupHdDictionary(category, rawValue);
+
+    // 若快取已有 Notion 結果直接秒開
+    if (cardCache[cacheKey]?.source === 'notion') {
       setPopoverLoading(false);
       return;
     }
 
+    // 非 Incarnation Cross：先用元宇宙字典秒開（無等待感），背景再向 Notion 同步
+    // Incarnation Cross：優先從 Notion 抓「Love Your Human Design」原文版
+    if (dictEntry && category !== 'Incarnation Cross' && !cardCache[cacheKey]) {
+      setCardCache((prev) => ({
+        ...prev,
+        [cacheKey]: {
+          found: true,
+          source: 'dictionary',
+          title: dictEntry.title,
+          tagline: dictEntry.tagline,
+          content: dictEntry.content,
+          pageId: '',
+          toggleBlockId: '',
+        },
+      }));
+    }
+
     if (!IS_SUPABASE_CONFIGURED || !supabase) {
       setPopoverLoading(false);
-      setPopoverError('本機模擬模式無法連線至雲端 Notion 資料庫');
+      if (!dictEntry) {
+        setPopoverError('本機模擬模式無法連線至雲端 Notion 資料庫');
+      }
       return;
     }
 
@@ -204,21 +243,46 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
       if (error) throw new Error(error.message || '讀取 Notion 資訊卡失敗');
       if (!data?.ok) throw new Error(data?.error || '讀取 Notion 資訊卡失敗');
 
+      const notionContent = (data.content || '').trim();
+      // 若 Notion 抓到內容優先用 Notion；若 Notion 空白但元宇宙字典有寫（非 Cross 或 Cross 亦無 LYHD），則套用字典內容
+      const finalContent = notionContent || dictEntry?.content || '';
+      const finalTitle =
+        notionContent && data.title
+          ? data.title
+          : dictEntry?.title || data.title || rawValue;
+
       setCardCache((prev) => ({
         ...prev,
         [cacheKey]: {
-          found: Boolean(data.found),
+          found: Boolean(data.found || finalContent),
+          source: 'notion',
           needsConnection: Boolean(data.needsConnection),
-          errorHint: data.errorHint || '',
-          title: data.title || rawValue,
-          tagline: data.tagline || '',
-          content: data.content || '',
+          errorHint: finalContent ? '' : data.errorHint || '',
+          title: finalTitle,
+          tagline: data.tagline || dictEntry?.tagline || '',
+          content: finalContent,
           pageId: data.pageId || '',
           toggleBlockId: data.toggleBlockId || '',
         },
       }));
     } catch (err) {
-      setPopoverError(err instanceof Error ? err.message : '讀取 Notion 資訊卡失敗');
+      // 若 Notion 失敗但已有字典版，就靜默保留字典內容；否則顯示錯誤
+      if (!dictEntry) {
+        setPopoverError(err instanceof Error ? err.message : '讀取 Notion 資訊卡失敗');
+      } else if (category === 'Incarnation Cross') {
+        setCardCache((prev) => ({
+          ...prev,
+          [cacheKey]: {
+            found: true,
+            source: 'dictionary',
+            title: dictEntry.title,
+            tagline: '',
+            content: dictEntry.content,
+            pageId: '',
+            toggleBlockId: '',
+          },
+        }));
+      }
     } finally {
       setPopoverLoading(false);
     }
@@ -543,7 +607,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                       item.category,
                       item.raw,
                       item.display,
-                      e.currentTarget.closest('li')
+                      e.currentTarget
                     )
                   }
                   title={`點擊檢視「${item.category}」Notion 資訊卡`}
