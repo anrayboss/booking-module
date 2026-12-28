@@ -365,14 +365,17 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
     }
   };
 
-  const openFullscreenChartCard = async (item: ChartElementClick, pushHistory = false) => {
+  const openFullscreenChartCard = async (
+    item: ChartElementClick,
+    historyMode: 'reset' | 'push' | 'replace' = 'reset'
+  ) => {
     const topBar = document.querySelector('.top-bar');
     const headerBottom = topBar ? Math.max(0, Math.round(topBar.getBoundingClientRect().bottom)) : 0;
     const zeroRect = { top: headerBottom, left: 0, width: 0, height: 0, bottom: headerBottom, right: 0 };
 
-    if (pushHistory && activePopover) {
+    if (historyMode === 'push' && activePopover) {
       setPopoverHistory((prev) => [...prev, activePopover]);
-    } else if (!pushHistory) {
+    } else if (historyMode === 'reset') {
       setPopoverHistory([]);
     }
 
@@ -431,7 +434,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
 
   const handleNavigateRelation = (targetCategory: string, title: string) => {
     const validCat = (
-      ['Center', 'Channel', 'Gate', 'Planet', 'Variables', 'Incarnation Cross'] as const
+      ['Center', 'Channel', 'Gate', 'Planet', 'Variables', 'Circuit', 'Incarnation Cross'] as const
     ).includes(targetCategory as never)
       ? (targetCategory as ChartElementClick['category'])
       : 'Gate';
@@ -441,7 +444,19 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
         value: title,
         displayValue: title,
       },
-      true
+      'push'
+    );
+  };
+
+  // 整合通道頁籤原地切換（保留原本返回歷程，不重複堆疊）
+  const handleSwitchSiblingChannel = (channelCode: string) => {
+    openFullscreenChartCard(
+      {
+        category: 'Channel',
+        value: channelCode,
+        displayValue: `Channel ${channelCode}`,
+      },
+      'replace'
     );
   };
 
@@ -918,6 +933,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
               onSaveContent={handleSaveKnowledgeCard}
               onSaveProperty={handleSaveProperty}
               onNavigateRelation={handleNavigateRelation}
+              onSwitchSiblingChannel={handleSwitchSiblingChannel}
             />
           )}
 

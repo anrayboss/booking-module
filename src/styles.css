@@ -1529,16 +1529,50 @@ input[type='radio'] {
   color: #1f1108;
 }
 
-/* 標題：襯線體＋獨立一行 */
+/* 標題列：襯線標題＋整合通道同行切換頁籤 */
+.wb-spotlight-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 10px;
+  margin-right: 28px;
+}
+
 .wb-spotlight-title {
   display: block;
-  margin: 0 28px 0 0;
+  margin: 0;
   font-family: 'Noto Serif TC', 'Cormorant Garamond', Georgia, serif;
   font-size: 19px;
   font-weight: 600;
   line-height: 1.38;
   letter-spacing: 0.04em;
   color: #1f1108;
+}
+
+.wb-channel-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.wb-channel-tab {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 2px 5px;
+  border-radius: 6px;
+  font-family: 'Noto Serif TC', 'Cormorant Garamond', Georgia, serif;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: rgba(36, 20, 11, 0.64);
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.wb-channel-tab:hover {
+  background: rgba(164, 73, 24, 0.14);
+  color: #7c3511;
 }
 
 /* 清晰實心分隔線 */
@@ -1628,6 +1662,15 @@ input[type='radio'] {
   gap: 6px;
 }
 
+.wb-card-props__group {
+  border-radius: 8px;
+  transition: box-shadow 0.14s ease;
+}
+
+.wb-card-props__group--dragover {
+  box-shadow: inset 0 2px 0 #a44918;
+}
+
 .wb-card-props__group-head {
   width: 100%;
   appearance: none;
@@ -1642,8 +1685,13 @@ input[type='radio'] {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  cursor: pointer;
+  cursor: grab;
+  user-select: none;
   transition: background 0.16s ease;
+}
+
+.wb-card-props__group-head:active {
+  cursor: grabbing;
 }
 
 .wb-card-props__group-head:hover {

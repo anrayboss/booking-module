@@ -65,6 +65,19 @@ interface KnowledgeCardPopoverProps {
   onSaveContent: (newContent: string) => Promise<void>;
   onSaveProperty: (propKey: string, propType: string, newValue: string) => Promise<void>;
   onNavigateRelation: (targetCategory: string, title: string) => void;
+  onSwitchSiblingChannel?: (channelCode: string) => void;
+}
+
+const INTEGRATION_CHANNELS = ['10-20', '10-34', '10-57', '20-34', '20-57', '34-57'] as const;
+
+function detectIntegrationChannelCode(value: string, title: string): string | null {
+  const combined = `${value} ${title}`;
+  for (const code of INTEGRATION_CHANNELS) {
+    const [a, b] = code.split('-');
+    const re = new RegExp(`(^|[^0-9])(${a}-${b}|${b}-${a})([^0-9]|$)`);
+    if (re.test(combined)) return code;
+  }
+  return null;
 }
 
 function loadSavedOrder(storageKey: string): string[] {
@@ -107,10 +120,10 @@ export function KnowledgeCardPopover({
   onSaveContent,
   onSaveProperty,
   onNavigateRelation,
+  onSwitchSiblingChannel,
 }: KnowledgeCardPopoverProps) {
   const [draft, setDraft] = useState('');
   const [showEditor, setShowEditor] = useState(false);
-  const [showMoreProps, setShowMoreProps] = useState(false);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
   const [saveMsg, setSaveMsg] = useState('');
@@ -121,10 +134,12 @@ export function KnowledgeCardPopover({
   const [savingPropKey, setSavingPropKey] = useState<string | null>(null);
   const [propErr, setPropErr] = useState('');
 
-  // 拖曳排序狀態（按住屬性標題 <dt> 拖曳，排序依分類＋分組持久化）
+  // 拖曳排序狀態（支援屬性列 <dt> 拖曳與閘門 9 大資料夾拖曳，自動持久化至 localStorage）
   const [orderVersion, setOrderVersion] = useState(0);
   const [draggingProp, setDraggingProp] = useState<{ group: string; key: string } | null>(null);
   const [dragOverKey, setDragOverKey] = useState<string | null>(null);
+  const [draggingGroup, setDraggingGroup] = useState<string | null>(null);
+  const [dragOverGroup, setDragOverGroup] = useState<string | null>(null);
 
   // 只鎖定 <html> 滾動（不可同時鎖 <body>，避免 sticky .top-bar 飛出畫面）
   useEffect(() => {
@@ -153,7 +168,6 @@ export function KnowledgeCardPopover({
   useEffect(() => {
     setDraft('');
     setShowEditor(false);
-    setShowMoreProps(false);
     setOpenGroups({});
     setSaveMsg('');
     setEditingPropKey(null);
@@ -186,7 +200,7 @@ export function KnowledgeCardPopover({
   const allProps = data?.properties || [];
   const isGroupedLayout = target.category === 'Gate';
 
-  // 依分組整理並套用使用者自訂拖曳順序
+  // 依分組整理並套用使用者自訂拖曳順序（含閘門資料夾順序）
   const groupedSections = useMemo(() => {
     void orderVersion;
     const map = new Map<string, CardPropertyItem[]>();
@@ -195,17 +209,35 @@ export function KnowledgeCardPopover({
       list.push(p);
       map.set(p.group, list);
     }
-    return Array.from(map.entries()).map(([groupName, items]) => {
+    const sections = Array.from(map.entries()).map(([groupName, items]) => {
       const orderKey = `hd_prop_order_${target.category}_${groupName}`;
       return {
         groupName,
         items: applyCustomOrder(items, loadSavedOrder(orderKey)),
       };
     });
-  }, [allProps, target.category, orderVersion]);
+    if (isGroupedLayout) {
+      const grpOrder = loadSavedOrder('hd_gate_group_order');
+      if (grpOrder.length > 0) {
+        const idxMap = new Map(grpOrder.map((g, i) => [g, i]));
+        sections.sort((a, b) => {
+          const ia = idxMap.has(a.groupName) ? idxMap.get(a.groupName)! : 9999;
+          const ib = idxMap.has(b.groupName) ? idxMap.get(b.groupName)! : 9999;
+          return ia - ib;
+        });
+      }
+    }
+    return sections;
+  }, [allProps, target.category, isGroupedLayout, orderVersion]);
 
-  const primarySection = groupedSections.find((s) => s.groupName === 'primary')?.items || [];
-  const moreSection = groupedSections.find((s) => s.groupName === 'more')?.items || [];
+  // 非閘門卡片：全部屬性直接展開呈現（不收合「更多屬性」），且全清單可自由拖曳排序
+  const flatProps = useMemo(() => {
+    void orderVersion;
+    if (isGroupedLayout) return [];
+    const orderKey = `hd_prop_order_${target.category}_all`;
+    return applyCustomOrder(allProps, loadSavedOrder(orderKey));
+  }, [allProps, target.category, isGroupedLayout, orderVersion]);
+
   const hasProps = allProps.length > 0;
   const shouldShowTextarea = !loading && (!hasContent || showEditor);
 
@@ -213,6 +245,14 @@ export function KnowledgeCardPopover({
     if (data?.title && data.title.trim()) return data.title.trim();
     return target.displayValue || target.value;
   })();
+
+  const activeIntegrationCode =
+    target.category === 'Channel'
+      ? detectIntegrationChannelCode(target.value, headingTitle)
+      : null;
+  const siblingIntegrationCodes = activeIntegrationCode
+    ? INTEGRATION_CHANNELS.filter((c) => c !== activeIntegrationCode)
+    : [];
 
   const handleSubmitSave = async () => {
     const trimmed = draft.trim();
@@ -246,6 +286,24 @@ export function KnowledgeCardPopover({
     } finally {
       setSavingPropKey(null);
     }
+  };
+
+  const handleGroupDrop = (targetGroup: string) => {
+    if (!draggingGroup || draggingGroup === targetGroup) {
+      setDraggingGroup(null);
+      setDragOverGroup(null);
+      return;
+    }
+    const names = groupedSections.map((s) => s.groupName);
+    const fromIdx = names.indexOf(draggingGroup);
+    const toIdx = names.indexOf(targetGroup);
+    if (fromIdx === -1 || toIdx === -1) return;
+    names.splice(fromIdx, 1);
+    names.splice(toIdx, 0, draggingGroup);
+    saveOrder('hd_gate_group_order', names);
+    setOrderVersion((v) => v + 1);
+    setDraggingGroup(null);
+    setDragOverGroup(null);
   };
 
   const handlePropDrop = (groupName: string, targetKey: string, currentItems: CardPropertyItem[]) => {
@@ -487,8 +545,26 @@ export function KnowledgeCardPopover({
           </button>
         )}
 
-        {/* 標題：襯線體＋獨立一行 */}
-        <h4 className="wb-spotlight-title">{headingTitle}</h4>
+        {/* 標題：襯線體＋獨立一行（整合通道卡片於標題同行顯示其餘整合通道切換頁籤） */}
+        <div className="wb-spotlight-title-row">
+          <h4 className="wb-spotlight-title">{headingTitle}</h4>
+          {siblingIntegrationCodes.length > 0 && onSwitchSiblingChannel && (
+            <div className="wb-channel-tabs" role="tablist" aria-label="切換其他整合通道">
+              {siblingIntegrationCodes.map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  role="tab"
+                  className="wb-channel-tab"
+                  onClick={() => onSwitchSiblingChannel(code)}
+                  title={`切換至整合通道 ${code}`}
+                >
+                  {`{ ${code} }`}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
 
         {/* 清晰實心分隔線 */}
         <hr className="wb-spotlight-divider" />
@@ -501,11 +577,43 @@ export function KnowledgeCardPopover({
                 <div className="wb-card-props__groups">
                   {groupedSections.map(({ groupName, items }) => {
                     const isOpen = Boolean(openGroups[groupName]);
+                    const isGrpDragOver = dragOverGroup === groupName && draggingGroup !== null;
                     return (
-                      <div key={groupName} className="wb-card-props__group">
+                      <div
+                        key={groupName}
+                        className={`wb-card-props__group ${
+                          isGrpDragOver ? 'wb-card-props__group--dragover' : ''
+                        }`}
+                        onDragOver={(e) => {
+                          if (draggingGroup) {
+                            e.preventDefault();
+                            setDragOverGroup(groupName);
+                          }
+                        }}
+                        onDragLeave={() => {
+                          if (dragOverGroup === groupName) setDragOverGroup(null);
+                        }}
+                        onDrop={(e) => {
+                          if (draggingGroup) {
+                            e.preventDefault();
+                            handleGroupDrop(groupName);
+                          }
+                        }}
+                      >
                         <button
                           type="button"
+                          draggable
                           className="wb-card-props__group-head"
+                          title="點擊展開／收合，按住拖曳可排序資料夾"
+                          onDragStart={(e) => {
+                            setDraggingGroup(groupName);
+                            e.dataTransfer.effectAllowed = 'move';
+                            e.dataTransfer.setData('text/plain', groupName);
+                          }}
+                          onDragEnd={() => {
+                            setDraggingGroup(null);
+                            setDragOverGroup(null);
+                          }}
                           onClick={() =>
                             setOpenGroups((prev) => ({ ...prev, [groupName]: !prev[groupName] }))
                           }
@@ -526,36 +634,9 @@ export function KnowledgeCardPopover({
                   })}
                 </div>
               ) : (
-                <>
-                  {primarySection.length > 0 && (
-                    <dl className="wb-card-props__list">
-                      {primarySection.map((p) => renderPropRow(p, 'primary', primarySection))}
-                    </dl>
-                  )}
-
-                  {moreSection.length > 0 && (
-                    <div className="wb-card-props__more">
-                      <button
-                        type="button"
-                        className="wb-card-props__toggle"
-                        onClick={() => setShowMoreProps((v) => !v)}
-                        aria-expanded={showMoreProps}
-                      >
-                        <span>{showMoreProps ? '▾' : '▸'}</span>
-                        <span>
-                          {showMoreProps
-                            ? '收合更多屬性'
-                            : `展開更多屬性（${moreSection.length}）`}
-                        </span>
-                      </button>
-                      {showMoreProps && (
-                        <dl className="wb-card-props__list wb-card-props__list--more">
-                          {moreSection.map((p) => renderPropRow(p, 'more', moreSection))}
-                        </dl>
-                      )}
-                    </div>
-                  )}
-                </>
+                <dl className="wb-card-props__list">
+                  {flatProps.map((p) => renderPropRow(p, 'all', flatProps))}
+                </dl>
               )}
 
               {propErr && <p className="wb-spotlight-err">{propErr}</p>}

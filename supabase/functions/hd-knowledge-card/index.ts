@@ -27,6 +27,7 @@ const CATEGORY_DB_MAP: Record<string, string> = {
   Channel: '09084c47-7394-425d-a56f-442f1fe13d35',
   Gate: '30fc1e20-990d-412d-926a-1a9512209536',
   Planet: '7f4ec3b3-0389-4a4e-91d7-1d608ec554a8',
+  Circuit: '444ae6b5-9702-8171-b2fe-e7dbf5a67224',
 };
 
 type RichTextItem = { plain_text?: string };
@@ -273,6 +274,46 @@ async function extractPageProperties(
     }
 
     const val = formatPropertyValue(prop);
+
+    // 迴路電路／迴路欄位自動轉為可點擊跳轉至「八、迴路與電路 Circuits」卡片的膠囊標籤（含大迴路＋子電路）
+    if ((key === '迴路電路' || key === '迴路') && val) {
+      const tokens = Array.from(
+        new Set(
+          val
+            .split(/[、,，/]/)
+            .map((s) => s.trim())
+            .filter(Boolean)
+        )
+      );
+      const circuitRefs: RelationRef[] = [];
+      const seenTitles = new Set<string>();
+      for (const tk of tokens) {
+        // 若是「個體-領悟」等子電路，一併提供所屬大迴路「個體迴路」膠囊方便跳看
+        if (tk.startsWith('個體-') && !seenTitles.has('個體迴路')) {
+          seenTitles.add('個體迴路');
+          circuitRefs.push({ id: `circuit-group-個體迴路`, title: '個體迴路', targetCategory: 'Circuit' });
+        } else if (tk.startsWith('集體-') && !seenTitles.has('集體迴路')) {
+          seenTitles.add('集體迴路');
+          circuitRefs.push({ id: `circuit-group-集體迴路`, title: '集體迴路', targetCategory: 'Circuit' });
+        } else if (tk.startsWith('家族-') && !seenTitles.has('家族迴路')) {
+          seenTitles.add('家族迴路');
+          circuitRefs.push({ id: `circuit-group-家族迴路`, title: '家族迴路', targetCategory: 'Circuit' });
+        }
+        if (!seenTitles.has(tk)) {
+          seenTitles.add(tk);
+          circuitRefs.push({ id: `circuit-${tk}`, title: tk, targetCategory: 'Circuit' });
+        }
+      }
+      return {
+        key,
+        propType: 'relation',
+        value: val,
+        group,
+        editable: false,
+        relations: circuitRefs,
+      };
+    }
+
     return {
       key,
       propType,
