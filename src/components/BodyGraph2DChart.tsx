@@ -39,7 +39,15 @@ export interface ChartElementClick {
   category: 'Center' | 'Channel' | 'Gate' | 'Planet' | 'Variables' | 'Circuit' | 'Incarnation Cross';
   value: string;
   displayValue: string;
+  siblingChannels?: string[];
 }
+
+const INTEGRATION_BY_GATE: Record<number, string[]> = {
+  10: ['10-20', '10-34', '10-57'],
+  20: ['10-20', '20-34', '20-57'],
+  34: ['10-34', '20-34', '34-57'],
+  57: ['10-57', '20-57', '34-57'],
+};
 
 const CENTER_DISPLAY_NAMES: Record<CenterId, string> = {
   head: 'Head 頂輪中心',
@@ -274,6 +282,7 @@ export function BodyGraph2DChart({
         return;
       }
       // 3. 點擊通道線（#gate-N-design / #gate-N-personality）：一律開啟對應 Channel 卡片
+      // 若為整合通道閘門（10/20/34/57），只帶出從該閘門出去的 3 條整合通道供頁籤切換
       const gatePathMatch = id.match(/^gate-(\d+)-(?:design|personality)$/);
       if (gatePathMatch) {
         const g = Number(gatePathMatch[1]);
@@ -286,6 +295,7 @@ export function BodyGraph2DChart({
             category: 'Channel',
             value: chCode,
             displayValue: `Channel ${chCode}`,
+            siblingChannels: INTEGRATION_BY_GATE[g],
           });
         } else {
           onElementClick({ category: 'Gate', value: `Gate ${g}`, displayValue: `Gate ${g}（${g} 號閘門）` });

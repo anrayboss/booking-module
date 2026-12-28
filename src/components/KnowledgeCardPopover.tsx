@@ -1,5 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { CelestialBodyKey } from '../engine/hdCalculator';
+import { FixingStatus, fixingLabel } from '../data/planetKeywords';
+import { PlanetGlyphIcon } from './PlanetGlyph';
+
+export interface GatePlanetContextItem {
+  side: 'design' | 'personality';
+  body: CelestialBodyKey;
+  zhName: string;
+  keyword: string;
+  gate: number;
+  line: number;
+  fixing: FixingStatus;
+}
 
 export interface RelationRef {
   id: string;
@@ -35,6 +48,8 @@ export interface KnowledgePopoverTarget {
   category: string;
   value: string;
   displayValue: string;
+  siblingChannels?: string[];
+  gatePlanets?: GatePlanetContextItem[];
   rect: {
     top: number;
     left: number;
@@ -67,6 +82,13 @@ interface KnowledgeCardPopoverProps {
   onNavigateRelation: (targetCategory: string, title: string) => void;
   onSwitchSiblingChannel?: (channelCode: string) => void;
 }
+
+const INTEGRATION_BY_GATE: Record<number, string[]> = {
+  10: ['10-20', '10-34', '10-57'],
+  20: ['10-20', '20-34', '20-57'],
+  34: ['10-34', '20-34', '34-57'],
+  57: ['10-57', '20-57', '34-57'],
+};
 
 const INTEGRATION_CHANNELS = ['10-20', '10-34', '10-57', '20-34', '20-57', '34-57'] as const;
 
@@ -250,9 +272,15 @@ export function KnowledgeCardPopover({
     target.category === 'Channel'
       ? detectIntegrationChannelCode(target.value, headingTitle)
       : null;
-  const siblingIntegrationCodes = activeIntegrationCode
-    ? INTEGRATION_CHANNELS.filter((c) => c !== activeIntegrationCode)
-    : [];
+  const siblingIntegrationCodes = useMemo(() => {
+    if (!activeIntegrationCode) return [];
+    // 若由特定閘門（10/20/34/57）點進來，只顯示該閘門出去的其餘 2 條；否則依該通道第一個閘門取 3 條
+    const pool =
+      target.siblingChannels && target.siblingChannels.length > 0
+        ? target.siblingChannels
+        : INTEGRATION_BY_GATE[Number(activeIntegrationCode.split('-')[0])] || [];
+    return pool.filter((c) => c !== activeIntegrationCode);
+  }, [activeIntegrationCode, target.siblingChannels]);
 
   const handleSubmitSave = async () => {
     const trimmed = draft.trim();
@@ -569,8 +597,44 @@ export function KnowledgeCardPopover({
         {/* 清晰實心分隔線 */}
         <hr className="wb-spotlight-divider" />
 
-        {/* 內文區：黑體（屬性分組＋摺疊置於分隔線與內文之間） */}
+        {/* 內文區：黑體（定義閘門星體關鍵字＋上升下降 → 屬性分組＋摺疊 → 正文） */}
         <div className="wb-spotlight-body">
+          {target.category === 'Gate' && target.gatePlanets && target.gatePlanets.length > 0 && (
+            <div className="wb-gate-planets-box">
+              {target.gatePlanets.map((gp, idx) => (
+                <div
+                  key={`${gp.side}-${gp.body}-${gp.line}-${idx}`}
+                  className={`wb-gate-planet-item wb-gate-planet-item--${gp.side}`}
+                >
+                  <div className="wb-gate-planet-head">
+                    <button
+                      type="button"
+                      className="wb-gate-planet-link"
+                      onClick={() => onNavigateRelation('Planet', gp.body)}
+                      title={`點擊檢視星體「${gp.zhName}」資訊卡`}
+                    >
+                      <span className="wb-gate-planet-glyph">
+                        <PlanetGlyphIcon body={gp.body} size={13} strokeWidth={1.45} />
+                      </span>
+                      <span className="wb-gate-planet-side">
+                        {gp.side === 'design' ? '無意識' : '意識'}
+                      </span>
+                      <strong>
+                        {gp.zhName} {gp.gate}.{gp.line}
+                      </strong>
+                    </button>
+                    {gp.fixing && (
+                      <span className={`wb-fixing-badge wb-fixing-badge--${gp.fixing}`}>
+                        {fixingLabel(gp.fixing)}
+                      </span>
+                    )}
+                  </div>
+                  <div className="wb-gate-planet-kw">{gp.keyword}</div>
+                </div>
+              ))}
+            </div>
+          )}
+
           {hasProps && (
             <div className="wb-card-props">
               {isGroupedLayout ? (

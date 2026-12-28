@@ -15,11 +15,17 @@ import { BodyGraph2DChart, ChartElementClick } from './BodyGraph2DChart';
 import { BasicMandala2DChart } from './BasicMandala2DChart';
 import { PlanetGlyphIcon } from './PlanetGlyph';
 import {
+  GatePlanetContextItem,
   KnowledgeCardData,
   KnowledgeCardPopover,
   KnowledgePopoverTarget,
 } from './KnowledgeCardPopover';
 import { lookupHdDictionary } from '../data/hdDictionary';
+import {
+  fixingSymbol,
+  getPlanetLineFixing,
+  PLANET_KEYWORDS,
+} from '../data/planetKeywords';
 import { compositeMandalaToPngBlob, svgElementToPngBlob } from '../utils/svgToPng';
 import { IS_SUPABASE_CONFIGURED, supabase } from '../services/supabaseClient';
 
@@ -365,6 +371,38 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
     }
   };
 
+  // 依據目前這張設計圖的星曆，找出定義指定閘門的所有星體、關鍵字與上升／下降狀態
+  const collectGatePlanets = (rawGateText: string): GatePlanetContextItem[] => {
+    if (!ephem) return [];
+    const m = rawGateText.match(/(\d+)/);
+    if (!m) return [];
+    const gateNum = Number(m[1]);
+    const bodies = [
+      ...PLANET_ORDER_CORE,
+      ...(showChiron ? (['Chiron'] as const) : []),
+      ...(showLilith ? (['Lilith'] as const) : []),
+    ];
+    const list: GatePlanetContextItem[] = [];
+    for (const side of ['design', 'personality'] as const) {
+      const table = side === 'design' ? ephem.design : ephem.personality;
+      for (const body of bodies) {
+        const act = table[body];
+        if (!act || act.gate !== gateNum) continue;
+        const meta = PLANET_KEYWORDS[body];
+        list.push({
+          side,
+          body,
+          zhName: meta?.zhName || body,
+          keyword: meta?.keyword || '',
+          gate: act.gate,
+          line: act.line,
+          fixing: getPlanetLineFixing(body, act.gate, act.line),
+        });
+      }
+    }
+    return list;
+  };
+
   const openFullscreenChartCard = async (
     item: ChartElementClick,
     historyMode: 'reset' | 'push' | 'replace' = 'reset'
@@ -379,11 +417,15 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
       setPopoverHistory([]);
     }
 
+    const gatePlanets = item.category === 'Gate' ? collectGatePlanets(item.value) : undefined;
+
     setActivePopover({
       mode: 'fullscreen',
       category: item.category,
       value: item.value,
       displayValue: item.displayValue,
+      siblingChannels: item.siblingChannels,
+      gatePlanets,
       rect: zeroRect,
       valRect: zeroRect,
       headerBottom,
@@ -448,13 +490,14 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
     );
   };
 
-  // 整合通道頁籤原地切換（保留原本返回歷程，不重複堆疊）
+  // 整合通道頁籤原地切換（保留原本返回歷程與同閘門三條頁籤池）
   const handleSwitchSiblingChannel = (channelCode: string) => {
     openFullscreenChartCard(
       {
         category: 'Channel',
         value: channelCode,
         displayValue: `Channel ${channelCode}`,
+        siblingChannels: activePopover?.siblingChannels,
       },
       'replace'
     );
@@ -668,6 +711,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                   <div className="wb-planet-head">無意識/設計</div>
                   {PLANET_ORDER_CORE.map((k) => {
                     const a = ephem.design[k];
+                    const fixSym = fixingSymbol(getPlanetLineFixing(k, a.gate, a.line));
                     return (
                       <div key={`d-${k}`} className="wb-planet-row">
                         <button
@@ -693,6 +737,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                           title={`檢視 Gate ${a.gate} 資訊卡`}
                         >
                           {a.gate}.{a.line}
+                          {fixSym && <span className="wb-planet-fix">{fixSym}</span>}
                         </button>
                       </div>
                     );
@@ -741,6 +786,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                   <div className="wb-planet-head">意識/個性</div>
                   {PLANET_ORDER_CORE.map((k) => {
                     const a = ephem.personality[k];
+                    const fixSym = fixingSymbol(getPlanetLineFixing(k, a.gate, a.line));
                     return (
                       <div key={`p-${k}`} className="wb-planet-row">
                         <button
@@ -755,6 +801,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                           }
                           title={`檢視 Gate ${a.gate} 資訊卡`}
                         >
+                          {fixSym && <span className="wb-planet-fix">{fixSym}</span>}
                           {a.gate}.{a.line}
                         </button>
                         <button

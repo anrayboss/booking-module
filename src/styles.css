@@ -1279,6 +1279,103 @@ input[type='radio'] {
 
 .wb-planet-val.wb-planet-hit {
   padding: 0 2px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.wb-planet-fix {
+  font-size: 9px;
+  opacity: 0.82;
+}
+
+/* 定義閘門卡片頂部：本圖星體關鍵字＋上升／下降標記（位於分隔線與第一個屬性之間） */
+.wb-gate-planets-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(36, 20, 11, 0.14);
+}
+
+.wb-gate-planet-item {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(36, 20, 11, 0.04);
+  border-left: 3px solid #1e293b;
+}
+
+.wb-gate-planet-item--design {
+  border-left-color: #ff8800;
+  background: rgba(255, 136, 0, 0.08);
+}
+
+.wb-gate-planet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.wb-gate-planet-link {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: #24140b;
+  font-family: inherit;
+  font-size: 13.5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+
+.wb-gate-planet-link:hover strong {
+  color: #a44918;
+  text-decoration: underline;
+}
+
+.wb-gate-planet-glyph {
+  display: inline-flex;
+  align-items: center;
+  color: #1e293b;
+}
+
+.wb-gate-planet-item--design .wb-gate-planet-glyph {
+  color: #ff8800;
+}
+
+.wb-gate-planet-side {
+  font-size: 11.5px;
+  padding: 1px 6px;
+  border-radius: 9999px;
+  background: rgba(30, 41, 59, 0.1);
+  color: #1e293b;
+  font-weight: 600;
+}
+
+.wb-gate-planet-item--design .wb-gate-planet-side {
+  background: rgba(255, 136, 0, 0.16);
+  color: #b45309;
+}
+
+.wb-fixing-badge {
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 9999px;
+  background: rgba(164, 73, 24, 0.14);
+  color: #7c3511;
+}
+
+.wb-gate-planet-kw {
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: rgba(36, 20, 11, 0.78);
 }
 
 .wb-planet-hit:hover {
