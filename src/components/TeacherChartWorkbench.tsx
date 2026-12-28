@@ -34,16 +34,32 @@ function blobToDataUrl(blob: Blob): Promise<string> {
   });
 }
 
-function formatVariablesString(derived: DerivedBodygraphProps): string {
+function spaceZhEn(str: string): string {
+  return str
+    .replace(/([\u4e00-\u9fff])([A-Za-z0-9])/g, '$1 $2')
+    .replace(/([A-Za-z0-9])([\u4e00-\u9fff])/g, '$1 $2');
+}
+
+function getVariablesRows(derived: DerivedBodygraphProps): Array<{ raw: string; display: string }> {
   const byPos = Object.fromEntries(derived.variables.map((v) => [v.position, v]));
   const tl = byPos.tl;
   const bl = byPos.bl;
   const tr = byPos.tr;
   const br = byPos.br;
-  if (!tl || !bl || !tr || !br) return '';
+  if (!tl || !bl || !tr || !br) return [];
   const code = `P${tr.isLeft ? 'L' : 'R'}${br.isLeft ? 'L' : 'R'} D${tl.isLeft ? 'L' : 'R'}${bl.isLeft ? 'L' : 'R'}`;
-  const vals = [tl, bl, tr, br].map((v) => `${v.label}${v.isLeft ? 'L' : 'R'} ${v.color}.${v.tone}.${v.base}`).join(' / ');
-  return `${code}｜${vals}`;
+  const arrowRows = [tl, bl, tr, br].map((v) => {
+    const label = `${v.label} ${v.isLeft ? 'L' : 'R'} ${v.color}.${v.tone}.${v.base}`;
+    return { raw: label, display: label };
+  });
+  return [{ raw: code, display: code }, ...arrowRows];
+}
+
+function formatVariablesString(derived: DerivedBodygraphProps): string {
+  const rows = getVariablesRows(derived);
+  if (rows.length === 0) return '';
+  const [code, ...rest] = rows;
+  return `${code.display}｜${rest.map((r) => r.display).join(' / ')}`;
 }
 
 export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
@@ -171,9 +187,28 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
   ) => {
     const liEl = triggerEl?.closest('li') as HTMLLIElement | null;
     if (!liEl || !triggerEl) return;
-    const rect = liEl.getBoundingClientRect();
+    const isMulti = Boolean(triggerEl.closest('.wb-prop-multi'));
+    const liRect = liEl.getBoundingClientRect();
     const strongEl = triggerEl.querySelector('strong') || triggerEl;
     const valRect = strongEl.getBoundingClientRect();
+    // 多值列表（如 Variables 五行）以被點擊的單一值為定位基準，避免整個五行區塊佔掉展開空間
+    const rect = isMulti
+      ? {
+          top: Math.max(liRect.top, valRect.top - 24),
+          left: liRect.left,
+          width: liRect.width,
+          height: valRect.height + 24,
+          bottom: valRect.bottom + 2,
+          right: liRect.right,
+        }
+      : {
+          top: liRect.top,
+          left: liRect.left,
+          width: liRect.width,
+          height: liRect.height,
+          bottom: liRect.bottom,
+          right: liRect.right,
+        };
     const topBar = document.querySelector('.top-bar');
     const headerBottom = topBar ? Math.max(0, Math.round(topBar.getBoundingClientRect().bottom)) : 0;
 
@@ -181,14 +216,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
       category,
       value: rawValue,
       displayValue,
-      rect: {
-        top: rect.top,
-        left: rect.left,
-        width: rect.width,
-        height: rect.height,
-        bottom: rect.bottom,
-        right: rect.right,
-      },
+      rect,
       valRect: {
         top: valRect.top,
         left: valRect.left,
@@ -576,44 +604,81 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
           <ul className="confirm-summary__list wb-props-list">
             {(
               [
-                { category: 'Type', raw: derived.Type, display: derived.Type },
+                { category: 'Type', raw: derived.Type, display: spaceZhEn(derived.Type) },
                 {
                   category: 'Profile',
                   raw: derived.Profile,
-                  display: formatProfileDisplay(derived.Profile),
+                  display: spaceZhEn(formatProfileDisplay(derived.Profile)),
                 },
-                { category: 'Authority', raw: derived.Authority, display: derived.Authority },
-                { category: 'Definition', raw: derived.Definition, display: derived.Definition },
+                {
+                  category: 'Authority',
+                  raw: derived.Authority,
+                  display: spaceZhEn(derived.Authority),
+                },
+                {
+                  category: 'Definition',
+                  raw: derived.Definition,
+                  display: spaceZhEn(derived.Definition),
+                },
                 {
                   category: 'Incarnation Cross',
                   raw: derived.CrossChinese || derived.CrossEnglish,
-                  display: derived.CrossChinese || derived.CrossEnglish,
+                  display: spaceZhEn(derived.CrossChinese || derived.CrossEnglish),
                 },
                 {
                   category: 'Variables',
-                  raw: formatVariablesString(derived),
-                  display: formatVariablesString(derived),
+                  raw: '',
+                  display: '',
+                  multiValues: getVariablesRows(derived),
                 },
-                { category: 'Zen HD Mode', raw: derived.Mode, display: derived.Mode },
-              ] as const
+                { category: 'Zen HD Mode', raw: derived.Mode, display: spaceZhEn(derived.Mode) },
+              ] as Array<{
+                category: string;
+                raw: string;
+                display: string;
+                multiValues?: Array<{ raw: string; display: string }>;
+              }>
             ).map((item) => (
               <li key={item.category} className="wb-prop-item">
                 <span>{item.category}</span>
-                <button
-                  type="button"
-                  className="wb-prop-trigger"
-                  onClick={(e) =>
-                    openKnowledgeCard(
-                      item.category,
-                      item.raw,
-                      item.display,
-                      e.currentTarget
-                    )
-                  }
-                  title={`點擊檢視「${item.category}」Notion 資訊卡`}
-                >
-                  <strong>{item.display}</strong>
-                </button>
+                {item.multiValues ? (
+                  <div className="wb-prop-multi">
+                    {item.multiValues.map((mv) => (
+                      <button
+                        key={mv.raw}
+                        type="button"
+                        className="wb-prop-trigger"
+                        onClick={(e) =>
+                          openKnowledgeCard(
+                            item.category,
+                            mv.raw,
+                            mv.display,
+                            e.currentTarget
+                          )
+                        }
+                        title={`點擊檢視「${mv.display}」Notion 資訊卡`}
+                      >
+                        <strong>{mv.display}</strong>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="wb-prop-trigger"
+                    onClick={(e) =>
+                      openKnowledgeCard(
+                        item.category,
+                        item.raw,
+                        item.display,
+                        e.currentTarget
+                      )
+                    }
+                    title={`點擊檢視「${item.category}」Notion 資訊卡`}
+                  >
+                    <strong>{item.display}</strong>
+                  </button>
+                )}
               </li>
             ))}
           </ul>

@@ -1363,6 +1363,13 @@ input[type='radio'] {
   align-items: flex-start;
 }
 
+.wb-prop-multi {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
 .wb-prop-trigger {
   appearance: none;
   border: none;
