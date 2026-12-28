@@ -20,6 +20,7 @@ export function CustomerMyBookingsView({
   const [demoOtp, setDemoOtp] = useState('');
   const [otpInput, setOtpInput] = useState('');
   const [verifiedEmail, setVerifiedEmail] = useState<string | null>(null);
+  const [devPreviewMode, setDevPreviewMode] = useState(false);
   const [authMsg, setAuthMsg] = useState('');
 
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -54,10 +55,49 @@ export function CustomerMyBookingsView({
   const myBookings = useMemo(() => {
     if (!verifiedEmail) return [];
     const target = verifiedEmail.trim().toLowerCase();
-    return bookings
+    const matched = bookings
       .filter((b) => b.status !== 'cancelled' && (b.email === target || b.proxyInfo?.email === target))
       .sort((a, b) => a.startIso.localeCompare(b.startIso));
-  }, [bookings, verifiedEmail]);
+
+    // 本機 DEV 預覽模式：若查無真實單，自動提供一筆範本單方便使用 CSS 編輯器調色與進入回饋頁
+    if (import.meta.env.DEV && devPreviewMode && matched.length === 0) {
+      return [
+        {
+          id: 'dev-preview-booking',
+          slotId: 'victor_2027-01-02_1400',
+          teacherId: 'victor',
+          date: '2027-01-02',
+          startIso: '2027-01-02T14:00:00+08:00',
+          endIso: '2027-01-02T14:15:00+08:00',
+          startLabel: '14:00',
+          endLabel: '14:15',
+          nickname: 'DEV 視覺預覽範本',
+          email: target,
+          phone: '0912-345-678',
+          serviceType: 'reading',
+          basePrice: 600,
+          overtimeAdded: false,
+          overtimeFee: 0,
+          overtimeLockedSlotId: null,
+          voucherDiscount: 0,
+          birthInfo: { birthDate: '1992-06-15', birthTime: '10:30', birthCity: '台北' },
+          birthEditCount: 0,
+          question: '這是一筆僅在本機 DEV 顯示的預覽預約，方便微調我的預約與回饋頁視覺！',
+          isProxy: false,
+          proxyInfo: null,
+          status: 'confirmed',
+          paymentMethod: 'online',
+          onlinePaid: true,
+          cashPaid: false,
+          refundPending: false,
+          attendance: 'pending',
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        } as BookingRecord,
+      ];
+    }
+    return matched;
+  }, [bookings, verifiedEmail, devPreviewMode]);
 
   const handleSendOtp = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -179,6 +219,18 @@ export function CustomerMyBookingsView({
           <button type="submit" className="btn btn--primary">
             {otpSent ? '驗證並查看我的預約' : '寄送 Email 驗證碼'}
           </button>
+          {import.meta.env.DEV && (
+            <button
+              type="button"
+              className="btn btn--ghost btn--sm"
+              onClick={() => {
+                setDevPreviewMode(true);
+                setVerifiedEmail(emailInput.trim().toLowerCase() || 'dev-preview@local');
+              }}
+            >
+              🛠️ DEV：免驗證預覽我的預約與回饋頁
+            </button>
+          )}
         </form>
         <div style={{ marginTop: 14 }}>
           <ShareInviteCard />
@@ -264,7 +316,7 @@ export function CustomerMyBookingsView({
                     {onOpenFeedback && (
                       <button
                         type="button"
-                        className="btn btn--ghost btn--sm"
+                        className="btn btn--primary btn--sm"
                         onClick={() => onOpenFeedback(b.id)}
                       >
                         💌 填寫回饋

@@ -1,2 +1,101 @@
 /* Dev 視覺化 CSS 編輯器自動儲存檔（請勿手動刪除開頭註解） */
-/* @dev-css-rules: {} */
+/* @dev-css-rules: {".accordion-head__title":{"all":{"font-family":"'Noto Serif TC', 'Cormorant Garamond', Georgia, serif"}},".seg-btn":{"all":{"font-family":"'Noto Serif TC', 'Cormorant Garamond', Georgia, serif"}},".slot-btn":{"all":{"font-family":"'Noto Serif TC', 'Cormorant Garamond', Georgia, serif"}},".radio-card__title":{"all":{"font-family":"'Noto Serif TC', 'Cormorant Garamond', Georgia, serif"}},".radio-card__sub":{"all":{"font-family":"'Noto Serif TC', 'Cormorant Garamond', Georgia, serif"}},".confirm-summary__title":{"all":{"font-family":"'Noto Serif TC', 'Cormorant Garamond', Georgia, serif"}},".section-title":{"all":{"font-family":"'Noto Serif TC', 'Cormorant Garamond', Georgia, serif","text-align":"center","justify-content":"center","font-size":"24px"}},".share-invite-title":{"all":{"font-family":"'Noto Serif TC', 'Cormorant Garamond', Georgia, serif"}},".top-bar__sub":{"all":{"color":"#ffc557"}},".info-list > div":{"all":{}},".card-meta":{"all":{"font-family":"'Noto Serif TC', 'Cormorant Garamond', Georgia, serif"}},".badge":{"all":{"padding":"9px 15px","text-align":"center","justify-content":"center"}},".star-btn.star-btn--active":{"all":{"padding":"30px 5px","border-radius":"20px"}},".btn.btn--ghost:hover":{"all":{"transform":"scale(1.03)","box-shadow":"0 6px 22px rgba(249, 115, 22, 0.45)","border-color":"rgba(255, 224, 190, 0.78)","filter":"brightness(1.14)"}},".btn.btn--ghost:active":{"all":{"transform":"scale(0.96)","filter":"brightness(0.9)"}},".btn.btn--primary:hover":{"all":{"transform":"scale(1.03)"}},".btn.btn--primary:active":{"all":{"transform":"scale(0.96)"}},".seg-btn:hover":{"all":{"transform":"scale(1.03)","box-shadow":"0 6px 22px rgba(249, 115, 22, 0.45)","border-color":"rgba(255, 224, 190, 0.78)"}},"strong":{"all":{"font-family":"'Noto Serif TC', 'Cormorant Garamond', Georgia, serif","text-align":"left","justify-content":"flex-start","font-size":"20px"}},".accordion-head__val.accordion-head__val--empty":{"all":{"font-family":"'Noto Sans TC', 'Microsoft JhengHei', 'PingFang TC', sans-serif"}},".muted":{"all":{"font-family":"'Noto Serif TC', 'Cormorant Garamond', Georgia, serif"}},".text-warn":{"all":{"font-size":"17px"}}} */
+
+.accordion-head__title {
+  font-family: 'Noto Serif TC', 'Cormorant Garamond', Georgia, serif !important;
+}
+
+.seg-btn {
+  font-family: 'Noto Serif TC', 'Cormorant Garamond', Georgia, serif !important;
+}
+
+.slot-btn {
+  font-family: 'Noto Serif TC', 'Cormorant Garamond', Georgia, serif !important;
+}
+
+.radio-card__title {
+  font-family: 'Noto Serif TC', 'Cormorant Garamond', Georgia, serif !important;
+}
+
+.radio-card__sub {
+  font-family: 'Noto Serif TC', 'Cormorant Garamond', Georgia, serif !important;
+}
+
+.confirm-summary__title {
+  font-family: 'Noto Serif TC', 'Cormorant Garamond', Georgia, serif !important;
+}
+
+.section-title {
+  font-family: 'Noto Serif TC', 'Cormorant Garamond', Georgia, serif !important;
+  text-align: center !important;
+  justify-content: center !important;
+  font-size: 24px !important;
+}
+
+.share-invite-title {
+  font-family: 'Noto Serif TC', 'Cormorant Garamond', Georgia, serif !important;
+}
+
+.top-bar__sub {
+  color: #ffc557 !important;
+}
+
+.card-meta {
+  font-family: 'Noto Serif TC', 'Cormorant Garamond', Georgia, serif !important;
+}
+
+.badge {
+  padding: 9px 15px !important;
+  text-align: center !important;
+  justify-content: center !important;
+}
+
+.star-btn.star-btn--active {
+  padding: 30px 5px !important;
+  border-radius: 20px !important;
+}
+
+.btn.btn--ghost:hover {
+  transform: scale(1.03) !important;
+  box-shadow: 0 6px 22px rgba(249, 115, 22, 0.45) !important;
+  border-color: rgba(255, 224, 190, 0.78) !important;
+  filter: brightness(1.14) !important;
+}
+
+.btn.btn--ghost:active {
+  transform: scale(0.96) !important;
+  filter: brightness(0.9) !important;
+}
+
+.btn.btn--primary:hover {
+  transform: scale(1.03) !important;
+}
+
+.btn.btn--primary:active {
+  transform: scale(0.96) !important;
+}
+
+.seg-btn:hover {
+  transform: scale(1.03) !important;
+  box-shadow: 0 6px 22px rgba(249, 115, 22, 0.45) !important;
+  border-color: rgba(255, 224, 190, 0.78) !important;
+}
+
+strong {
+  font-family: 'Noto Serif TC', 'Cormorant Garamond', Georgia, serif !important;
+  text-align: left !important;
+  justify-content: flex-start !important;
+  font-size: 20px !important;
+}
+
+.accordion-head__val.accordion-head__val--empty {
+  font-family: 'Noto Sans TC', 'Microsoft JhengHei', 'PingFang TC', sans-serif !important;
+}
+
+.muted {
+  font-family: 'Noto Serif TC', 'Cormorant Garamond', Georgia, serif !important;
+}
+
+.text-warn {
+  font-size: 17px !important;
+}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 type ScopeKey = 'all' | 'mobile';
+type PseudoState = 'normal' | 'hover' | 'active';
 type RuleMap = Record<string, { all?: Record<string, string>; mobile?: Record<string, string> }>;
 
 interface PropDef {
@@ -8,11 +9,22 @@ interface PropDef {
   label: string;
   group: '文字' | '間距與尺寸' | '外觀';
   type: 'text' | 'color' | 'select';
-  options?: string[];
+  options?: Array<string | { label: string; value: string }>;
   placeholder?: string;
 }
 
 const CORE_PROPS: PropDef[] = [
+  {
+    prop: 'font-family',
+    label: '字體 font-family',
+    group: '文字',
+    type: 'select',
+    options: [
+      { label: '(目前預設)', value: '' },
+      { label: '襯線體 (Noto Serif TC)', value: "'Noto Serif TC', 'Cormorant Garamond', Georgia, serif" },
+      { label: '黑體 (Noto Sans TC)', value: "'Noto Sans TC', 'Microsoft JhengHei', 'PingFang TC', sans-serif" },
+    ],
+  },
   { prop: 'font-size', label: '字級 font-size', group: '文字', type: 'text', placeholder: '16px' },
   {
     prop: 'font-weight',
@@ -113,7 +125,12 @@ export function DevCssEditor() {
   const [hoverRect, setHoverRect] = useState<{ top: number; left: number; width: number; height: number; label: string } | null>(null);
   const [selectedEl, setSelectedEl] = useState<Element | null>(null);
   const [selector, setSelector] = useState('');
+  const [originalText, setOriginalText] = useState('');
+  const [editedText, setEditedText] = useState('');
+  const [canEditText, setCanEditText] = useState(false);
   const [scope, setScope] = useState<ScopeKey>('all');
+  const [pseudoState, setPseudoState] = useState<PseudoState>('normal');
+  const [isButtonEl, setIsButtonEl] = useState(false);
   const [rules, setRules] = useState<RuleMap>({});
   const [computed, setComputed] = useState<Record<string, string>>({});
   const [customProp, setCustomProp] = useState('');
@@ -152,6 +169,16 @@ export function DevCssEditor() {
       snap[def.prop] = cs.getPropertyValue(def.prop).trim();
     }
     setComputed(snap);
+
+    const tag = el.tagName.toLowerCase();
+    const isFormOrSvg = ['input', 'textarea', 'select', 'svg', 'path', 'circle', 'line', 'g'].includes(tag);
+    const rawText = (el.textContent ?? '').trim();
+    const editable = !isFormOrSvg && rawText.length > 0 && rawText.length <= 200 && el.children.length === 0;
+    setCanEditText(editable);
+    setOriginalText(editable ? rawText : '');
+    setEditedText(editable ? rawText : '');
+    setIsButtonEl(tag === 'button' || el.classList.contains('btn'));
+    setPseudoState('normal');
   }, []);
 
   // 選取模式：滑鼠懸停高亮＋攔截點擊選取物件＋Esc 退出
@@ -227,62 +254,121 @@ export function DevCssEditor() {
     };
   }, []);
 
-  const currentDecls = rules[selector]?.[scope] ?? {};
+  const effectiveSelector =
+    pseudoState === 'normal' ? selector : `${selector}:${pseudoState}`;
+  const currentDecls = rules[effectiveSelector]?.[scope] ?? {};
 
-  const updateProp = (prop: string, value: string) => {
-    if (!selector.trim()) return;
+  const updatePropsBatch = (updates: Record<string, string>, targetSelector = effectiveSelector) => {
+    if (!targetSelector.trim()) return;
     setRules((prev) => {
       const next: RuleMap = { ...prev };
-      const selObj = { ...(next[selector] ?? {}) };
+      const selObj = { ...(next[targetSelector] ?? {}) };
       const scopeObj = { ...(selObj[scope] ?? {}) };
-      if (value === '') {
-        delete scopeObj[prop];
-      } else {
-        scopeObj[prop] = value;
+      for (const [prop, value] of Object.entries(updates)) {
+        if (value === '') {
+          delete scopeObj[prop];
+        } else {
+          scopeObj[prop] = value;
+        }
       }
       selObj[scope] = scopeObj;
-      next[selector] = selObj;
+      next[targetSelector] = selObj;
       return next;
     });
     setStatusMsg('尚未儲存（即時預覽中）');
   };
 
+  const updateProp = (prop: string, value: string) => {
+    updatePropsBatch({ [prop]: value });
+  };
+
+  const applyAlign = (dir: 'left' | 'center' | 'right') => {
+    const justify = dir === 'left' ? 'flex-start' : dir === 'right' ? 'flex-end' : 'center';
+    updatePropsBatch({ 'text-align': dir, 'justify-content': justify });
+  };
+
+  const applyButtonVariant = (variant: 'primary' | 'ghost') => {
+    if (variant === 'primary') {
+      updatePropsBatch(
+        {
+          background: 'linear-gradient(135deg, #ea580c, #c2410c)',
+          'background-color': '#ea580c',
+          'border-color': 'rgba(255, 214, 175, 0.45)',
+          color: '#fff5ea',
+          'box-shadow': '0 4px 18px rgba(234, 88, 12, 0.36)',
+        },
+        selector
+      );
+    } else {
+      updatePropsBatch(
+        {
+          background: 'rgba(255, 214, 175, 0.06)',
+          'background-color': 'rgba(255, 214, 175, 0.06)',
+          'border-color': 'rgba(255, 214, 175, 0.24)',
+          color: '#fff0dc',
+          'box-shadow': 'none',
+        },
+        selector
+      );
+    }
+  };
+
   const handleSave = async () => {
     setStatusMsg('儲存中…');
     try {
+      const msgs: string[] = [];
+
+      // 1. 儲存 CSS 覆寫到 src/styles.overrides.css
       const res = await fetch('/__dev-css-editor/save', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ rules }),
       });
       const data = await res.json();
-      if (!res.ok || !data.ok) throw new Error(data.error || '寫入失敗');
-      setStatusMsg('✅ 已寫入 src/styles.overrides.css');
+      if (!res.ok || !data.ok) throw new Error(data.error || 'CSS 寫入失敗');
+      msgs.push('CSS 已寫入');
+
+      // 2. 若有修改文字內容，同步寫回對應原始碼檔案
+      if (canEditText && editedText.trim() && editedText.trim() !== originalText) {
+        const tRes = await fetch('/__dev-css-editor/save-text', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ oldText: originalText, newText: editedText.trim() }),
+        });
+        const tData = await tRes.json();
+        if (!tRes.ok || !tData.ok) {
+          throw new Error(tData.error || '文字寫入失敗');
+        }
+        setOriginalText(editedText.trim());
+        msgs.push(`文字已更新至 ${tData.file}`);
+      }
+
+      setStatusMsg(`✔ ${msgs.join('、')}`);
     } catch (err) {
-      setStatusMsg(`❌ ${err instanceof Error ? err.message : '儲存失敗'}`);
+      setStatusMsg(`✘ ${err instanceof Error ? err.message : '儲存失敗'}`);
     }
   };
 
   const handleResetSelector = () => {
-    if (!selector) return;
+    if (!effectiveSelector) return;
     setRules((prev) => {
       const next = { ...prev };
-      const selObj = { ...(next[selector] ?? {}) };
+      const selObj = { ...(next[effectiveSelector] ?? {}) };
       delete selObj[scope];
       if (!selObj.all && !selObj.mobile) {
-        delete next[selector];
+        delete next[effectiveSelector];
       } else {
-        next[selector] = selObj;
+        next[effectiveSelector] = selObj;
       }
       return next;
     });
-    setStatusMsg('已還原此區塊設定（記得按儲存）');
+    setStatusMsg(`已還原 ${effectiveSelector} 設定（記得按儲存）`);
   };
 
   const handleCopyCss = async () => {
-    const css = generateCssText({ [selector]: rules[selector] ?? {} });
+    const css = generateCssText({ [effectiveSelector]: rules[effectiveSelector] ?? {} });
     try {
-      await navigator.clipboard.writeText(css || `/* ${selector} 尚未有修改 */`);
+      await navigator.clipboard.writeText(css || `/* ${effectiveSelector} 尚未有修改 */`);
       setStatusMsg('📋 已複製此區塊 CSS');
     } catch {
       setStatusMsg('複製失敗');
@@ -473,10 +559,157 @@ export function DevCssEditor() {
                 📱 僅手機 ≤640px
               </button>
             </div>
+            {/* 狀態切換：一般 / Hover 懸停 / Active 長按特效 */}
+            <div style={{ display: 'flex', gap: 5 }}>
+              {(
+                [
+                  ['normal', '✨ 一般'],
+                  ['hover', '🖱️ Hover'],
+                  ['active', '👇 長按'],
+                ] as Array<[PseudoState, string]>
+              ).map(([st, label]) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => setPseudoState(st)}
+                  style={{
+                    ...scopeBtnStyle,
+                    fontSize: 11,
+                    background: pseudoState === st ? '#ea580c' : 'rgba(255,255,255,0.08)',
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
 
           {/* 屬性編輯區 */}
           <div style={{ flex: 1, overflowY: 'auto', padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {/* 若選中按鈕，提供 Primary / Ghost 一鍵切換與 Hover / 長按特效預設 */}
+            {isButtonEl && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingBottom: 8, borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
+                <div style={{ fontSize: 11, fontWeight: 700, color: '#fdba74', letterSpacing: '0.06em' }}>
+                  🔘 按鈕樣式與互動特效
+                </div>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button
+                    type="button"
+                    onClick={() => applyButtonVariant('primary')}
+                    style={{ ...miniBtnStyle, flex: 1, background: 'rgba(234,88,12,0.35)', borderColor: '#fb923c' }}
+                  >
+                    🟠 Primary 主按鈕
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyButtonVariant('ghost')}
+                    style={{ ...miniBtnStyle, flex: 1 }}
+                  >
+                    ▫️ Ghost 次按鈕
+                  </button>
+                </div>
+                {pseudoState === 'hover' && (
+                  <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updatePropsBatch({
+                          transform: 'translateY(-2px)',
+                          'box-shadow': '0 6px 22px rgba(249, 115, 22, 0.45)',
+                          'border-color': 'rgba(255, 224, 190, 0.78)',
+                        })
+                      }
+                      style={miniBtnStyle}
+                    >
+                      ✨ 浮起發光
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => updatePropsBatch({ filter: 'brightness(1.14)' })}
+                      style={miniBtnStyle}
+                    >
+                      💡 提亮
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => updatePropsBatch({ transform: 'scale(1.03)' })}
+                      style={miniBtnStyle}
+                    >
+                      🔍 微放大
+                    </button>
+                  </div>
+                )}
+                {pseudoState === 'active' && (
+                  <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      onClick={() => updatePropsBatch({ transform: 'scale(0.96)' })}
+                      style={miniBtnStyle}
+                    >
+                      👇 輕壓縮放
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updatePropsBatch({
+                          transform: 'scale(0.93)',
+                          filter: 'brightness(0.9)',
+                        })
+                      }
+                      style={miniBtnStyle}
+                    >
+                      💥 深壓回彈
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* 快捷文字水平對齊（同時支援一般區塊與 Flex 容器） */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+              <span style={{ fontSize: 11.5, color: '#cbd5e1' }}>水平對齊</span>
+              <div style={{ display: 'flex', gap: 4 }}>
+                {(
+                  [
+                    ['left', '⬅️ 左'],
+                    ['center', '↔️ 中'],
+                    ['right', '➡️ 右'],
+                  ] as const
+                ).map(([dir, label]) => (
+                  <button
+                    key={dir}
+                    type="button"
+                    onClick={() => applyAlign(dir)}
+                    style={{
+                      ...miniBtnStyle,
+                      background: currentDecls['text-align'] === dir ? '#c2410c' : 'rgba(255,255,255,0.08)',
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {/* 若選中純文字元素，可直接編輯文字內容並寫回原碼 */}
+            {canEditText && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingBottom: 8, borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
+                <div style={{ fontSize: 11, fontWeight: 700, color: '#fdba74', letterSpacing: '0.06em' }}>
+                  ✏️ 文字內容（按儲存同步寫回原碼）
+                </div>
+                <textarea
+                  rows={2}
+                  value={editedText}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    setEditedText(nextVal);
+                    if (selectedEl) selectedEl.textContent = nextVal;
+                    setStatusMsg('文字已即時預覽（記得按儲存）');
+                  }}
+                  style={{ ...inputStyle, fontFamily: 'inherit', resize: 'vertical', lineHeight: 1.4 }}
+                />
+              </div>
+            )}
+
             {(['文字', '間距與尺寸', '外觀'] as const).map((group) => (
               <div key={group} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <div style={{ fontSize: 11, fontWeight: 700, color: '#94a3b8', letterSpacing: '0.06em' }}>
@@ -504,11 +737,20 @@ export function DevCssEditor() {
                           onChange={(e) => updateProp(def.prop, e.target.value)}
                           style={inputStyle}
                         >
-                          {def.options?.map((opt) => (
-                            <option key={opt} value={opt} style={{ background: '#111827', color: '#fff' }}>
-                              {opt || `(目前: ${compVal || '預設'})`}
-                            </option>
-                          ))}
+                          {def.options?.map((opt) => {
+                            const optVal = typeof opt === 'string' ? opt : opt.value;
+                            const optLabel =
+                              typeof opt === 'string'
+                                ? opt || `(目前: ${compVal || '預設'})`
+                                : optVal === ''
+                                  ? `(目前: ${compVal ? compVal.split(',')[0].replace(/['"]/g, '') : '預設'})`
+                                  : opt.label;
+                            return (
+                              <option key={optVal} value={optVal} style={{ background: '#111827', color: '#fff' }}>
+                                {optLabel}
+                              </option>
+                            );
+                          })}
                         </select>
                       ) : def.type === 'color' ? (
                         <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
@@ -598,7 +840,7 @@ export function DevCssEditor() {
             }}
           >
             {statusMsg && (
-              <div style={{ fontSize: 11.5, color: statusMsg.startsWith('❌') ? '#fca5a5' : '#fde68a' }}>
+              <div style={{ fontSize: 11.5, color: statusMsg.startsWith('✘') ? '#fca5a5' : '#fde68a' }}>
                 {statusMsg}
               </div>
             )}

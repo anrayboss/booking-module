@@ -78,7 +78,7 @@ export function ShareInviteCard() {
         <div className="share-invite-panel">
           <div className="share-invite-title">邀請朋友一起來逛攤預約 ✨</div>
           <p className="muted" style={{ margin: 0, textAlign: 'center' }}>
-            直接出示 QR Code 給身旁朋友掃描，或一鍵複製邀請連結傳到 LINE / IG！
+            出示 QR Code 給朋友掃描，或一鍵複製連結傳到 LINE / IG！
           </p>
 
           {qrDataUrl && (
@@ -93,7 +93,7 @@ export function ShareInviteCard() {
 
           <div className="share-actions">
             <button type="button" className="btn btn--primary btn--sm" onClick={handleCopy}>
-              {copied ? '✅ 已複製邀請連結！' : '📋 複製邀請文案與連結'}
+              {copied ? '✔ 已複製邀請連結！' : '📋 複製邀請文案與連結'}
             </button>
             {canNativeShare && (
               <button type="button" className="btn btn--ghost btn--sm" onClick={handleNativeShare}>

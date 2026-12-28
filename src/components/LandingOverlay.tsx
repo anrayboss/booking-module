@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import bodyGraphOutlineRaw from '../assets/bodygraph-outline.svg?raw';
 
-const FADE_OUT_MS = 750;
+const EXIT_TRANSITION_MS = 820;
 
 /**
  * 純向量 SVG 十二星座天文符號路徑（-6..+6 座標系，徹底取代系統 Emoji）
@@ -166,36 +166,78 @@ function MandalaBreathLogoSvg() {
 }
 
 export function LandingOverlay({ onFinish }: { onFinish: () => void }) {
-  const [fadingOut, setFadingOut] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [brandTransform, setBrandTransform] = useState<string>('');
+  const [quoteTransform, setQuoteTransform] = useState<string>('');
+  const brandRef = useRef<HTMLHeadingElement | null>(null);
+  const quoteRef = useRef<HTMLParagraphElement | null>(null);
 
   const triggerExit = () => {
-    if (fadingOut) return;
-    setFadingOut(true);
+    if (leaving) return;
+
+    // 計算品牌名稱與金句飛向頁首大標／小標位置的精準 FLIP 位移
+    const targetTitle = document.querySelector('.top-bar__title');
+    const targetSub = document.querySelector('.top-bar__sub');
+
+    if (brandRef.current && targetTitle) {
+      const from = brandRef.current.getBoundingClientRect();
+      const to = targetTitle.getBoundingClientRect();
+      const dx = to.left + to.width / 2 - (from.left + from.width / 2);
+      const dy = to.top + to.height / 2 - (from.top + from.height / 2);
+      const scale = Math.max(0.58, Math.min(0.82, to.height / Math.max(from.height, 1)));
+      setBrandTransform(`translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) scale(${scale.toFixed(3)}) skewX(-6deg)`);
+    } else {
+      setBrandTransform('translateY(-36vh) scale(0.72) skewX(-6deg)');
+    }
+
+    if (quoteRef.current && targetSub) {
+      const from = quoteRef.current.getBoundingClientRect();
+      const to = targetSub.getBoundingClientRect();
+      const dx = to.left + to.width / 2 - (from.left + from.width / 2);
+      const dy = to.top + to.height / 2 - (from.top + from.height / 2);
+      const scale = Math.max(0.72, Math.min(0.92, to.height / Math.max(from.height, 1)));
+      setQuoteTransform(`translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) scale(${scale.toFixed(3)})`);
+    } else {
+      setQuoteTransform('translateY(-38vh) scale(0.82)');
+    }
+
+    setLeaving(true);
     window.setTimeout(() => {
       onFinish();
-    }, FADE_OUT_MS);
+    }, EXIT_TRANSITION_MS);
   };
 
   return (
-    <div className={`landing-overlay ${fadingOut ? 'landing-overlay--fadeout' : ''}`}>
+    <div className={`landing-overlay ${leaving ? 'landing-overlay--leaving' : ''}`}>
+      <div className="landing-bg" aria-hidden="true" />
       <div className="landing-inner">
-        <div className="landing-logo-wrap">
+        <div className="landing-logo-wrap landing-exit-up">
           <MandalaBreathLogoSvg />
         </div>
 
-        <h1 className="landing-brand">
+        <h1
+          ref={brandRef}
+          className="landing-brand"
+          style={leaving && brandTransform ? { transform: brandTransform } : undefined}
+        >
           Victor &amp; Mendy 的<br />
           人類圖天命相談室
         </h1>
 
-        <p className="landing-quote">「陪伴你活出自己的完整」</p>
+        <p
+          ref={quoteRef}
+          className="landing-quote"
+          style={leaving && quoteTransform ? { transform: quoteTransform } : undefined}
+        >
+          「陪伴你活出自己的完整」
+        </p>
 
-        <div className="landing-event-meta">亞洲身心靈文化祭 · A5-3 · 2027/1/2–1/3</div>
+        <div className="landing-event-meta landing-exit-up">亞洲身心靈文化祭 · A5-3 · 2027/1/2–1/3</div>
 
         {/* 底部圓角矩形微光 Enter 按鈕，由客人自行決定何時進入預約表單 */}
         <button
           type="button"
-          className="landing-enter-btn"
+          className="landing-enter-btn landing-exit-up"
           onClick={triggerExit}
           aria-label="進入預約表單"
         >

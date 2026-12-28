@@ -57,7 +57,7 @@ export function HelperDashboardView({
     <section className="stack-gap">
       <div className="card card--compact">
         <div className="row-between">
-          <strong>🔵 工讀報到現場頁</strong>
+          <strong>工讀報到現場頁</strong>
           <button type="button" className="btn btn--ghost btn--sm" onClick={onLogout}>
             登出
           </button>
@@ -113,7 +113,7 @@ export function HelperDashboardView({
               <div className="card-head-name">
                 <strong>{b.nickname}</strong>
                 <a className="phone-link" href={`tel:${b.phone}`}>
-                  📞 {b.phone}
+                  {b.phone}
                 </a>
               </div>
 
@@ -142,7 +142,7 @@ export function HelperDashboardView({
                   className={`seg-btn ${b.attendance === 'present' ? 'seg-btn--ok' : ''}`}
                   onClick={() => handleAttendance(b, 'present')}
                 >
-                  ✅ 出席
+                  ✔ 出席
                 </button>
                 <button
                   type="button"
@@ -150,7 +150,7 @@ export function HelperDashboardView({
                   className={`seg-btn ${b.attendance === 'absent' ? 'seg-btn--danger' : ''}`}
                   onClick={() => handleAttendance(b, 'absent')}
                 >
-                  ❌ 缺席
+                  ✘ 缺席
                 </button>
               </div>
               {isPastSlot && <small className="muted">已超過時段，無法報到</small>}

@@ -268,7 +268,7 @@ export function TeacherDashboardView({
               <div className="card-head-name">
                 <strong>{b.nickname}</strong>
                 <a className="phone-link" href={`tel:${b.phone}`}>
-                  📞 {b.phone}
+                  {b.phone}
                 </a>
               </div>
 
@@ -286,7 +286,7 @@ export function TeacherDashboardView({
                   className={`seg-btn ${b.attendance === 'present' ? 'seg-btn--ok' : ''}`}
                   onClick={() => handleAttendance(b, 'present')}
                 >
-                  ✅ 出席
+                  ✔ 出席
                 </button>
                 <button
                   type="button"
@@ -294,7 +294,7 @@ export function TeacherDashboardView({
                   className={`seg-btn ${b.attendance === 'absent' ? 'seg-btn--danger' : ''}`}
                   onClick={() => handleAttendance(b, 'absent')}
                 >
-                  ❌ 缺席
+                  ✘ 缺席
                 </button>
               </div>
               {isPastSlot && (
@@ -335,7 +335,7 @@ export function TeacherDashboardView({
                       rel="noreferrer"
                       className="btn btn--ghost btn--sm"
                     >
-                      🌌 一鍵跑圖
+                      一鍵跑圖
                     </a>
                   )}
                 </div>

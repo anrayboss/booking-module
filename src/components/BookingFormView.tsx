@@ -336,7 +336,7 @@ export function BookingFormView({
                 disabled={submitting}
                 onClick={() => handlePaymentOutcome('success')}
               >
-                ✅ 模擬 PayUni 付款成功
+                ✔ 模擬 PayUni 付款成功
               </button>
               <button
                 type="button"
@@ -344,7 +344,7 @@ export function BookingFormView({
                 disabled={submitting}
                 onClick={() => handlePaymentOutcome('failed')}
               >
-                ❌ 模擬付款失敗（馬上釋出時段）
+                ✘ 模擬付款失敗（馬上釋出時段）
               </button>
               <button
                 type="button"

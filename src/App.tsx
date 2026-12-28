@@ -140,11 +140,9 @@ export function App() {
         />
       )}
       <header className="top-bar">
-        <div>
-          <div className="top-bar__title">Victor & Mendy 的人類圖天命相談室</div>
-          <div className="top-bar__sub">
-            2027/1/2–1/3 · 服務預約
-          </div>
+        <div className="top-bar__brand-group">
+          <div className="top-bar__title">Victor &amp; Mendy 的人類圖天命相談室</div>
+          <div className="top-bar__sub">「陪伴你活出自己的完整」</div>
         </div>
         <button
           type="button"
