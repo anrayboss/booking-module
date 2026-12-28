@@ -1476,15 +1476,33 @@ input[type='radio'] {
 .wb-spotlight-bubble {
   position: fixed;
   z-index: 920;
-  background: #ffffff;
-  color: #1f1108;
+  /* 護眼暖羊皮紙底色，長時間閱讀不刺眼 */
+  background: #f5efe4;
+  color: #24140b;
   border-radius: 14px;
   padding: 16px 18px;
-  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.44);
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.48);
   display: flex;
   flex-direction: column;
   pointer-events: auto;
   animation: wbBubblePop 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.wb-spotlight-back {
+  align-self: flex-start;
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0 0 6px;
+  color: #8c3f16;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.wb-spotlight-back:hover {
+  text-decoration: underline;
 }
 
 .wb-spotlight-close {
@@ -1569,20 +1587,199 @@ input[type='radio'] {
   align-items: baseline;
   font-size: 13.5px;
   line-height: 1.55;
+  padding: 2px 4px;
+  border-radius: 6px;
+  transition: background 0.14s ease, box-shadow 0.14s ease;
 }
 
-.wb-card-props__row dt {
-  color: rgba(31, 17, 8, 0.56);
+.wb-card-props__row--stacked {
+  grid-template-columns: 1fr;
+  gap: 3px;
+}
+
+.wb-card-props__row--dragover {
+  background: rgba(164, 73, 24, 0.1);
+  box-shadow: inset 0 2px 0 #a44918;
+}
+
+.wb-card-props__dt {
+  color: rgba(36, 20, 11, 0.6);
   font-weight: 500;
   word-break: break-word;
+  cursor: grab;
+  user-select: none;
+}
+
+.wb-card-props__dt:active {
+  cursor: grabbing;
 }
 
 .wb-card-props__row dd {
   margin: 0;
-  color: #1f1108;
+  color: #24140b;
   font-weight: 500;
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+.wb-card-props__groups {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wb-card-props__group-head {
+  width: 100%;
+  appearance: none;
+  border: none;
+  background: rgba(36, 20, 11, 0.045);
+  color: #3d1d0c;
+  border-radius: 8px;
+  padding: 7px 12px;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  transition: background 0.16s ease;
+}
+
+.wb-card-props__group-head:hover {
+  background: rgba(164, 73, 24, 0.12);
+}
+
+.wb-card-props__group-arrow {
+  font-size: 12px;
+  opacity: 0.72;
+}
+
+.wb-card-props__list--group {
+  padding: 8px 6px 4px;
+}
+
+.wb-rel-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.wb-rel-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 9999px;
+  background: rgba(36, 20, 11, 0.08);
+  color: #3d1d0c;
+  font-size: 12.5px;
+  font-weight: 500;
+  border: none;
+  font-family: inherit;
+}
+
+.wb-rel-chip--link {
+  background: rgba(164, 73, 24, 0.13);
+  color: #7c3511;
+  cursor: pointer;
+  transition: background 0.16s ease, transform 0.14s ease;
+}
+
+.wb-rel-chip--link:hover {
+  background: rgba(164, 73, 24, 0.24);
+  transform: translateY(-1px);
+}
+
+.wb-prop-val-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.wb-prop-val-btn:hover {
+  color: #8c3f16;
+}
+
+.wb-prop-empty-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: rgba(36, 20, 11, 0.42);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-style: italic;
+  cursor: pointer;
+  text-align: left;
+}
+
+.wb-prop-empty-btn:hover {
+  color: #8c3f16;
+  text-decoration: underline;
+}
+
+.wb-prop-empty {
+  color: rgba(36, 20, 11, 0.38);
+  font-size: 12.5px;
+}
+
+.wb-prop-inline-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.wb-prop-inline-input {
+  width: 100%;
+  padding: 6px 9px;
+  border-radius: 7px;
+  border: 1px solid rgba(164, 73, 24, 0.45);
+  background: #fbf8f2;
+  color: #24140b;
+  font-family: inherit;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.wb-prop-inline-input:focus {
+  outline: none;
+  border-color: #a44918;
+  box-shadow: 0 0 0 2px rgba(164, 73, 24, 0.15);
+}
+
+.wb-prop-inline-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.wb-prop-mini-btn {
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.wb-prop-mini-btn--primary {
+  border: none;
+  background: #a44918;
+  color: #fffaf5;
+}
+
+.wb-prop-mini-btn--ghost {
+  border: 1px solid rgba(36, 20, 11, 0.24);
+  background: transparent;
+  color: #24140b;
 }
 
 .wb-card-props__more {

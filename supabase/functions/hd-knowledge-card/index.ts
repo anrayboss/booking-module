@@ -86,10 +86,20 @@ function getPageTextProperty(page: Record<string, unknown>, propName: string): s
   return '';
 }
 
+type RelationRef = {
+  id: string;
+  title: string;
+  targetCategory?: string;
+};
+
 type CardPropertyItem = {
   key: string;
+  propType: string;
   value: string;
-  group: 'primary' | 'more';
+  group: string;
+  editable: boolean;
+  stacked?: boolean;
+  relations?: RelationRef[];
 };
 
 const HIDDEN_PROP_PATTERNS = [
@@ -104,12 +114,36 @@ const HIDDEN_PROP_PATTERNS = [
   /^更新時間$/,
 ];
 
+const STACKED_PROP_KEYS = new Set(['Gift', 'Shadow', 'Shiddi']);
+
+const RELATION_TARGET_CATEGORY: Record<string, string> = {
+  通道: 'Channel',
+  通道構成: 'Gate',
+  閘門: 'Gate',
+  輪軸對向: 'Gate',
+  黑太陽: 'Gate',
+  人生主題: 'Incarnation Cross',
+};
+
+const GATE_GROUPS: Array<{ name: string; keys: string[] }> = [
+  { name: '基因天命', keys: ['陰影', '天賦', '悉地', 'Shadow', 'Gift', 'Shiddi', '陰影經驗', '動能/狀態'] },
+  { name: 'Dream Arc', keys: ['恐懼鍵', '願景鍵', '生命鍵', '礦石鍵'] },
+  { name: '易經', keys: ['卦名', 'Ra易經名/中譯', '易經原名', '易經原意'] },
+  { name: '生理對應', keys: ['生理對應選用', 'Biology(Unlock網站)', 'Physiology(Unlock網站)', 'Physiology(GK官網)', '經絡(Star HD)'] },
+  { name: '遺傳學', keys: ['密碼子環', '胺基酸', '3碼', '鹼基'] },
+  { name: '人體圖', keys: ['中心', '通道', '通道構成', '迴路'] },
+  { name: '曼陀羅', keys: ['象限', '星座', '日期(±1)', '輪軸對向', '人生主題'] },
+  { name: '爻辭', keys: ['一爻', '二爻', '三爻', '四爻', '五爻', '六爻'] },
+  { name: '其他', keys: ['64Keys 名稱', '瑪雅曆', '案例'] },
+];
+
 const PRIMARY_PROP_ORDER: Record<string, string[]> = {
   Type: ['4. 真我 Signature', '5. 非自己主題 Not-Self Theme'],
   Profile: ['人類設計 Lifestyle'],
   Center: ['新翻譯', '中心定位', '定義(%)', '未定義(%)', '基礎解釋', '開放時的低頻', '開放祝福語'],
   Channel: [
     'Design of ~',
+    '閘門',
     '迴路電路',
     '特殊通道',
     '五感通道',
@@ -118,19 +152,10 @@ const PRIMARY_PROP_ORDER: Record<string, string[]> = {
     '天賦',
     '悉地',
   ],
-  Gate: [
-    '中心',
-    '象限',
-    '星座',
-    '卦名',
-    'Ra易經名/中譯',
-    '易經原名',
-    '陰影',
-    '天賦',
-    '悉地',
-  ],
-  'Incarnation Cross': ['RA 原文', '日期(±1)', '黑太陽星座', '代表人物'],
+  'Incarnation Cross': ['RA 原文', '黑太陽', '日期(±1)', '黑太陽星座', '代表人物'],
 };
+
+const EDITABLE_TYPES = new Set(['rich_text', 'number', 'url', 'select', 'multi_select']);
 
 function formatPropertyValue(prop: Record<string, unknown>): string {
   const type = String(prop?.type || '');
@@ -169,51 +194,141 @@ function formatPropertyValue(prop: Record<string, unknown>): string {
   return '';
 }
 
-function extractPageProperties(
+async function resolveRelationTitles(
+  ids: string[],
+  notionKey: string
+): Promise<Map<string, string>> {
+  const unique = Array.from(new Set(ids)).slice(0, 24);
+  const titleMap = new Map<string, string>();
+  await Promise.all(
+    unique.map(async (id) => {
+      try {
+        const res = await fetch(`https://api.notion.com/v1/pages/${id}`, {
+          headers: notionHeaders(notionKey),
+        });
+        if (!res.ok) return;
+        const page = (await res.json()) as Record<string, unknown>;
+        const title = getPageTitle(page).trim();
+        if (title) titleMap.set(id, title);
+      } catch {
+        // 單筆失敗不影響整體回傳
+      }
+    })
+  );
+  return titleMap;
+}
+
+async function extractPageProperties(
   page: Record<string, unknown>,
-  category: string
-): CardPropertyItem[] {
+  category: string,
+  notionKey: string
+): Promise<CardPropertyItem[]> {
   const props = (page.properties || {}) as Record<string, Record<string, unknown>>;
+
+  // 先蒐集所有非隱藏 relation 欄位的目標 page_id 並行反查標題
+  const relIdsToFetch: string[] = [];
+  for (const [key, prop] of Object.entries(props)) {
+    if (prop?.type !== 'relation') continue;
+    if (HIDDEN_PROP_PATTERNS.some((re) => re.test(key))) continue;
+    const arr = (prop.relation || []) as Array<{ id?: string }>;
+    for (const item of arr.slice(0, 8)) {
+      if (item?.id) relIdsToFetch.push(item.id);
+    }
+  }
+  const relTitleMap =
+    relIdsToFetch.length > 0 ? await resolveRelationTitles(relIdsToFetch, notionKey) : new Map<string, string>();
+
+  const buildItem = (key: string, prop: Record<string, unknown>, group: string): CardPropertyItem | null => {
+    const propType = String(prop?.type || '');
+    if (
+      !propType ||
+      propType === 'title' ||
+      propType === 'files' ||
+      propType === 'checkbox' ||
+      propType === 'last_edited_time' ||
+      propType === 'created_time'
+    ) {
+      return null;
+    }
+    if (HIDDEN_PROP_PATTERNS.some((re) => re.test(key))) return null;
+
+    if (propType === 'relation') {
+      const arr = ((prop.relation || []) as Array<{ id?: string }>).slice(0, 8);
+      const targetCategory = RELATION_TARGET_CATEGORY[key];
+      const relations: RelationRef[] = arr
+        .map((r) => {
+          const id = r?.id || '';
+          const title = relTitleMap.get(id) || '';
+          return id && title ? { id, title, targetCategory } : null;
+        })
+        .filter((x): x is RelationRef => Boolean(x));
+      return {
+        key,
+        propType,
+        value: relations.map((r) => r.title).join('、'),
+        group,
+        editable: false,
+        relations,
+      };
+    }
+
+    const val = formatPropertyValue(prop);
+    return {
+      key,
+      propType,
+      value: val,
+      group,
+      editable: EDITABLE_TYPES.has(propType),
+      stacked: category === 'Gate' && STACKED_PROP_KEYS.has(key),
+    };
+  };
+
+  // Gate 專屬：完全還原 Notion 9 大摺疊分組（保留空值屬性供前端填寫回存）
+  if (category === 'Gate') {
+    const result: CardPropertyItem[] = [];
+    const seen = new Set<string>();
+
+    for (const grp of GATE_GROUPS) {
+      for (const key of grp.keys) {
+        const prop = props[key];
+        if (!prop) continue;
+        seen.add(key);
+        const item = buildItem(key, prop, grp.name);
+        if (item) result.push(item);
+      }
+    }
+
+    // 任何其餘未列出的屬性統一放進「其他」
+    for (const [key, prop] of Object.entries(props)) {
+      if (seen.has(key)) continue;
+      const item = buildItem(key, prop, '其他');
+      if (item) result.push(item);
+    }
+
+    return result;
+  }
+
+  // 其他 DB：主要常駐屬性（primary）＋其餘摺疊（more），同樣保留空值可編輯屬性
   const primaryOrder = PRIMARY_PROP_ORDER[category] || [];
   const primarySet = new Set(primaryOrder);
-
   const primaryList: CardPropertyItem[] = [];
   const moreList: CardPropertyItem[] = [];
 
-  // 先依定義順序蒐集主要屬性
   for (const key of primaryOrder) {
     const prop = props[key];
-    if (!prop || prop.type === 'title' || prop.type === 'relation' || prop.type === 'files') continue;
-    const val = formatPropertyValue(prop);
-    if (val) primaryList.push({ key, value: val, group: 'primary' });
+    if (!prop) continue;
+    const item = buildItem(key, prop, 'primary');
+    if (item) primaryList.push(item);
   }
 
-  // 其餘非空且非內部管理欄位收入摺疊區（若該分類未指定 primaryOrder，前 4 項作 primary）
   for (const [key, prop] of Object.entries(props)) {
     if (primarySet.has(key)) continue;
-    if (!prop || prop.type === 'title' || prop.type === 'relation' || prop.type === 'files' || prop.type === 'checkbox' || prop.type === 'last_edited_time') {
-      continue;
-    }
-    if (HIDDEN_PROP_PATTERNS.some((re) => re.test(key))) continue;
-    const val = formatPropertyValue(prop);
-    if (!val) continue;
-    if (primaryOrder.length === 0 && primaryList.length < 4) {
-      primaryList.push({ key, value: val, group: 'primary' });
-    } else {
-      moreList.push({ key, value: val, group: 'more' });
-    }
+    const grp = primaryOrder.length === 0 && primaryList.length < 4 ? 'primary' : 'more';
+    const item = buildItem(key, prop, grp);
+    if (!item) continue;
+    if (grp === 'primary') primaryList.push(item);
+    else moreList.push(item);
   }
-
-  // Gate 的一爻～六爻若在 moreList 中，依序排到最前面方便閱讀
-  const lineOrder = ['一爻', '二爻', '三爻', '四爻', '五爻', '六爻'];
-  moreList.sort((a, b) => {
-    const ia = lineOrder.indexOf(a.key);
-    const ib = lineOrder.indexOf(b.key);
-    if (ia !== -1 && ib !== -1) return ia - ib;
-    if (ia !== -1) return -1;
-    if (ib !== -1) return 1;
-    return 0;
-  });
 
   return [...primaryList, ...moreList];
 }
@@ -577,15 +692,74 @@ Deno.serve(async (req) => {
     }
 
     const body = (await req.json()) as {
-      action?: 'get' | 'save';
-      category: string;
-      value: string;
+      action?: 'get' | 'save' | 'save-property';
+      category?: string;
+      value?: string;
       pageId?: string;
       toggleBlockId?: string;
       content?: string;
+      propKey?: string;
+      propType?: string;
+      propValue?: string;
     };
 
     const action = body.action || 'get';
+
+    // ==================== ACTION: SAVE-PROPERTY ====================
+    if (action === 'save-property') {
+      const pageId = (body.pageId || '').trim();
+      const propKey = (body.propKey || '').trim();
+      const propType = (body.propType || 'rich_text').trim();
+      const rawVal = (body.propValue ?? '').trim();
+
+      if (!pageId || !propKey) {
+        return jsonRes({ ok: false, error: '缺少 pageId 或 propKey' }, 400);
+      }
+
+      let propPayload: Record<string, unknown>;
+      if (propType === 'number') {
+        const num = rawVal === '' ? null : Number(rawVal);
+        if (num !== null && Number.isNaN(num)) {
+          return jsonRes({ ok: false, error: '此屬性須輸入數字' }, 400);
+        }
+        propPayload = { number: num };
+      } else if (propType === 'url') {
+        propPayload = { url: rawVal || null };
+      } else if (propType === 'select') {
+        propPayload = { select: rawVal ? { name: rawVal } : null };
+      } else if (propType === 'multi_select') {
+        const items = rawVal
+          ? rawVal
+              .split(/[、,，]/)
+              .map((s) => s.trim())
+              .filter(Boolean)
+              .map((name) => ({ name }))
+          : [];
+        propPayload = { multi_select: items };
+      } else {
+        propPayload = {
+          rich_text: rawVal ? [{ type: 'text', text: { content: rawVal.slice(0, 1900) } }] : [],
+        };
+      }
+
+      const patchRes = await fetch(`https://api.notion.com/v1/pages/${pageId}`, {
+        method: 'PATCH',
+        headers: notionHeaders(notionKey),
+        body: JSON.stringify({
+          properties: {
+            [propKey]: propPayload,
+          },
+        }),
+      });
+
+      if (!patchRes.ok) {
+        const txt = await patchRes.text();
+        return jsonRes({ ok: false, error: `回存屬性失敗：${txt}` }, patchRes.status);
+      }
+
+      return jsonRes({ ok: true, propKey, value: rawVal });
+    }
+
     const category = (body.category || '').trim();
     const value = (body.value || '').trim();
 
@@ -640,7 +814,7 @@ Deno.serve(async (req) => {
       const title = getPageTitle(matchedPage) || value;
       const tagline =
         category === 'Profile' ? getPageTextProperty(matchedPage, '人類設計 Lifestyle') : '';
-      const properties = extractPageProperties(matchedPage, category);
+      const properties = await extractPageProperties(matchedPage, category, notionKey);
 
       // 抓取 Page Body：
       // - Incarnation Cross：優先抓「Love Your Human Design」區段（含底下「原文」toggle 內所有段落）

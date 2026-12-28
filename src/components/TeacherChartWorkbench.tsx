@@ -83,9 +83,10 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
   const [savingNotion, setSavingNotion] = useState(false);
   const [saveStatus, setSaveStatus] = useState('');
 
-  // Notion 資訊卡狀態與快取（含 Profile「人類設計 Lifestyle」一句話描述）
+  // Notion 資訊卡狀態與快取（含 Profile「人類設計 Lifestyle」一句話描述與關聯跳轉歷程）
   const [cardCache, setCardCache] = useState<Record<string, KnowledgeCardData>>({});
   const [activePopover, setActivePopover] = useState<KnowledgePopoverTarget | null>(null);
+  const [popoverHistory, setPopoverHistory] = useState<KnowledgePopoverTarget[]>([]);
   const [popoverLoading, setPopoverLoading] = useState(false);
   const [popoverError, setPopoverError] = useState('');
 
@@ -258,6 +259,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
     const topBar = document.querySelector('.top-bar');
     const headerBottom = topBar ? Math.max(0, Math.round(topBar.getBoundingClientRect().bottom)) : 0;
 
+    setPopoverHistory([]);
     setActivePopover({
       category,
       value: rawValue,
@@ -363,10 +365,16 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
     }
   };
 
-  const openFullscreenChartCard = async (item: ChartElementClick) => {
+  const openFullscreenChartCard = async (item: ChartElementClick, pushHistory = false) => {
     const topBar = document.querySelector('.top-bar');
     const headerBottom = topBar ? Math.max(0, Math.round(topBar.getBoundingClientRect().bottom)) : 0;
     const zeroRect = { top: headerBottom, left: 0, width: 0, height: 0, bottom: headerBottom, right: 0 };
+
+    if (pushHistory && activePopover) {
+      setPopoverHistory((prev) => [...prev, activePopover]);
+    } else if (!pushHistory) {
+      setPopoverHistory([]);
+    }
 
     setActivePopover({
       mode: 'fullscreen',
@@ -419,6 +427,68 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
     } finally {
       setPopoverLoading(false);
     }
+  };
+
+  const handleNavigateRelation = (targetCategory: string, title: string) => {
+    const validCat = (
+      ['Center', 'Channel', 'Gate', 'Planet', 'Variables', 'Incarnation Cross'] as const
+    ).includes(targetCategory as never)
+      ? (targetCategory as ChartElementClick['category'])
+      : 'Gate';
+    openFullscreenChartCard(
+      {
+        category: validCat,
+        value: title,
+        displayValue: title,
+      },
+      true
+    );
+  };
+
+  const handleGoBackCard = () => {
+    setPopoverHistory((prev) => {
+      if (prev.length === 0) return prev;
+      const last = prev[prev.length - 1];
+      setActivePopover(last);
+      setPopoverError('');
+      return prev.slice(0, -1);
+    });
+  };
+
+  const handleSaveProperty = async (propKey: string, propType: string, newValue: string) => {
+    if (!activePopover) return;
+    if (!IS_SUPABASE_CONFIGURED || !supabase) {
+      throw new Error('本機模擬模式無法回存 Notion 屬性');
+    }
+    const cacheKey = `${activePopover.category}::${activePopover.value}`;
+    const existing = cardCache[cacheKey];
+    if (!existing?.pageId) {
+      throw new Error('尚未取得對應的 Notion 頁面 ID');
+    }
+
+    const { data, error } = await supabase.functions.invoke('hd-knowledge-card', {
+      body: {
+        action: 'save-property',
+        pageId: existing.pageId,
+        propKey,
+        propType,
+        propValue: newValue,
+      },
+    });
+    if (error) throw new Error(error.message || '屬性回存失敗');
+    if (!data?.ok) throw new Error(data?.error || '屬性回存失敗');
+
+    setCardCache((prev) => {
+      const cur = prev[cacheKey];
+      if (!cur) return prev;
+      const updatedProps = (cur.properties || []).map((p) =>
+        p.key === propKey ? { ...p, value: newValue.trim() } : p
+      );
+      return {
+        ...prev,
+        [cacheKey]: { ...cur, properties: updatedProps },
+      };
+    });
   };
 
   const handleSaveKnowledgeCard = async (newContent: string) => {
@@ -839,8 +909,15 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
               data={cardCache[`${activePopover.category}::${activePopover.value}`] || null}
               loading={popoverLoading}
               error={popoverError}
-              onClose={() => setActivePopover(null)}
+              canGoBack={popoverHistory.length > 0}
+              onGoBack={handleGoBackCard}
+              onClose={() => {
+                setActivePopover(null);
+                setPopoverHistory([]);
+              }}
               onSaveContent={handleSaveKnowledgeCard}
+              onSaveProperty={handleSaveProperty}
+              onNavigateRelation={handleNavigateRelation}
             />
           )}
 
