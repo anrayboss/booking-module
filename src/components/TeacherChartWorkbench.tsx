@@ -708,7 +708,20 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
               <div className="wb-bodygraph-grid">
                 {/* 左欄：無意識/設計 13 星體 ＋ 虛線凱龍／莉莉絲獨立開關 */}
                 <div className="wb-planet-col wb-planet-col--design">
-                  <div className="wb-planet-head">無意識/設計</div>
+                  <button
+                    type="button"
+                    className="wb-planet-head wb-planet-head--btn"
+                    onClick={() =>
+                      openFullscreenChartCard({
+                        category: 'Concept',
+                        value: '無意識/設計',
+                        displayValue: '無意識 / 設計（Design）',
+                      })
+                    }
+                    title="點擊檢視「無意識/設計」說明卡片"
+                  >
+                    無意識/設計
+                  </button>
                   {PLANET_ORDER_CORE.map((k) => {
                     const a = ephem.design[k];
                     const fixSym = fixingSymbol(getPlanetLineFixing(k, a.gate, a.line));
@@ -737,8 +750,10 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                           title={`檢視 Gate ${a.gate} 資訊卡`}
                         >
                           {a.gate}.{a.line}
-                          {fixSym && <span className="wb-planet-fix">{fixSym}</span>}
                         </button>
+                        <span className="wb-planet-fix" aria-hidden={!fixSym}>
+                          {fixSym}
+                        </span>
                       </div>
                     );
                   })}
@@ -754,6 +769,9 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                     <span className="wb-planet-val">
                       {showChiron ? `${ephem.design.Chiron.gate}.${ephem.design.Chiron.line}` : '凱龍'}
                     </span>
+                    <span className="wb-planet-fix">
+                      {showChiron ? fixingSymbol(getPlanetLineFixing('Chiron', ephem.design.Chiron.gate, ephem.design.Chiron.line)) : ''}
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -766,6 +784,9 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                     </span>
                     <span className="wb-planet-val">
                       {showLilith ? `${ephem.design.Lilith.gate}.${ephem.design.Lilith.line}` : '莉莉絲'}
+                    </span>
+                    <span className="wb-planet-fix">
+                      {showLilith ? fixingSymbol(getPlanetLineFixing('Lilith', ephem.design.Lilith.gate, ephem.design.Lilith.line)) : ''}
                     </span>
                   </button>
                 </div>
@@ -783,12 +804,28 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
 
                 {/* 右欄：意識/個性 13 星體 ＋ 虛線凱龍／莉莉絲獨立開關 */}
                 <div className="wb-planet-col wb-planet-col--personality">
-                  <div className="wb-planet-head">意識/個性</div>
+                  <button
+                    type="button"
+                    className="wb-planet-head wb-planet-head--btn"
+                    onClick={() =>
+                      openFullscreenChartCard({
+                        category: 'Concept',
+                        value: '意識/個性',
+                        displayValue: '意識 / 個性（Personality）',
+                      })
+                    }
+                    title="點擊檢視「意識/個性」說明卡片"
+                  >
+                    意識/個性
+                  </button>
                   {PLANET_ORDER_CORE.map((k) => {
                     const a = ephem.personality[k];
                     const fixSym = fixingSymbol(getPlanetLineFixing(k, a.gate, a.line));
                     return (
                       <div key={`p-${k}`} className="wb-planet-row">
+                        <span className="wb-planet-fix" aria-hidden={!fixSym}>
+                          {fixSym}
+                        </span>
                         <button
                           type="button"
                           className="wb-planet-val wb-planet-hit"
@@ -801,7 +838,6 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                           }
                           title={`檢視 Gate ${a.gate} 資訊卡`}
                         >
-                          {fixSym && <span className="wb-planet-fix">{fixSym}</span>}
                           {a.gate}.{a.line}
                         </button>
                         <button
@@ -823,6 +859,9 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                     {...makeExtraPlanetHandlers(() => setShowChiron((v) => !v), 'Chiron', 'Chiron 凱龍')}
                     title="短按切換顯示凱龍／長按開啟凱龍資訊卡"
                   >
+                    <span className="wb-planet-fix">
+                      {showChiron ? fixingSymbol(getPlanetLineFixing('Chiron', ephem.personality.Chiron.gate, ephem.personality.Chiron.line)) : ''}
+                    </span>
                     <span className="wb-planet-val">
                       {showChiron ? `${ephem.personality.Chiron.gate}.${ephem.personality.Chiron.line}` : '凱龍'}
                     </span>
@@ -836,6 +875,9 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                     {...makeExtraPlanetHandlers(() => setShowLilith((v) => !v), 'Lilith', 'Lilith 莉莉絲')}
                     title="短按切換顯示莉莉絲／長按開啟莉莉絲資訊卡"
                   >
+                    <span className="wb-planet-fix">
+                      {showLilith ? fixingSymbol(getPlanetLineFixing('Lilith', ephem.personality.Lilith.gate, ephem.personality.Lilith.line)) : ''}
+                    </span>
                     <span className="wb-planet-val">
                       {showLilith ? `${ephem.personality.Lilith.gate}.${ephem.personality.Lilith.line}` : '莉莉絲'}
                     </span>

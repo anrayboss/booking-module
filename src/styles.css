@@ -1204,7 +1204,7 @@ input[type='radio'] {
 
 .wb-bodygraph-grid {
   display: grid;
-  grid-template-columns: 74px 1fr 74px;
+  grid-template-columns: 82px 1fr 82px;
   align-items: center;
   gap: 4px;
 }
@@ -1226,6 +1226,29 @@ input[type='radio'] {
   opacity: 0.72;
 }
 
+.wb-planet-head--btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 2px 0;
+  margin: 0 0 3px;
+  color: inherit;
+  font-family: inherit;
+  text-align: inherit;
+  cursor: pointer;
+  border-bottom: 1px dashed currentColor;
+  align-self: flex-start;
+  transition: opacity 0.16s ease;
+}
+
+.wb-planet-col--personality .wb-planet-head--btn {
+  align-self: flex-end;
+}
+
+.wb-planet-head--btn:hover {
+  opacity: 1;
+}
+
 .wb-planet-col--design {
   color: #ff8800;
   text-align: left;
@@ -1236,26 +1259,28 @@ input[type='radio'] {
   text-align: right;
 }
 
+/* 雙側三欄鏡像垂直對齊：星體符號、閘門.爻數字、▲/▼ 各佔固定欄寬垂直成一直線 */
 .wb-planet-row {
-  display: flex;
+  display: grid;
   align-items: center;
-  gap: 2px;
+  column-gap: 3px;
   line-height: 1.35;
 }
 
 .wb-planet-col--design .wb-planet-row {
-  justify-content: flex-start;
+  grid-template-columns: 20px 1fr 12px;
 }
 
 .wb-planet-col--personality .wb-planet-row {
-  justify-content: flex-end;
+  grid-template-columns: 12px 1fr 20px;
 }
 
 .wb-planet-sym {
+  width: 20px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 0 5px;
+  padding: 0;
   font-size: 13px;
   font-weight: 700;
   flex-shrink: 0;
@@ -1263,6 +1288,28 @@ input[type='radio'] {
 
 .wb-planet-val {
   font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+}
+
+.wb-planet-col--design .wb-planet-val {
+  justify-content: flex-start;
+  text-align: left;
+}
+
+.wb-planet-col--personality .wb-planet-val {
+  justify-content: flex-end;
+  text-align: right;
+}
+
+.wb-planet-fix {
+  width: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  opacity: 0.85;
+  flex-shrink: 0;
 }
 
 .wb-planet-hit {
@@ -1434,13 +1481,13 @@ input[type='radio'] {
   margin-top: 14px !important;
 }
 
-/* 虛線凱龍／莉莉絲獨立切換按鈕（本命圖兩側＋曼陀羅底部） */
+/* 虛線凱龍／莉莉絲獨立切換按鈕（本命圖兩側採同三欄 Grid 並外擴邊框，確保符號與數字和上方 13 星體零偏移對齊） */
 .wb-extra-planet-btn {
-  display: flex;
+  display: grid;
   align-items: center;
-  gap: 2px;
-  margin-top: 4px;
-  padding: 3px 2px;
+  column-gap: 3px;
+  margin: 4px -5px 0;
+  padding: 3px 4px;
   border-radius: 6px;
   border: 1px dashed currentColor;
   background: transparent;
@@ -1453,11 +1500,11 @@ input[type='radio'] {
 }
 
 .wb-planet-col--design .wb-extra-planet-btn {
-  justify-content: flex-start;
+  grid-template-columns: 20px 1fr 12px;
 }
 
 .wb-planet-col--personality .wb-extra-planet-btn {
-  justify-content: flex-end;
+  grid-template-columns: 12px 1fr 20px;
 }
 
 .wb-extra-planet-btn--on {
@@ -1474,6 +1521,8 @@ input[type='radio'] {
 }
 
 .wb-extra-planet-btn--pill {
+  display: inline-flex;
+  margin: 0;
   padding: 5px 12px;
   border-radius: 9999px;
   font-size: 12px;

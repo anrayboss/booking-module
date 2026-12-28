@@ -23,11 +23,21 @@ const CATEGORY_DB_MAP: Record<string, string> = {
   Definition: '00c7ed7f-6129-4b1e-b2d7-c73a948df94a',
   'Incarnation Cross': 'c4b5cf49-ac56-4da0-887a-fbaa76bb1e94',
   Variables: '2af736c4-1b9c-4a96-9977-955e3191d273',
+  Variables16: 'b99ba3ff-8918-481b-a0db-20c60344fffb',
   Center: '888c7cc0-4a7e-4526-b986-97c9a4ffb2ab',
   Channel: '09084c47-7394-425d-a56f-442f1fe13d35',
   Gate: '30fc1e20-990d-412d-926a-1a9512209536',
   Planet: '7f4ec3b3-0389-4a4e-91d7-1d608ec554a8',
   Circuit: '444ae6b5-9702-8171-b2fe-e7dbf5a67224',
+};
+
+const ARROW_LABEL_TO_NOTION_POS: Record<string, string> = {
+  吸收: '左上',
+  消化: '左上',
+  環境: '左下',
+  動機: '右上',
+  視角: '右下',
+  觀點: '右下',
 };
 
 type RichTextItem = { plain_text?: string };
@@ -655,6 +665,143 @@ function matchBestPage(
   return best ? best.page : null;
 }
 
+async function handleRootToggleGet(value: string, notionKey: string) {
+  const blocks = await fetchBlockChildren(ROOT_PAGE_ID, notionKey);
+  if (blocks.length === 0) {
+    return {
+      ok: true,
+      found: false,
+      needsConnection: true,
+      title: value,
+      tagline: '',
+      properties: [],
+      content: '',
+      pageId: ROOT_PAGE_ID,
+      toggleBlockId: '',
+    };
+  }
+
+  const normVal = normalize(value);
+  for (const blk of blocks) {
+    if (blk.type !== 'toggle') continue;
+    const head = blockToLine(blk);
+    const normHead = normalize(head);
+    if (normHead && (normHead.includes(normVal) || normVal.includes(normHead))) {
+      const children = blk.has_children ? await fetchBlockChildren(blk.id, notionKey) : [];
+      const lines = await collectTextRecursively(children, notionKey);
+      return {
+        ok: true,
+        found: true,
+        title: head || value,
+        tagline: '',
+        properties: [],
+        content: lines.join('\n\n'),
+        pageId: ROOT_PAGE_ID,
+        toggleBlockId: blk.id,
+      };
+    }
+  }
+
+  return {
+    ok: true,
+    found: false,
+    title: value,
+    tagline: '',
+    properties: [],
+    content: '',
+    pageId: ROOT_PAGE_ID,
+    toggleBlockId: '',
+  };
+}
+
+async function handleVariablesGet(value: string, notionKey: string) {
+  // 情況 A：四箭頭總代碼（例如 "PRR DLR" / "PLR DLL"）→ 查詢「十六變量」資料庫
+  const codeMatch = value.match(/P([LR])([LR])\s*D([LR])([LR])/i);
+  if (codeMatch) {
+    const fullCode = `P${codeMatch[1].toUpperCase()}${codeMatch[2].toUpperCase()} D${codeMatch[3].toUpperCase()}${codeMatch[4].toUpperCase()}`;
+    const dCode = `D${codeMatch[3].toUpperCase()}${codeMatch[4].toUpperCase()}`;
+    const { pages, error, status } = await queryAllDatabasePages(CATEGORY_DB_MAP.Variables16, notionKey);
+    if (error) {
+      return { ok: true, found: false, needsConnection: status === 404 || status === 403, errorHint: error, title: value, tagline: '', properties: [], content: '', pageId: '', toggleBlockId: '' };
+    }
+    // 優先比對完整 6 碼，其次比對 Dxx 3 碼（如 "DLR 左右"）
+    const matched =
+      pages.find((p) => normalize(getPageTitle(p)).includes(normalize(fullCode))) ||
+      pages.find((p) => getPageTitle(p).toUpperCase().includes(dCode));
+    if (!matched) {
+      return { ok: true, found: false, title: value, tagline: '', properties: [], content: '', pageId: '', toggleBlockId: '' };
+    }
+    const pageId = String(matched.id || '');
+    const title = getPageTitle(matched) || value;
+    const properties = await extractPageProperties(matched, 'Variables16', notionKey);
+    const topBlocks = await fetchBlockChildren(pageId, notionKey);
+    const contentLines = await collectTextRecursively(topBlocks, notionKey);
+    return {
+      ok: true,
+      found: true,
+      title: `${fullCode} · ${title}`,
+      tagline: '',
+      properties,
+      content: contentLines.join('\n\n').trim(),
+      pageId,
+      toggleBlockId: '',
+    };
+  }
+
+  // 情況 B：單一箭頭值（例如 "吸收 L 5.2.5" → 位置=左上, Color=5, Tone=2, Base=5）
+  const arrowMatch = value.match(/(吸收|消化|環境|動機|視角|觀點)\s*([LR])\s*(\d)\.(\d)\.(\d)/i);
+  if (arrowMatch) {
+    const labelZh = arrowMatch[1];
+    const dir = arrowMatch[2].toUpperCase();
+    const colorNum = Number(arrowMatch[3]);
+    const toneNum = Number(arrowMatch[4]);
+    const baseNum = Number(arrowMatch[5]);
+    const notionPos = ARROW_LABEL_TO_NOTION_POS[labelZh] || '';
+
+    const { pages, error, status } = await queryAllDatabasePages(CATEGORY_DB_MAP.Variables, notionKey);
+    if (error) {
+      return { ok: true, found: false, needsConnection: status === 404 || status === 403, errorHint: error, title: value, tagline: '', properties: [], content: '', pageId: '', toggleBlockId: '' };
+    }
+
+    const posPages = pages.filter((p) => getPageTextProperty(p, '箭頭位置') === notionPos);
+    const colorPage = posPages.find((p) => new RegExp(`^C${colorNum}\\b`, 'i').test(getPageTitle(p).trim()));
+    const tonePage = posPages.find((p) => /^Tone\b/i.test(getPageTitle(p).trim()));
+
+    const colorPageId = colorPage ? String(colorPage.id || '') : '';
+    const colorTitle = colorPage ? getPageTitle(colorPage).trim() : `C${colorNum}`;
+    const properties = colorPage ? await extractPageProperties(colorPage, 'Variables', notionKey) : [];
+
+    const sections: string[] = [];
+    if (colorPageId) {
+      const cBlocks = await fetchBlockChildren(colorPageId, notionKey);
+      const cLines = await collectTextRecursively(cBlocks, notionKey);
+      if (cLines.length > 0) {
+        sections.push(`【Color｜${colorTitle}】\n${cLines.join('\n\n')}`);
+      }
+    }
+    if (tonePage) {
+      const tBlocks = await fetchBlockChildren(String(tonePage.id || ''), notionKey);
+      const tLines = await collectTextRecursively(tBlocks, notionKey);
+      if (tLines.length > 0) {
+        sections.push(`【Tone｜T${toneNum}（${notionPos}）】\n${tLines.join('\n\n')}`);
+      }
+    }
+
+    return {
+      ok: true,
+      found: Boolean(colorPage || tonePage),
+      title: `${labelZh} ${dir} · ${colorTitle}（T${toneNum} / B${baseNum}）`,
+      tagline: '',
+      properties,
+      content: sections.join('\n\n────────\n\n').trim(),
+      pageId: colorPageId,
+      toggleBlockId: '',
+    };
+  }
+
+  return null;
+}
+
 async function handleZenModeGet(value: string, notionKey: string) {
   const blocks = await fetchBlockChildren(ROOT_PAGE_ID, notionKey);
   if (blocks.length === 0) {
@@ -813,6 +960,16 @@ Deno.serve(async (req) => {
       if (category === 'Zen HD Mode') {
         const res = await handleZenModeGet(value, notionKey);
         return jsonRes(res);
+      }
+
+      if (category === 'Concept') {
+        const res = await handleRootToggleGet(value, notionKey);
+        return jsonRes(res);
+      }
+
+      if (category === 'Variables') {
+        const vRes = await handleVariablesGet(value, notionKey);
+        if (vRes) return jsonRes(vRes);
       }
 
       const dbId = CATEGORY_DB_MAP[category];
@@ -984,7 +1141,7 @@ Deno.serve(async (req) => {
 
       // 2. 已有 pageId 但尚未有「解說(自學手冊)」折疊區塊：建立該折疊區塊並填入段落
       if (targetPageId) {
-        const toggleTitle = category === 'Zen HD Mode' ? value : '解說(自學手冊)';
+        const toggleTitle = category === 'Zen HD Mode' || category === 'Concept' ? value : '解說(自學手冊)';
         const res = await fetch(`https://api.notion.com/v1/blocks/${targetPageId}/children`, {
           method: 'PATCH',
           headers: notionHeaders(notionKey),
