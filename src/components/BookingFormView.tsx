@@ -489,7 +489,7 @@ export function BookingFormView({
         className={`accordion-card ${activeStep === 1 ? 'accordion-card--open' : ''}`}
       >
         <button type="button" className="accordion-head" onClick={() => toggleStep(1)}>
-          <span className="accordion-head__title">1. 選擇老師與日期</span>
+          <span className="accordion-head__title">1. 選老師與日期</span>
           <span className={`accordion-head__val ${teacherId && date ? '' : 'accordion-head__val--empty'}`}>
             {step1Summary || '尚未選擇'} {activeStep === 1 ? '▾' : '▸'}
           </span>
@@ -548,7 +548,7 @@ export function BookingFormView({
       >
         <button type="button" className="accordion-head" onClick={() => toggleStep(2)}>
           <span className="accordion-head__title">
-            2. 選擇可預約時段{teacherId && date ? `（剩 ${availableSlots.length} 組）` : ''}
+            2. 選時段{teacherId && date ? `（剩 ${availableSlots.length} 組）` : ''}
           </span>
           <span className={`accordion-head__val ${selectedSlot ? '' : 'accordion-head__val--empty'}`}>
             {selectedSlot ? `${selectedSlot.startLabel}–${selectedSlot.endLabel}` : '尚未選擇'}{' '}
@@ -558,9 +558,9 @@ export function BookingFormView({
         {activeStep === 2 && (
           <div className="accordion-body">
             {!teacherId || !date ? (
-              <div className="empty-box">請先在「1. 選擇老師與日期」挑選老師與日期。</div>
+              <div className="empty-box">請先在「1. 選老師與日期」挑選老師與日期。</div>
             ) : availableSlots.length === 0 ? (
-              <div className="empty-box">此日期所有時段皆已約滿，請切換其他日期或老師。</div>
+              <div className="empty-box">此日期所有時段皆已約滿，請換其他日期或選另一位老師。</div>
             ) : (
               <div className="slot-grid">
                 {availableSlots.map((slot) => (
@@ -590,7 +590,7 @@ export function BookingFormView({
         className={`accordion-card ${activeStep === 3 ? 'accordion-card--open' : ''}`}
       >
         <button type="button" className="accordion-head" onClick={() => toggleStep(3)}>
-          <span className="accordion-head__title">3. 選擇服務項目</span>
+          <span className="accordion-head__title">3. 選服務</span>
           <span className={`accordion-head__val ${selectedService ? '' : 'accordion-head__val--empty'}`}>
             {selectedService
               ? `${selectedService.label} NT$${selectedService.price}`
@@ -650,7 +650,7 @@ export function BookingFormView({
         className={`accordion-card ${activeStep === 4 ? 'accordion-card--open' : ''}`}
       >
         <button type="button" className="accordion-head" onClick={() => toggleStep(4)}>
-          <span className="accordion-head__title">4. 個人與出生資料</span>
+          <span className="accordion-head__title">4. 關於我</span>
           <span className={`accordion-head__val ${nickname.trim() ? '' : 'accordion-head__val--empty'}`}>
             {nickname.trim() ? `${nickname.trim()}${birthDate ? ` · ${birthDate}` : ''}` : '尚未填寫'}{' '}
             {activeStep === 4 ? '▾' : '▸'}
@@ -877,7 +877,7 @@ export function BookingFormView({
             </strong>
           </li>
           <li>
-            <span>4. 個人與出生</span>
+            <span>4. 個人資訊</span>
             <strong className={nickname.trim() ? '' : 'text-warn'}>
               {nickname.trim()
                 ? `${nickname.trim()}${phone.trim() ? ` / ${phone.trim()}` : ''}${
