@@ -37,11 +37,13 @@ function loadBodyGraphSvg(): Promise<string> {
 
 export function BodyGraph2DChart({
   derived,
+  showArrows = true,
   showArrowValues = true,
   className = '',
   svgRef,
 }: {
   derived: DerivedBodygraphProps;
+  showArrows?: boolean;
   showArrowValues?: boolean;
   className?: string;
   svgRef?: React.MutableRefObject<SVGSVGElement | null>;
@@ -69,11 +71,12 @@ export function BodyGraph2DChart({
     if (!root) return;
     if (svgRef) svgRef.current = root;
 
+    const rootStyles = window.getComputedStyle(document.documentElement);
     const designColor = '#ff8800'; // 設計側與定義中心同用 #ff8800
     const personalityColor = '#1e293b'; // 個性側深墨色
     const undefCenterColor = '#fffaf5';
-    const circleDefColor = '#f2ba79';
-    const circleUndefColor = '#f2ba79';
+    const circleDefColor = rootStyles.getPropertyValue('--wb-gate-circle-defined').trim() || '#f9e0be';
+    const circleUndefColor = rootStyles.getPropertyValue('--wb-gate-circle-undefined').trim() || '#f2ba79';
 
     // 1. 重置九中心與 64 閘門
     Object.values(CENTER_ID_TO_SVG_ID).forEach((svgId) => {
@@ -147,13 +150,22 @@ export function BodyGraph2DChart({
       }
     });
 
-    // 4. 四箭頭與 CTB 數值（水平置中於箭頭正下方）
+    // 4. 四箭頭（放大 1.5 倍，曼陀羅內傳入 showArrows=false 則完全隱藏）與 CTB 數值
+    if (!showArrows) return;
+
     const ARROW_SHIFT_Y = 18;
+    const ARROW_SCALE = 1.5;
+    const ARROW_ORIGIN: Record<'tl' | 'bl' | 'tr' | 'br', [number, number]> = {
+      tl: [28.92, 41.1],
+      bl: [28.92, 67.8],
+      tr: [158.02, 39.6],
+      br: [158.2, 67.9],
+    };
     const ARROW_TEXT_ANCHOR: Record<'tl' | 'bl' | 'tr' | 'br', [number, number]> = {
-      tl: [28.92, 51.8 + ARROW_SHIFT_Y],
-      bl: [28.92, 78.6 + ARROW_SHIFT_Y],
-      tr: [158.02, 50.4 + ARROW_SHIFT_Y],
-      br: [158.2, 78.6 + ARROW_SHIFT_Y],
+      tl: [28.92, 54.6 + ARROW_SHIFT_Y],
+      bl: [28.92, 81.4 + ARROW_SHIFT_Y],
+      tr: [158.02, 53.2 + ARROW_SHIFT_Y],
+      br: [158.2, 81.4 + ARROW_SHIFT_Y],
     };
 
     derived.variables.forEach((v) => {
@@ -163,9 +175,11 @@ export function BodyGraph2DChart({
       const textTone = root.querySelector<SVGElement>(`#text-${v.position}-tone`);
       const textBase = root.querySelector<SVGElement>(`#text-${v.position}-base`);
       const arrowFill = v.side === 'design' ? designColor : personalityColor;
+      const [ox, oy] = ARROW_ORIGIN[v.position];
+      const arrowTransform = `translate(${ox}, ${oy + ARROW_SHIFT_Y}) scale(${ARROW_SCALE}) translate(${-ox}, ${-oy})`;
 
       if (arrowLeft) {
-        arrowLeft.setAttribute('transform', `translate(0, ${ARROW_SHIFT_Y})`);
+        arrowLeft.setAttribute('transform', arrowTransform);
         arrowLeft.style.display = v.isLeft ? 'block' : 'none';
         arrowLeft.style.visibility = 'visible';
         arrowLeft.style.opacity = '1';
@@ -174,7 +188,7 @@ export function BodyGraph2DChart({
         });
       }
       if (arrowRight) {
-        arrowRight.setAttribute('transform', `translate(0, ${ARROW_SHIFT_Y})`);
+        arrowRight.setAttribute('transform', arrowTransform);
         arrowRight.style.display = v.isLeft ? 'none' : 'block';
         arrowRight.style.visibility = 'visible';
         arrowRight.style.opacity = '1';
@@ -196,7 +210,7 @@ export function BodyGraph2DChart({
         textColor.setAttribute('x', String(ax));
         textColor.setAttribute('y', String(ay));
         textColor.setAttribute('text-anchor', 'middle');
-        textColor.style.fontSize = '8px';
+        textColor.style.fontSize = '8.5px';
         textColor.style.fontWeight = '700';
         textColor.style.fill = arrowFill;
         textColor.textContent = `${v.color}.${v.tone}.${v.base}`;
@@ -204,7 +218,7 @@ export function BodyGraph2DChart({
         textColor.style.visibility = showArrowValues ? 'visible' : 'hidden';
       }
     });
-  }, [svgMarkup, derived, showArrowValues, svgRef]);
+  }, [svgMarkup, derived, showArrows, showArrowValues, svgRef]);
 
   return (
     <div

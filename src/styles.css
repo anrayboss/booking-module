@@ -25,6 +25,10 @@
   --landing-bg-edge: #130502;
   --landing-ink: #f5e8d6;
   --landing-glow: #ffbe78;
+
+  /* 2D 人類圖閘門圈圈色碼（方便隨時微調） */
+  --wb-gate-circle-defined: #f9e0be;
+  --wb-gate-circle-undefined: #f2ba79;
 }
 
 * {
@@ -1200,7 +1204,7 @@ input[type='radio'] {
 
 .wb-bodygraph-grid {
   display: grid;
-  grid-template-columns: 62px 1fr 62px;
+  grid-template-columns: 74px 1fr 74px;
   align-items: center;
   gap: 4px;
 }
@@ -1293,4 +1297,44 @@ input[type='radio'] {
 
 .wb-props-list {
   margin-top: 14px !important;
+}
+
+/* 虛線凱龍／莉莉絲獨立切換按鈕（本命圖兩側＋曼陀羅底部） */
+.wb-extra-planet-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+  margin-top: 4px;
+  padding: 3px 5px;
+  border-radius: 6px;
+  border: 1px dashed currentColor;
+  background: transparent;
+  color: inherit;
+  opacity: 0.56;
+  font-size: 11px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: opacity 0.2s ease, background 0.2s ease, border-style 0.2s ease;
+}
+
+.wb-extra-planet-btn--on {
+  opacity: 1;
+  border-style: solid;
+  background: rgba(255, 136, 0, 0.1);
+}
+
+.wb-mandala-toggles {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.wb-extra-planet-btn--pill {
+  padding: 5px 12px;
+  border-radius: 9999px;
+  font-size: 12px;
+  color: #4a2c1c;
+  gap: 5px;
 }

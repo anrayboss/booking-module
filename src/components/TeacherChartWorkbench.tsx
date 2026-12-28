@@ -44,10 +44,11 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
   const geoInit = useMemo(() => resolveCityGeo(booking.birthInfo.birthCity), [booking.birthInfo.birthCity]);
   const [ianaTz, setIanaTz] = useState<string>(geoInit.record.tz);
   const [tab, setTab] = useState<ChartTab>('bodygraph');
+  const [showChiron, setShowChiron] = useState(false);
+  const [showLilith, setShowLilith] = useState(false);
   const [loading, setLoading] = useState(true);
   const [calcErr, setCalcErr] = useState('');
   const [ephem, setEphem] = useState<Ephemeris30Result | null>(null);
-  const [derived, setDerived] = useState<DerivedBodygraphProps | null>(null);
 
   const noteStorageKey = `hd_teacher_note_${booking.id}`;
   const [notes, setNotes] = useState<string>(() => {
@@ -76,14 +77,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
     computeEphemeris30Direct(utcInfo.utcDate, geoInit.record.lat, geoInit.record.lng)
       .then((res) => {
         if (!alive) return;
-        const d = analyzeBodygraph(
-          res.design,
-          res.personality,
-          1,
-          { nodes: true, chiron: false, lilith: false, angles: false }
-        );
         setEphem(res);
-        setDerived(d);
       })
       .catch((err) => {
         if (alive) setCalcErr(err instanceof Error ? err.message : '星曆計算失敗');
@@ -95,6 +89,17 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
       alive = false;
     };
   }, [utcInfo.utcDate, geoInit.record.lat, geoInit.record.lng]);
+
+  // 凱龍開啟時計入人體圖定義與曼陀羅放射填色；莉莉絲不計入人體圖
+  const derived = useMemo(() => {
+    if (!ephem) return null;
+    return analyzeBodygraph(ephem.design, ephem.personality, 1, {
+      nodes: true,
+      chiron: showChiron,
+      lilith: false,
+      angles: false,
+    });
+  }, [ephem, showChiron]);
 
   const handleNoteChange = (val: string) => {
     setNotes(val);
@@ -214,9 +219,9 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
           <div className="wb-stage">
             <div className={tab === 'bodygraph' ? 'wb-pane--show' : 'wb-pane--hidden'}>
               <div className="wb-bodygraph-grid">
-                {/* 左欄：無意識（Design）13 星體 */}
+                {/* 左欄：無意識/設計 13 星體 ＋ 虛線凱龍／莉莉絲獨立開關 */}
                 <div className="wb-planet-col wb-planet-col--design">
-                  <div className="wb-planet-head">Design</div>
+                  <div className="wb-planet-head">無意識/設計</div>
                   {PLANET_ORDER_CORE.map((k) => {
                     const a = ephem.design[k];
                     return (
@@ -230,16 +235,42 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                       </div>
                     );
                   })}
+                  <button
+                    type="button"
+                    className={`wb-extra-planet-btn ${showChiron ? 'wb-extra-planet-btn--on' : ''}`}
+                    onClick={() => setShowChiron((v) => !v)}
+                    title="切換顯示凱龍（兩側連動並計入人體圖）"
+                  >
+                    <span className="wb-planet-sym">
+                      <PlanetGlyphIcon body="Chiron" size={12} strokeWidth={1.35} />
+                    </span>
+                    <span className="wb-planet-val">
+                      {showChiron ? `${ephem.design.Chiron.gate}.${ephem.design.Chiron.line}` : '凱龍'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`wb-extra-planet-btn ${showLilith ? 'wb-extra-planet-btn--on' : ''}`}
+                    onClick={() => setShowLilith((v) => !v)}
+                    title="切換顯示莉莉絲（兩側連動，僅顯示符號與爻線）"
+                  >
+                    <span className="wb-planet-sym">
+                      <PlanetGlyphIcon body="Lilith" size={12} strokeWidth={1.35} />
+                    </span>
+                    <span className="wb-planet-val">
+                      {showLilith ? `${ephem.design.Lilith.gate}.${ephem.design.Lilith.line}` : '莉莉絲'}
+                    </span>
+                  </button>
                 </div>
 
-                {/* 中央：2D 本命人體圖（含四箭頭＋CTB 數值） */}
+                {/* 中央：2D 本命人體圖（含放大 1.5x 四箭頭＋CTB 數值） */}
                 <div className="wb-bodygraph-center">
-                  <BodyGraph2DChart derived={derived} showArrowValues svgRef={bodygraphSvgRef} />
+                  <BodyGraph2DChart derived={derived} showArrows showArrowValues svgRef={bodygraphSvgRef} />
                 </div>
 
-                {/* 右欄：意識（Personality）13 星體 */}
+                {/* 右欄：意識/個性 13 星體 ＋ 虛線凱龍／莉莉絲獨立開關 */}
                 <div className="wb-planet-col wb-planet-col--personality">
-                  <div className="wb-planet-head">Personality</div>
+                  <div className="wb-planet-head">意識/個性</div>
                   {PLANET_ORDER_CORE.map((k) => {
                     const a = ephem.personality[k];
                     return (
@@ -253,6 +284,32 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                       </div>
                     );
                   })}
+                  <button
+                    type="button"
+                    className={`wb-extra-planet-btn ${showChiron ? 'wb-extra-planet-btn--on' : ''}`}
+                    onClick={() => setShowChiron((v) => !v)}
+                    title="切換顯示凱龍（兩側連動並計入人體圖）"
+                  >
+                    <span className="wb-planet-val">
+                      {showChiron ? `${ephem.personality.Chiron.gate}.${ephem.personality.Chiron.line}` : '凱龍'}
+                    </span>
+                    <span className="wb-planet-sym">
+                      <PlanetGlyphIcon body="Chiron" size={12} strokeWidth={1.35} />
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`wb-extra-planet-btn ${showLilith ? 'wb-extra-planet-btn--on' : ''}`}
+                    onClick={() => setShowLilith((v) => !v)}
+                    title="切換顯示莉莉絲（兩側連動，僅顯示符號與爻線）"
+                  >
+                    <span className="wb-planet-val">
+                      {showLilith ? `${ephem.personality.Lilith.gate}.${ephem.personality.Lilith.line}` : '莉莉絲'}
+                    </span>
+                    <span className="wb-planet-sym">
+                      <PlanetGlyphIcon body="Lilith" size={12} strokeWidth={1.35} />
+                    </span>
+                  </button>
                 </div>
               </div>
             </div>
@@ -262,9 +319,30 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                 derived={derived}
                 design={ephem.design}
                 personality={ephem.personality}
+                showChiron={showChiron}
+                showLilith={showLilith}
                 mandalaSvgRef={mandalaSvgRef}
                 coreSvgRef={mandalaCoreSvgRef}
               />
+              {/* 曼陀羅頁籤專屬虛線凱龍／莉莉絲開關（與本命圖同步連動） */}
+              <div className="wb-mandala-toggles">
+                <button
+                  type="button"
+                  className={`wb-extra-planet-btn wb-extra-planet-btn--pill ${showChiron ? 'wb-extra-planet-btn--on' : ''}`}
+                  onClick={() => setShowChiron((v) => !v)}
+                >
+                  <PlanetGlyphIcon body="Chiron" size={12} strokeWidth={1.35} />
+                  <span>凱龍{showChiron ? '（已開啟）' : ''}</span>
+                </button>
+                <button
+                  type="button"
+                  className={`wb-extra-planet-btn wb-extra-planet-btn--pill ${showLilith ? 'wb-extra-planet-btn--on' : ''}`}
+                  onClick={() => setShowLilith((v) => !v)}
+                >
+                  <PlanetGlyphIcon body="Lilith" size={12} strokeWidth={1.35} />
+                  <span>莉莉絲{showLilith ? '（已開啟）' : ''}</span>
+                </button>
+              </div>
             </div>
           </div>
 

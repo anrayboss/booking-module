@@ -77,12 +77,16 @@ export function BasicMandala2DChart({
   derived,
   design,
   personality,
+  showChiron = false,
+  showLilith = false,
   mandalaSvgRef,
   coreSvgRef,
 }: {
   derived: DerivedBodygraphProps;
   design: Record<CelestialBodyKey, PlanetaryActivation>;
   personality: Record<CelestialBodyKey, PlanetaryActivation>;
+  showChiron?: boolean;
+  showLilith?: boolean;
   mandalaSvgRef?: React.MutableRefObject<SVGSVGElement | null>;
   coreSvgRef?: React.MutableRefObject<SVGSVGElement | null>;
 }) {
@@ -95,7 +99,12 @@ export function BasicMandala2DChart({
   const { activeLineMap, gatePlanetsMap } = useMemo(() => {
     const lineMap = new Map<string, { d: boolean; p: boolean }>();
     const byGate = new Map<number, Array<{ body: CelestialBodyKey; sym: string; side: 'd' | 'p' }>>();
-    const bodies = getMandalaPlanetList({ nodes: true, chiron: false, lilith: false, angles: false });
+    const bodies = getMandalaPlanetList({
+      nodes: true,
+      chiron: showChiron,
+      lilith: showLilith,
+      angles: false,
+    });
 
     for (const body of bodies) {
       const sym = PLANET_SYMBOLS[body];
@@ -121,8 +130,9 @@ export function BasicMandala2DChart({
       }
     }
     return { activeLineMap: lineMap, gatePlanetsMap: byGate };
-  }, [design, personality]);
+  }, [design, personality, showChiron, showLilith]);
 
+  // 凱龍已計入 derived.activeGates 故同步放射填滿；莉莉絲不計入 activeGates，只秀符號與 6 爻色塊
   const activeGateSet = useMemo(() => new Set(derived.activeGates), [derived.activeGates]);
 
   return (
@@ -344,9 +354,9 @@ export function BasicMandala2DChart({
         })}
       </svg>
 
-      {/* 正中央內嵌 2D 人體圖 */}
+      {/* 正中央內嵌 2D 人體圖（曼陀羅內不顯示四箭頭） */}
       <div className="wb-mandala-core">
-        <BodyGraph2DChart derived={derived} showArrowValues={false} svgRef={coreSvgRef} />
+        <BodyGraph2DChart derived={derived} showArrows={false} showArrowValues={false} svgRef={coreSvgRef} />
       </div>
     </div>
   );
