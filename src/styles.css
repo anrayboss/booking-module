@@ -187,7 +187,7 @@ body {
 .seg-btn--active {
   background: var(--primary-soft);
   border-color: var(--primary);
-  color: var(--primary);
+  color: var(--text);
 }
 
 .seg-btn--ok {
@@ -323,6 +323,13 @@ body {
   font-size: 17.5px;
   font-weight: 600;
   cursor: pointer;
+}
+
+.checkbox-row input[type='checkbox'],
+.radio-card input[type='radio'],
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: var(--primary);
 }
 
 .checkbox-row input[type='checkbox'] {
