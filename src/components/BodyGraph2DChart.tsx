@@ -69,11 +69,11 @@ export function BodyGraph2DChart({
     if (!root) return;
     if (svgRef) svgRef.current = root;
 
-    const designColor = '#c84b31'; // 設計側暖赤琥珀紅
+    const designColor = '#ff8800'; // 設計側與定義中心同用 #ff8800
     const personalityColor = '#1e293b'; // 個性側深墨色
     const undefCenterColor = '#fffaf5';
-    const circleDefColor = '#fff7eb';
-    const circleUndefColor = '#e2d4c4';
+    const circleDefColor = '#f2ba79';
+    const circleUndefColor = '#f2ba79';
 
     // 1. 重置九中心與 64 閘門
     Object.values(CENTER_ID_TO_SVG_ID).forEach((svgId) => {
@@ -105,11 +105,11 @@ export function BodyGraph2DChart({
       el.style.visibility = 'hidden';
     });
 
-    // 2. 著色已定義中心
+    // 2. 著色已定義中心（同無意識色 #ff8800）
     const definedSet = new Set(derived.definedCenters);
     derived.definedCenters.forEach((centerId) => {
       const el = root.querySelector<SVGElement>(`#${CENTER_ID_TO_SVG_ID[centerId]}`);
-      if (el) el.style.fill = '#d97706';
+      if (el) el.style.fill = designColor;
     });
 
     // 3. 著色啟動閘門與圓圈

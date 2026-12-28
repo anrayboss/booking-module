@@ -10,10 +10,10 @@ import {
   analyzeBodygraph,
   DerivedBodygraphProps,
   PLANET_ORDER_CORE,
-  PLANET_SYMBOLS,
 } from '../engine/hdCalculator';
 import { BodyGraph2DChart } from './BodyGraph2DChart';
 import { BasicMandala2DChart } from './BasicMandala2DChart';
+import { PlanetGlyphIcon } from './PlanetGlyph';
 import { compositeMandalaToPngBlob, svgElementToPngBlob } from '../utils/svgToPng';
 import { IS_SUPABASE_CONFIGURED, supabase } from '../services/supabaseClient';
 
@@ -221,7 +221,9 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                     const a = ephem.design[k];
                     return (
                       <div key={`d-${k}`} className="wb-planet-row">
-                        <span className="wb-planet-sym">{PLANET_SYMBOLS[k]}</span>
+                        <span className="wb-planet-sym">
+                          <PlanetGlyphIcon body={k} size={13} strokeWidth={1.35} />
+                        </span>
                         <span className="wb-planet-val">
                           {a.gate}.{a.line}
                         </span>
@@ -245,7 +247,9 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                         <span className="wb-planet-val">
                           {a.gate}.{a.line}
                         </span>
-                        <span className="wb-planet-sym">{PLANET_SYMBOLS[k]}</span>
+                        <span className="wb-planet-sym">
+                          <PlanetGlyphIcon body={k} size={13} strokeWidth={1.35} />
+                        </span>
                       </div>
                     );
                   })}

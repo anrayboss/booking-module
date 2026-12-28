@@ -9,6 +9,7 @@ import {
   PlanetaryActivation,
 } from '../engine/hdCalculator';
 import { BodyGraph2DChart } from './BodyGraph2DChart';
+import { PLANET_GLYPH_PATHS } from './PlanetGlyph';
 
 const ANGLE_SUP_MAP: Partial<Record<CelestialBodyKey, [string, string]>> = {
   ASC: ['A', 'SC'],
@@ -85,7 +86,7 @@ export function BasicMandala2DChart({
   mandalaSvgRef?: React.MutableRefObject<SVGSVGElement | null>;
   coreSvgRef?: React.MutableRefObject<SVGSVGElement | null>;
 }) {
-  const designColor = '#c84b31';
+  const designColor = '#ff8800';
   const personalityColor = '#1e293b';
   const bothColor = '#7c2d12';
   const strokeColor = '#4a2c1c';
@@ -135,18 +136,19 @@ export function BasicMandala2DChart({
         role="img"
         aria-label="基礎版 2D 人類設計曼陀羅"
       >
+        <defs>
+          {/* 中央實心暖白漸層遮罩圓：讓放射狀閘門填色自然藏入中央白色實心圓底下 */}
+          <radialGradient id="wb-mandala-center-fade" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="#fffaf5" stopOpacity="1" />
+            <stop offset="68%" stopColor="#fffaf5" stopOpacity="1" />
+            <stop offset="100%" stopColor="#fffaf5" stopOpacity="0" />
+          </radialGradient>
+        </defs>
+
         {/* 暖白紙底圓 */}
         <circle cx={CX} cy={CY} r={R_LINE_BAND_INNER} fill="#fffaf5" />
 
-        {/* 1. 內圈 64 條輕量放射格線 */}
-        {MANDALA_GATES.map((gate) => {
-          const a = gate.angleRad + SECTOR_RAD / 2;
-          const [x1, y1] = polar(R_INNER_RING, a);
-          const [x2, y2] = polar(R_ZODIAC_INNER, a);
-          return <line key={`ir-${gate.gate}`} x1={x1} y1={y1} x2={x2} y2={y2} stroke={softStroke} strokeWidth={0.75} />;
-        })}
-
-        {/* 2. 定義閘門淡暖橘底 */}
+        {/* 1. 有星體的閘門放射狀填色（自圓心放射至閘門外緣，維持原淡暖橘色） */}
         {MANDALA_GATES.map((gate) => {
           if (!activeGateSet.has(gate.gate)) return null;
           const a0 = gate.angleRad - SECTOR_RAD / 2;
@@ -154,10 +156,21 @@ export function BasicMandala2DChart({
           return (
             <path
               key={`gb-${gate.gate}`}
-              d={describeArcWedge(R_GATE_INNER, R_LINE_BAND_INNER, a0, a1)}
+              d={describeArcWedge(0, R_LINE_BAND_INNER, a0, a1)}
               fill="rgba(217, 119, 6, 0.16)"
             />
           );
+        })}
+
+        {/* 1.5 中央白色漸層實心圓：將放射填色自然藏入中央圓底下，襯托人體圖 */}
+        <circle cx={CX} cy={CY} r={245} fill="url(#wb-mandala-center-fade)" />
+
+        {/* 2. 內圈 64 條輕量放射格線 */}
+        {MANDALA_GATES.map((gate) => {
+          const a = gate.angleRad + SECTOR_RAD / 2;
+          const [x1, y1] = polar(R_INNER_RING, a);
+          const [x2, y2] = polar(R_ZODIAC_INNER, a);
+          return <line key={`ir-${gate.gate}`} x1={x1} y1={y1} x2={x2} y2={y2} stroke={softStroke} strokeWidth={0.75} />;
         })}
 
         {/* 3. 6 爻細環定義色塊 */}
@@ -261,6 +274,26 @@ export function BasicMandala2DChart({
                     {angleSup[1]}
                   </tspan>
                 </text>
+              );
+            }
+            const glyph = PLANET_GLYPH_PATHS[entry.body];
+            if (glyph) {
+              const s = 1.28 * shrink;
+              return (
+                <g
+                  key={`ps-${gate.gate}-${entry.side}-${entry.body}-${idx}`}
+                  transform={`translate(${px}, ${py}) scale(${s.toFixed(3)})`}
+                >
+                  <path
+                    d={glyph.d}
+                    stroke={fill}
+                    strokeWidth={1.35}
+                    fill="none"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  {glyph.dot && <circle cx={glyph.dot[0]} cy={glyph.dot[1]} r={1.15} fill={fill} />}
+                </g>
               );
             }
             return (
