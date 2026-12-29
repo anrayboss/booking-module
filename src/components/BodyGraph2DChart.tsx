@@ -125,6 +125,12 @@ export function BodyGraph2DChart({
     if (!root) return;
     if (svgRef) svgRef.current = root;
 
+    // 獨立 2D 本命圖四周預留光暈安全邊距，避免脾臟／情緒／頂輪／根部中心發光被 SVG 裁切
+    if (showArrows) {
+      root.setAttribute('viewBox', '-14 -10 228.167 367.237');
+    }
+    root.style.overflow = 'visible';
+
     const rootStyles = window.getComputedStyle(document.documentElement);
     const designColor = '#ffa946'; // 設計側與定義中心同用無意識色 #ffa946
     const personalityColor = '#1e293b'; // 個性側深墨色
@@ -280,7 +286,7 @@ export function BodyGraph2DChart({
     });
   }, [svgMarkup, derived, showArrows, showArrowValues, svgRef]);
 
-  // Hover／長按通道時，僅以金色發光特效強調選中範圍（通道／電路／迴路），不自動開卡；點擊才展開資訊卡
+  // Hover／長按通道時，以發光特效強調完整選中範圍（通道／電路／迴路，含未定義閘門），不自動開卡；點擊才展開資訊卡
   useEffect(() => {
     const container = containerRef.current;
     if (!container || !svgMarkup) return;
@@ -295,6 +301,14 @@ export function BodyGraph2DChart({
       const elD = root.querySelector<SVGElement>(`#gate-${i}-design`);
       const elP = root.querySelector<SVGElement>(`#gate-${i}-personality`);
       const active = hlGates.has(i);
+      const st = derived.gateStatus[i];
+      const isDefined = Boolean(st?.d || st?.p);
+      // 未定義閘門預設為 transparent，不會產生 drop-shadow；高亮時暫填實心底色讓整條通道／電路／迴路都能完整發光
+      if (!isDefined) {
+        const undefFill = active ? '#fffaf5' : COVERING_GATES.has(i) ? '#fffaf5' : 'transparent';
+        if (elD) elD.style.fill = undefFill;
+        if (elP) elP.style.fill = undefFill;
+      }
       const filterVal = active ? glowFilter : '';
       if (elD) elD.style.filter = filterVal;
       if (elP) elP.style.filter = filterVal;
@@ -308,7 +322,7 @@ export function BodyGraph2DChart({
           : '';
       }
     });
-  }, [svgMarkup, hoverHighlight]);
+  }, [svgMarkup, hoverHighlight, derived]);
 
   const resolveChannelClickForGate = (
     g: number
