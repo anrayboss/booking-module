@@ -566,6 +566,27 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
     });
   };
 
+  const handleSaveJournal = async (journalText: string) => {
+    if (!activePopover) return;
+    if (!IS_SUPABASE_CONFIGURED || !supabase) {
+      throw new Error('本機模擬模式無法寫入 Notion');
+    }
+    const cacheKey = `${activePopover.category}::${activePopover.value}`;
+    const existing = cardCache[cacheKey];
+    if (!existing?.pageId) {
+      throw new Error('此卡片尚未對應到 Notion 頁面');
+    }
+    const { data, error } = await supabase.functions.invoke('hd-knowledge-card', {
+      body: {
+        action: 'save-journal',
+        pageId: existing.pageId,
+        journalText,
+      },
+    });
+    if (error) throw new Error(error.message || '寫入 Notion 失敗');
+    if (!data?.ok) throw new Error(data?.error || '寫入 Notion 失敗');
+  };
+
   const handleSaveProperty = async (propKey: string, propType: string, newValue: string) => {
     if (!activePopover) return;
     if (!IS_SUPABASE_CONFIGURED || !supabase) {
@@ -1089,6 +1110,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
               }}
               onSaveContent={handleSaveKnowledgeCard}
               onSaveProperty={handleSaveProperty}
+              onSaveJournal={handleSaveJournal}
               onNavigateRelation={handleNavigateRelation}
               onSwitchSiblingChannel={handleSwitchSiblingChannel}
             />

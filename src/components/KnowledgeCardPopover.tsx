@@ -80,6 +80,7 @@ interface KnowledgeCardPopoverProps {
   onClose: () => void;
   onSaveContent: (newContent: string) => Promise<void>;
   onSaveProperty: (propKey: string, propType: string, newValue: string) => Promise<void>;
+  onSaveJournal: (journalText: string) => Promise<void>;
   onNavigateRelation: (targetCategory: string, title: string) => void;
   onSwitchSiblingChannel?: (channelCode: string) => void;
 }
@@ -143,6 +144,7 @@ export function KnowledgeCardPopover({
   onClose,
   onSaveContent,
   onSaveProperty,
+  onSaveJournal,
   onNavigateRelation,
   onSwitchSiblingChannel,
 }: KnowledgeCardPopoverProps) {
@@ -152,10 +154,12 @@ export function KnowledgeCardPopover({
   const [saving, setSaving] = useState(false);
   const [saveMsg, setSaveMsg] = useState('');
 
-  // 每張卡片底部的「我的實驗/體驗」覺察日記（依客戶與卡片項目自動儲存於本機）
+  // 每張卡片底部的「我的實驗/體驗」覺察日記（自動暫存本機，可一鍵寫入 Notion Page Body 下方）
   const journalKey = `hd_exp_journal_${bookingId}_${target.category}_${target.value}`;
   const [journalText, setJournalText] = useState('');
   const [journalSaved, setJournalSaved] = useState(false);
+  const [savingJournal, setSavingJournal] = useState(false);
+  const [journalMsg, setJournalMsg] = useState('');
 
   // 行內屬性編輯狀態
   const [editingPropKey, setEditingPropKey] = useState<string | null>(null);
@@ -203,6 +207,7 @@ export function KnowledgeCardPopover({
     setEditingPropVal('');
     setPropErr('');
     setJournalSaved(false);
+    setJournalMsg('');
     try {
       setJournalText(localStorage.getItem(journalKey) || '');
     } catch {
@@ -213,10 +218,29 @@ export function KnowledgeCardPopover({
   const handleJournalChange = (val: string) => {
     setJournalText(val);
     setJournalSaved(true);
+    setJournalMsg('');
     try {
       localStorage.setItem(journalKey, val);
     } catch {
       // 忽略瀏覽器儲存空間例外
+    }
+  };
+
+  const handleSubmitJournal = async () => {
+    const trimmed = journalText.trim();
+    if (!trimmed) {
+      setJournalMsg('請先輸入要寫入 Notion 的實驗／體驗內容');
+      return;
+    }
+    setSavingJournal(true);
+    setJournalMsg('');
+    try {
+      await onSaveJournal(trimmed);
+      setJournalMsg('✔ 已寫入 Notion 頁面下方');
+    } catch (err) {
+      setJournalMsg(`✘ ${err instanceof Error ? err.message : '寫入 Notion 失敗'}`);
+    } finally {
+      setSavingJournal(false);
     }
   };
 
@@ -812,11 +836,11 @@ export function KnowledgeCardPopover({
             </p>
           )}
 
-          {/* 每張卡片最底部：覺察日記輸入框「我的實驗/體驗」 */}
+          {/* 每張卡片最底部：覺察日記輸入框「我的實驗/體驗」（支援寫入 Notion Page Body 下方） */}
           <div className="wb-card-journal">
             <label className="wb-card-journal__label">
               <span>我的實驗/體驗</span>
-              {journalSaved && <small className="wb-card-journal__hint">已自動儲存</small>}
+              {journalSaved && <small className="wb-card-journal__hint">已暫存本機</small>}
             </label>
             <textarea
               rows={3}
@@ -825,6 +849,22 @@ export function KnowledgeCardPopover({
               value={journalText}
               onChange={(e) => handleJournalChange(e.target.value)}
             />
+            <div className="wb-spotlight-editor-bar">
+              <button
+                type="button"
+                className="wb-spotlight-btn-primary"
+                disabled={savingJournal || !data?.pageId}
+                onClick={handleSubmitJournal}
+                title={data?.pageId ? '將此則實驗／體驗寫入該 Notion 頁面最下方' : '此卡片目前未對應 Notion 頁面'}
+              >
+                {savingJournal ? '寫入中…' : '寫入 Notion'}
+              </button>
+            </div>
+            {journalMsg && (
+              <p className={journalMsg.startsWith('✘') ? 'wb-spotlight-err' : 'wb-spotlight-ok'}>
+                {journalMsg}
+              </p>
+            )}
           </div>
         </div>
       </div>

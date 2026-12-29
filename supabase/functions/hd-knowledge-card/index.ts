@@ -32,6 +32,34 @@ const CATEGORY_DB_MAP: Record<string, string> = {
   Quadrant: '445ae6b5-9702-8119-9a60-ec73026aaa8b',
 };
 
+const UNCONSCIOUS_TONE_PAGE_ID = '327785d0-1fe3-4f71-9e2b-fa6101662f52';
+const CONSCIOUS_TONE_PAGE_ID = '5bb336dc-6b82-4cff-a556-aaaad5d5a5b6';
+
+async function fetchToneLabelFromPage(
+  pageId: string,
+  toneNum: number,
+  notionKey: string
+): Promise<string> {
+  try {
+    const res = await fetch(`https://api.notion.com/v1/pages/${pageId}`, {
+      headers: notionHeaders(notionKey),
+    });
+    if (!res.ok) return `T${toneNum}`;
+    const page = (await res.json()) as Record<string, unknown>;
+    const propName = toneNum <= 3 ? '左箭頭' : '右箭頭';
+    const raw = getPageTextProperty(page, propName);
+    if (!raw) return `T${toneNum}`;
+    const parts = raw
+      .split(/[；;\n]/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const matched = parts.find((p) => new RegExp(`^T${toneNum}\\b`, 'i').test(p));
+    return matched || `T${toneNum}`;
+  } catch {
+    return `T${toneNum}`;
+  }
+}
+
 const ARROW_LABEL_TO_NOTION_POS: Record<string, string> = {
   吸收: '左上',
   消化: '左上',
@@ -792,6 +820,10 @@ async function handleVariablesGet(value: string, notionKey: string) {
     const colorPage = posPages.find((p) => new RegExp(`^C${colorNum}\\b`, 'i').test(getPageTitle(p).trim()));
     const tonePage = posPages.find((p) => /^Tone\b/i.test(getPageTitle(p).trim()));
 
+    const isUnconsciousSide = notionPos === '左上' || notionPos === '左下';
+    const toneSourcePageId = isUnconsciousSide ? UNCONSCIOUS_TONE_PAGE_ID : CONSCIOUS_TONE_PAGE_ID;
+    const toneTag = await fetchToneLabelFromPage(toneSourcePageId, toneNum, notionKey);
+
     const colorPageId = colorPage ? String(colorPage.id || '') : '';
     const colorTitle = colorPage ? getPageTitle(colorPage).trim() : `C${colorNum}`;
     const properties = colorPage ? await extractPageProperties(colorPage, 'Variables', notionKey) : [];
@@ -808,14 +840,14 @@ async function handleVariablesGet(value: string, notionKey: string) {
       const tBlocks = await fetchBlockChildren(String(tonePage.id || ''), notionKey);
       const tLines = await collectTextRecursively(tBlocks, notionKey);
       if (tLines.length > 0) {
-        sections.push(`【Tone｜T${toneNum}（${notionPos}）】\n${tLines.join('\n\n')}`);
+        sections.push(`【Tone｜${toneTag}（${notionPos}）】\n${tLines.join('\n\n')}`);
       }
     }
 
     return {
       ok: true,
       found: Boolean(colorPage || tonePage),
-      title: `${labelZh} ${dir} · ${colorTitle}（T${toneNum} / B${baseNum}）`,
+      title: `${labelZh} ${dir} · ${colorTitle} · ${toneTag}`,
       tagline: '',
       properties,
       content: sections.join('\n\n────────\n\n').trim(),
@@ -905,7 +937,7 @@ Deno.serve(async (req) => {
     }
 
     const body = (await req.json()) as {
-      action?: 'get' | 'save' | 'save-property';
+      action?: 'get' | 'save' | 'save-property' | 'save-journal';
       category?: string;
       value?: string;
       pageId?: string;
@@ -914,9 +946,42 @@ Deno.serve(async (req) => {
       propKey?: string;
       propType?: string;
       propValue?: string;
+      journalText?: string;
     };
 
     const action = body.action || 'get';
+
+    // ==================== ACTION: SAVE-JOURNAL ====================
+    if (action === 'save-journal') {
+      const pageId = (body.pageId || '').trim();
+      const text = (body.journalText || '').trim();
+      if (!pageId || !text) {
+        return jsonRes({ ok: false, error: '缺少 Notion 頁面 ID 或覺察日記內容' }, 400);
+      }
+      const today = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+      const appendRes = await fetch(`https://api.notion.com/v1/blocks/${pageId}/children`, {
+        method: 'PATCH',
+        headers: notionHeaders(notionKey),
+        body: JSON.stringify({
+          children: [
+            { object: 'block', type: 'divider', divider: {} },
+            {
+              object: 'block',
+              type: 'heading_3',
+              heading_3: {
+                rich_text: [{ type: 'text', text: { content: `我的實驗/體驗（${today}）` } }],
+              },
+            },
+            ...toParagraphBlocks(text),
+          ],
+        }),
+      });
+      if (!appendRes.ok) {
+        const txt = await appendRes.text();
+        return jsonRes({ ok: false, error: `寫入 Notion 覺察日記失敗：${txt}` }, appendRes.status);
+      }
+      return jsonRes({ ok: true });
+    }
 
     // ==================== ACTION: SAVE-PROPERTY ====================
     if (action === 'save-property') {
