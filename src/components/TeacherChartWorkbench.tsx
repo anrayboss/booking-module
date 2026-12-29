@@ -40,7 +40,14 @@ import { compositeMandalaToPngBlob, svgElementToPngBlob } from '../utils/svgToPn
 import { IS_SUPABASE_CONFIGURED, supabase } from '../services/supabaseClient';
 
 type ChartTab = 'bodygraph' | 'mandala';
-type LayerGroupKey = 'view' | 'channelCard' | 'centerHover' | 'special' | 'channelType' | 'gateTheme';
+type LayerGroupKey =
+  | 'view'
+  | 'channelCard'
+  | 'centerHover'
+  | 'special'
+  | 'channelType'
+  | 'gateTheme'
+  | 'gkSiddhi';
 const DEFAULT_LAYER_GROUP_ORDER: LayerGroupKey[] = [
   'view',
   'channelCard',
@@ -48,8 +55,36 @@ const DEFAULT_LAYER_GROUP_ORDER: LayerGroupKey[] = [
   'special',
   'channelType',
   'gateTheme',
+  'gkSiddhi',
 ];
 const LAYER_GROUP_ORDER_STORAGE_KEY = 'hd_wb_layer_group_order_v1';
+
+const DEFAULT_PROP_ORDER = [
+  'Type',
+  'Profile',
+  'Authority',
+  'Definition',
+  'Incarnation Cross',
+  'Variables',
+  'Zen HD Mode',
+] as const;
+const PROP_ORDER_STORAGE_KEY = 'hd_wb_props_order_v1';
+
+function loadPropOrder(): string[] {
+  try {
+    const raw = localStorage.getItem(PROP_ORDER_STORAGE_KEY);
+    if (!raw) return [...DEFAULT_PROP_ORDER];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [...DEFAULT_PROP_ORDER];
+    const valid = parsed.filter((k): k is string =>
+      (DEFAULT_PROP_ORDER as readonly string[]).includes(k)
+    );
+    const missing = DEFAULT_PROP_ORDER.filter((k) => !valid.includes(k));
+    return [...valid, ...missing];
+  } catch {
+    return [...DEFAULT_PROP_ORDER];
+  }
+}
 
 function loadLayerGroupOrder(): LayerGroupKey[] {
   try {
@@ -140,7 +175,26 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
   const [layerGroupOrder, setLayerGroupOrder] = useState<LayerGroupKey[]>(loadLayerGroupOrder);
   const [draggingLayerGroup, setDraggingLayerGroup] = useState<LayerGroupKey | null>(null);
   const [dragOverLayerGroup, setDragOverLayerGroup] = useState<LayerGroupKey | null>(null);
+  const [propOrder, setPropOrder] = useState<string[]>(loadPropOrder);
+  const [draggingProp, setDraggingProp] = useState<string | null>(null);
+  const [dragOverProp, setDragOverProp] = useState<string | null>(null);
   const [activeLayerPreset, setActiveLayerPreset] = useState<{ id: LayerPresetId; color: string } | null>(null);
+
+  const handleReorderProp = (fromCat: string, toCat: string) => {
+    if (fromCat === toCat) return;
+    setPropOrder((prev) => {
+      const next = prev.filter((k) => k !== fromCat);
+      const targetIdx = next.indexOf(toCat);
+      if (targetIdx === -1) return prev;
+      next.splice(targetIdx, 0, fromCat);
+      try {
+        localStorage.setItem(PROP_ORDER_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // 忽略本機儲存限制
+      }
+      return next;
+    });
+  };
 
   const handleReorderLayerGroup = (fromKey: LayerGroupKey, toKey: LayerGroupKey) => {
     if (fromKey === toKey) return;
@@ -1337,6 +1391,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                   special: '特殊電路',
                   channelType: '通道類型',
                   gateTheme: '閘門主題',
+                  gkSiddhi: 'GK 悉地',
                 };
                 const items = LAYER_PRESETS.filter((p) => p.category === groupKey);
                 return (
@@ -1384,59 +1439,105 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
             </div>
           )}
 
-          {/* 英文原名人類設計屬性摘要（點擊值可展開 2D 聚光霧化 Notion 資訊卡） */}
+          {/* 英文原名人類設計屬性摘要（點擊標題可拖曳排序並記憶；點擊值展開 2D 聚光霧化 Notion 資訊卡） */}
           <ul className="confirm-summary__list wb-props-list">
-            {(
-              [
-                { category: 'Type', raw: derived.Type, display: spaceZhEn(derived.Type) },
+            {(() => {
+              const propMap: Record<
+                string,
                 {
+                  category: string;
+                  raw: string;
+                  display: string;
+                  multiValues?: Array<{ raw: string; display: string }>;
+                }
+              > = {
+                Type: { category: 'Type', raw: derived.Type, display: spaceZhEn(derived.Type) },
+                Profile: {
                   category: 'Profile',
                   raw: derived.Profile,
                   display: spaceZhEn(formatProfileDisplay(derived.Profile)),
                 },
-                {
+                Authority: {
                   category: 'Authority',
                   raw: derived.Authority,
                   display: spaceZhEn(derived.Authority),
                 },
-                {
+                Definition: {
                   category: 'Definition',
                   raw: derived.Definition,
                   display: spaceZhEn(derived.Definition),
                 },
-                {
+                'Incarnation Cross': {
                   category: 'Incarnation Cross',
                   raw: derived.CrossChinese || derived.CrossEnglish,
                   display: spaceZhEn(derived.CrossChinese || derived.CrossEnglish),
                 },
-                {
+                Variables: {
                   category: 'Variables',
                   raw: '',
                   display: '',
                   multiValues: getVariablesRows(derived),
                 },
-                { category: 'Zen HD Mode', raw: derived.Mode, display: spaceZhEn(derived.Mode) },
-              ] as Array<{
-                category: string;
-                raw: string;
-                display: string;
-                multiValues?: Array<{ raw: string; display: string }>;
-              }>
-            ).map((item) => {
+                'Zen HD Mode': {
+                  category: 'Zen HD Mode',
+                  raw: derived.Mode,
+                  display: spaceZhEn(derived.Mode),
+                },
+              };
+              return propOrder.map((cat) => propMap[cat]).filter(Boolean);
+            })().map((item) => {
               const hasLabelCard = Boolean(lookupHdLabelDictionary(item.category));
+              const isPropDragOver = dragOverProp === item.category && draggingProp !== item.category;
+              const labelDragProps = {
+                draggable: true,
+                onDragStart: (e: React.DragEvent) => {
+                  setDraggingProp(item.category);
+                  e.dataTransfer.effectAllowed = 'move';
+                  e.dataTransfer.setData('text/plain', item.category);
+                },
+                onDragEnd: () => {
+                  setDraggingProp(null);
+                  setDragOverProp(null);
+                },
+              };
               return (
-                <li key={item.category} className="wb-prop-item">
+                <li
+                  key={item.category}
+                  className={`wb-prop-item ${isPropDragOver ? 'wb-prop-item--dragover' : ''}`}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    if (draggingProp && draggingProp !== item.category) {
+                      setDragOverProp(item.category);
+                    }
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    const from = draggingProp || e.dataTransfer.getData('text/plain');
+                    if (from && (DEFAULT_PROP_ORDER as readonly string[]).includes(from)) {
+                      handleReorderProp(from, item.category);
+                    }
+                    setDraggingProp(null);
+                    setDragOverProp(null);
+                  }}
+                >
                   {hasLabelCard ? (
                     <button
                       type="button"
-                      className="wb-prop-label-btn"
+                      className="wb-prop-label-btn wb-prop-label--drag"
                       onClick={(e) => openLabelDictionaryCard(item.category, e.currentTarget)}
-                      title={`點擊檢視「${item.category}」概念說明`}
+                      title={`點擊檢視「${item.category}」概念說明／拖曳調整順序`}
+                      {...labelDragProps}
                     >
                       {item.category}
                     </button>
                   ) : (
-                    <span>{item.category}</span>
+                    <span
+                      className="wb-prop-label--drag"
+                      title="拖曳標題可調整屬性順序"
+                      {...labelDragProps}
+                    >
+                      {item.category}
+                    </span>
                   )}
                 {item.multiValues ? (
                   <div className="wb-prop-multi">

@@ -311,7 +311,7 @@ export function buildChannelDrawerItems(gateNum: number): DrawerMenuItem[] {
   ];
 }
 
-export type LayerPresetCategory = 'special' | 'channelType' | 'gateTheme';
+export type LayerPresetCategory = 'special' | 'channelType' | 'gateTheme' | 'gkSiddhi';
 
 export type LayerPresetId =
   | 'incarnation-cross'
@@ -390,26 +390,27 @@ export const LAYER_PRESETS: ReadonlyArray<LayerPresetDef> = [
     gates: [1, 2, 3, 8, 10, 12, 14, 20, 22, 23, 24, 25, 28, 34, 38, 39, 43, 51, 55, 57, 60, 61],
     circleFocus: true,
   },
+  // 4. GK 悉地（神聖本質三分法）
   {
     id: 'gk-wisdom',
-    category: 'gateTheme',
-    label: '三原力·智慧',
+    category: 'gkSiddhi',
+    label: '神聖本質·智慧',
     description: 'Gene Keys Wisdom (Truth) 21 個閘門',
     gates: [4, 11, 12, 17, 18, 20, 23, 24, 26, 31, 32, 33, 35, 43, 47, 56, 57, 61, 62, 63, 64],
     circleFocus: true,
   },
   {
     id: 'gk-love',
-    category: 'gateTheme',
-    label: '三原力·愛',
+    category: 'gkSiddhi',
+    label: '神聖本質·愛',
     description: 'Gene Keys Love 21 個閘門',
     gates: [2, 6, 7, 8, 10, 13, 15, 19, 22, 25, 27, 30, 36, 37, 41, 44, 46, 48, 49, 55, 58],
     circleFocus: true,
   },
   {
     id: 'gk-power',
-    category: 'gateTheme',
-    label: '三原力·力量',
+    category: 'gkSiddhi',
+    label: '神聖本質·力量',
     description: 'Gene Keys Power (Energy) 22 個閘門',
     gates: [1, 3, 5, 9, 14, 16, 21, 28, 29, 34, 38, 39, 40, 42, 45, 50, 51, 52, 53, 54, 59, 60],
     circleFocus: true,

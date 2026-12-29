@@ -1585,6 +1585,20 @@ input[type='radio'] {
   cursor: grabbing;
 }
 
+.wb-prop-item--dragover {
+  background: rgba(245, 232, 214, 0.08);
+  box-shadow: inset 0 2px 0 rgba(255, 190, 120, 0.72);
+  border-radius: 6px;
+}
+
+.wb-prop-label--drag {
+  cursor: grab;
+}
+
+.wb-prop-label--drag:active {
+  cursor: grabbing;
+}
+
 .wb-layer-chips {
   flex: 1 1 0;
   display: flex;
