@@ -36,7 +36,7 @@ function loadBodyGraphSvg(): Promise<string> {
 }
 
 export interface ChartElementClick {
-  category: 'Center' | 'Channel' | 'Gate' | 'Planet' | 'Variables' | 'Circuit' | 'Incarnation Cross' | 'Concept';
+  category: 'Center' | 'Channel' | 'Gate' | 'Planet' | 'Variables' | 'Circuit' | 'Incarnation Cross' | 'Concept' | 'Quadrant';
   value: string;
   displayValue: string;
   siblingChannels?: string[];

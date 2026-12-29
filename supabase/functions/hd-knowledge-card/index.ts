@@ -29,6 +29,7 @@ const CATEGORY_DB_MAP: Record<string, string> = {
   Gate: '30fc1e20-990d-412d-926a-1a9512209536',
   Planet: '7f4ec3b3-0389-4a4e-91d7-1d608ec554a8',
   Circuit: '444ae6b5-9702-8171-b2fe-e7dbf5a67224',
+  Quadrant: '445ae6b5-9702-8119-9a60-ec73026aaa8b',
 };
 
 const ARROW_LABEL_TO_NOTION_POS: Record<string, string> = {
@@ -321,6 +322,18 @@ async function extractPageProperties(
         group,
         editable: false,
         relations: circuitRefs,
+      };
+    }
+
+    // Gate 內的「象限」欄位也轉為可點擊跳轉至「四象限 Quadrants」卡片的膠囊
+    if (key === '象限' && val) {
+      return {
+        key,
+        propType: 'relation',
+        value: val,
+        group,
+        editable: false,
+        relations: [{ id: `quadrant-${val}`, title: val, targetCategory: 'Quadrant' }],
       };
     }
 

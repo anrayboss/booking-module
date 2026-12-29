@@ -54,16 +54,31 @@ const ZODIAC_RING: ReadonlyArray<{ name: string; path: string }> = [
 
 const CX = 500;
 const CY = 500;
-const R_HEX_CENTER = 452;
-const R_LINE_BAND_OUTER = 434;
-const R_LINE_BAND_INNER = 420;
-const R_GATE_INNER = 374;
-const R_ZODIAC_INNER = 324;
-const R_PLANET_START = 304;
-const R_PLANET_STEP = 20;
-const R_INNER_RING = 190;
+const R_HEX_CENTER = 470;
+const R_QUAD_OUTER = 442;
+const R_QUAD_INNER = 412;
+const R_LINE_BAND_OUTER = 412;
+const R_LINE_BAND_INNER = 398;
+const R_GATE_INNER = 356;
+const R_ZODIAC_INNER = 310;
+const R_PLANET_START = 290;
+const R_PLANET_STEP = 19;
+const R_INNER_RING = 186;
 const SECTOR_RAD = (Math.PI * 2) / 64;
 const LINE_RAD = SECTOR_RAD / 6;
+
+const QUADRANT_RING_META: ReadonlyArray<{
+  id: QuadrantId;
+  label: string;
+  notionValue: string;
+  fill: string;
+  textColor: string;
+}> = [
+  { id: 'initiation', label: 'I. 開創 Initiation', notionValue: 'I. 開創 Initiation', fill: 'rgba(180, 83, 9, 0.10)', textColor: '#92400e' },
+  { id: 'civilization', label: 'II. 文明 Civilization', notionValue: 'II. 文明 Civilization', fill: 'rgba(154, 52, 18, 0.10)', textColor: '#7c2d12' },
+  { id: 'duality', label: 'III. 二元 Duality', notionValue: 'III. 二元 Duality', fill: 'rgba(30, 58, 95, 0.10)', textColor: '#1e3a5f' },
+  { id: 'mutation', label: 'IV. 突變 Mutation', notionValue: 'IV. 突變 Mutation', fill: 'rgba(63, 98, 18, 0.10)', textColor: '#365314' },
+];
 
 const QUAD_NUM_COLOR: Record<QuadrantId, string> = {
   initiation: '#b45309',
@@ -278,9 +293,59 @@ export function BasicMandala2DChart({
         })}
 
         {/* 同心圓細邊線 */}
+        <circle cx={CX} cy={CY} r={R_QUAD_OUTER} fill="none" stroke={strokeColor} strokeWidth={1.1} />
+        <circle cx={CX} cy={CY} r={R_QUAD_INNER} fill="none" stroke={strokeColor} strokeWidth={1.1} />
         <circle cx={CX} cy={CY} r={R_LINE_BAND_INNER} fill="none" stroke={strokeColor} strokeWidth={1.1} />
         <circle cx={CX} cy={CY} r={R_GATE_INNER} fill="none" stroke={strokeColor} strokeWidth={1.3} />
         <circle cx={CX} cy={CY} r={R_ZODIAC_INNER} fill="none" stroke={strokeColor} strokeWidth={1.3} />
+
+        {/* 6.5 閘門與卦象之間的四象限環（可點擊開啟對應象限 Notion 資訊卡） */}
+        {QUADRANT_RING_META.map((qm) => {
+          const gatesInQ = MANDALA_GATES.filter((g) => g.quadrant === qm.id);
+          if (gatesInQ.length === 0) return null;
+          // 依 MANDALA_GATES 逆時針角度：最後一顆 gate 的 angleRad - SECTOR_RAD/2 到第一顆 gate 的 angleRad + SECTOR_RAD/2
+          const firstGate = gatesInQ[0];
+          const lastGate = gatesInQ[gatesInQ.length - 1];
+          const startRad = lastGate.angleRad - SECTOR_RAD / 2;
+          const endRad = firstGate.angleRad + SECTOR_RAD / 2;
+          const midRad = (startRad + endRad) / 2;
+          const [tx, ty] = polar((R_QUAD_INNER + R_QUAD_OUTER) / 2, midRad);
+          const [lx1, ly1] = polar(R_QUAD_INNER, endRad);
+          const [lx2, ly2] = polar(R_QUAD_OUTER, endRad);
+          const deg = (midRad * 180) / Math.PI + 90;
+
+          return (
+            <g
+              key={`quad-${qm.id}`}
+              style={onElementClick ? { cursor: 'pointer' } : undefined}
+              onClick={
+                onElementClick
+                  ? () =>
+                      onElementClick({
+                        category: 'Quadrant',
+                        value: qm.notionValue,
+                        displayValue: qm.label,
+                      })
+                  : undefined
+              }
+            >
+              <path d={describeArcWedge(R_QUAD_INNER, R_QUAD_OUTER, startRad, endRad)} fill={qm.fill} />
+              <line x1={lx1} y1={ly1} x2={lx2} y2={ly2} stroke={strokeColor} strokeWidth={1.35} />
+              <g transform={`translate(${tx}, ${ty}) rotate(${deg})`}>
+                <text
+                  textAnchor="middle"
+                  dominantBaseline="middle"
+                  fontSize="13.5"
+                  fontWeight={700}
+                  letterSpacing="0.06em"
+                  fill={qm.textColor}
+                >
+                  {qm.label}
+                </text>
+              </g>
+            </g>
+          );
+        })}
 
         {/* 7. 行星符號放射列 */}
         {MANDALA_GATES.map((gate) => {
@@ -385,7 +450,10 @@ export function BasicMandala2DChart({
               }
             >
               {onElementClick && (
-                <path d={describeArcWedge(R_GATE_INNER, 485, a0, a1)} fill="transparent" />
+                <path d={describeArcWedge(R_GATE_INNER, R_LINE_BAND_OUTER, a0, a1)} fill="transparent" />
+              )}
+              {onElementClick && (
+                <path d={describeArcWedge(R_QUAD_OUTER, 492, a0, a1)} fill="transparent" />
               )}
               <g transform={`translate(${numX}, ${numY}) rotate(${rotDeg})`}>
                 <text

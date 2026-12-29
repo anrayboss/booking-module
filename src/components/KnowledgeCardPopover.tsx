@@ -70,6 +70,7 @@ export interface KnowledgePopoverTarget {
 }
 
 interface KnowledgeCardPopoverProps {
+  bookingId: string;
   target: KnowledgePopoverTarget;
   data: KnowledgeCardData | null;
   loading: boolean;
@@ -132,6 +133,7 @@ function applyCustomOrder(items: CardPropertyItem[], order: string[]): CardPrope
 }
 
 export function KnowledgeCardPopover({
+  bookingId,
   target,
   data,
   loading,
@@ -149,6 +151,11 @@ export function KnowledgeCardPopover({
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
   const [saveMsg, setSaveMsg] = useState('');
+
+  // 每張卡片底部的「我的實驗/體驗」覺察日記（依客戶與卡片項目自動儲存於本機）
+  const journalKey = `hd_exp_journal_${bookingId}_${target.category}_${target.value}`;
+  const [journalText, setJournalText] = useState('');
+  const [journalSaved, setJournalSaved] = useState(false);
 
   // 行內屬性編輯狀態
   const [editingPropKey, setEditingPropKey] = useState<string | null>(null);
@@ -195,7 +202,23 @@ export function KnowledgeCardPopover({
     setEditingPropKey(null);
     setEditingPropVal('');
     setPropErr('');
-  }, [target.category, target.value]);
+    setJournalSaved(false);
+    try {
+      setJournalText(localStorage.getItem(journalKey) || '');
+    } catch {
+      setJournalText('');
+    }
+  }, [target.category, target.value, journalKey]);
+
+  const handleJournalChange = (val: string) => {
+    setJournalText(val);
+    setJournalSaved(true);
+    try {
+      localStorage.setItem(journalKey, val);
+    } catch {
+      // 忽略瀏覽器儲存空間例外
+    }
+  };
 
   const isFullscreen = target.mode === 'fullscreen';
   const viewportH = typeof window !== 'undefined' ? window.innerHeight : 800;
@@ -788,6 +811,21 @@ export function KnowledgeCardPopover({
               {saveMsg}
             </p>
           )}
+
+          {/* 每張卡片最底部：覺察日記輸入框「我的實驗/體驗」 */}
+          <div className="wb-card-journal">
+            <label className="wb-card-journal__label">
+              <span>我的實驗/體驗</span>
+              {journalSaved && <small className="wb-card-journal__hint">已自動儲存</small>}
+            </label>
+            <textarea
+              rows={3}
+              className="wb-spotlight-textarea wb-card-journal__input"
+              placeholder="記下你在生活中的觀察、實驗與體悟…"
+              value={journalText}
+              onChange={(e) => handleJournalChange(e.target.value)}
+            />
+          </div>
         </div>
       </div>
     </div>,

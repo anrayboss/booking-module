@@ -476,7 +476,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
 
   const handleNavigateRelation = (targetCategory: string, title: string) => {
     const validCat = (
-      ['Center', 'Channel', 'Gate', 'Planet', 'Variables', 'Circuit', 'Incarnation Cross'] as const
+      ['Center', 'Channel', 'Gate', 'Planet', 'Variables', 'Circuit', 'Incarnation Cross', 'Quadrant'] as const
     ).includes(targetCategory as never)
       ? (targetCategory as ChartElementClick['category'])
       : 'Gate';
@@ -1009,6 +1009,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
 
           {activePopover && (
             <KnowledgeCardPopover
+              bookingId={booking.id}
               target={activePopover}
               data={cardCache[`${activePopover.category}::${activePopover.value}`] || null}
               loading={popoverLoading}
