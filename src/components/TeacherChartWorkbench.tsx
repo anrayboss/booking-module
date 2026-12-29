@@ -40,6 +40,32 @@ import { compositeMandalaToPngBlob, svgElementToPngBlob } from '../utils/svgToPn
 import { IS_SUPABASE_CONFIGURED, supabase } from '../services/supabaseClient';
 
 type ChartTab = 'bodygraph' | 'mandala';
+type LayerGroupKey = 'view' | 'channelCard' | 'centerHover' | 'special' | 'channelType' | 'gateTheme';
+const DEFAULT_LAYER_GROUP_ORDER: LayerGroupKey[] = [
+  'view',
+  'channelCard',
+  'centerHover',
+  'special',
+  'channelType',
+  'gateTheme',
+];
+const LAYER_GROUP_ORDER_STORAGE_KEY = 'hd_wb_layer_group_order_v1';
+
+function loadLayerGroupOrder(): LayerGroupKey[] {
+  try {
+    const raw = localStorage.getItem(LAYER_GROUP_ORDER_STORAGE_KEY);
+    if (!raw) return DEFAULT_LAYER_GROUP_ORDER;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return DEFAULT_LAYER_GROUP_ORDER;
+    const valid = parsed.filter((k): k is LayerGroupKey =>
+      DEFAULT_LAYER_GROUP_ORDER.includes(k as LayerGroupKey)
+    );
+    const missing = DEFAULT_LAYER_GROUP_ORDER.filter((k) => !valid.includes(k));
+    return [...valid, ...missing];
+  } catch {
+    return DEFAULT_LAYER_GROUP_ORDER;
+  }
+}
 
 function blobToDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -111,7 +137,26 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
   const [toolbarOpen, setToolbarOpen] = useState(false);
   const [channelCardMode, setChannelCardMode] = useState<ChannelCardMode>('channel');
   const [centerHoverMode, setCenterHoverMode] = useState<CenterHoverMode>('centerOnly');
+  const [layerGroupOrder, setLayerGroupOrder] = useState<LayerGroupKey[]>(loadLayerGroupOrder);
+  const [draggingLayerGroup, setDraggingLayerGroup] = useState<LayerGroupKey | null>(null);
+  const [dragOverLayerGroup, setDragOverLayerGroup] = useState<LayerGroupKey | null>(null);
   const [activeLayerPreset, setActiveLayerPreset] = useState<{ id: LayerPresetId; color: string } | null>(null);
+
+  const handleReorderLayerGroup = (fromKey: LayerGroupKey, toKey: LayerGroupKey) => {
+    if (fromKey === toKey) return;
+    setLayerGroupOrder((prev) => {
+      const next = prev.filter((k) => k !== fromKey);
+      const targetIdx = next.indexOf(toKey);
+      if (targetIdx === -1) return prev;
+      next.splice(targetIdx, 0, fromKey);
+      try {
+        localStorage.setItem(LAYER_GROUP_ORDER_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // 忽略本機儲存限制
+      }
+      return next;
+    });
+  };
   const [hoverLayerPreset, setHoverLayerPreset] = useState<{ id: LayerPresetId; color: string } | null>(null);
   const [planetHoverHl, setPlanetHoverHl] = useState<BodyGraphHighlight | null>(null);
   const [chartHoverHl, setChartHoverHl] = useState<BodyGraphHighlight | null>(null);
@@ -1098,117 +1143,215 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
 
           {toolbarOpen && (
             <div className="wb-layer-drawer">
-              {/* 第 1 組：星體切換（南北交／凱龍／莉莉絲／四大尖軸） */}
-              <div className="wb-layer-group">
-                <span className="wb-layer-group__label">星體切換</span>
-                <div className="wb-layer-chips">
-                  <button
-                    type="button"
-                    className={`wb-layer-chip wb-layer-chip--glyph ${showNodes ? 'wb-layer-chip--active' : ''}`}
-                    onClick={() => setShowNodes((v) => !v)}
-                    title="切換北交點（與南交點連動，即時重算跑圖屬性）"
-                  >
-                    <PlanetGlyphIcon body="North Node" size={13} strokeWidth={1.5} />
-                  </button>
-                  <button
-                    type="button"
-                    className={`wb-layer-chip wb-layer-chip--glyph ${showNodes ? 'wb-layer-chip--active' : ''}`}
-                    onClick={() => setShowNodes((v) => !v)}
-                    title="切換南交點（與北交點連動，即時重算跑圖屬性）"
-                  >
-                    <PlanetGlyphIcon body="South Node" size={13} strokeWidth={1.5} />
-                  </button>
-                  <button
-                    type="button"
-                    className={`wb-layer-chip wb-layer-chip--glyph ${showChiron ? 'wb-layer-chip--active' : ''}`}
-                    onClick={() => setShowChiron((v) => !v)}
-                    title="切換凱龍（計入人體圖與曼陀羅，即時重算跑圖屬性）"
-                  >
-                    <PlanetGlyphIcon body="Chiron" size={13} strokeWidth={1.5} />
-                  </button>
-                  <button
-                    type="button"
-                    className={`wb-layer-chip wb-layer-chip--glyph ${showLilith ? 'wb-layer-chip--active' : ''}`}
-                    onClick={() => setShowLilith((v) => !v)}
-                    title="切換莉莉絲（僅顯示符號與 6 爻，不計入人體圖）"
-                  >
-                    <PlanetGlyphIcon body="Lilith" size={13} strokeWidth={1.5} />
-                  </button>
-                  <button
-                    type="button"
-                    className={`wb-layer-chip ${showAngles ? 'wb-layer-chip--active' : ''}`}
-                    onClick={() => setShowAngles((v) => !v)}
-                    title="切換四大尖軸（ASC / DSC / MC / IC，即時重算跑圖屬性）"
-                  >
-                    四大尖軸
-                  </button>
-                </div>
-              </div>
+              {layerGroupOrder.map((groupKey) => {
+                const isDragOver = dragOverLayerGroup === groupKey && draggingLayerGroup !== groupKey;
+                const dragProps = {
+                  draggable: true,
+                  onDragStart: (e: React.DragEvent) => {
+                    setDraggingLayerGroup(groupKey);
+                    e.dataTransfer.effectAllowed = 'move';
+                    e.dataTransfer.setData('text/plain', groupKey);
+                  },
+                  onDragEnd: () => {
+                    setDraggingLayerGroup(null);
+                    setDragOverLayerGroup(null);
+                  },
+                };
+                const rowDropProps = {
+                  onDragOver: (e: React.DragEvent) => {
+                    e.preventDefault();
+                    if (draggingLayerGroup && draggingLayerGroup !== groupKey) {
+                      setDragOverLayerGroup(groupKey);
+                    }
+                  },
+                  onDrop: (e: React.DragEvent) => {
+                    e.preventDefault();
+                    const from = (draggingLayerGroup ||
+                      e.dataTransfer.getData('text/plain')) as LayerGroupKey;
+                    if (from && DEFAULT_LAYER_GROUP_ORDER.includes(from)) {
+                      handleReorderLayerGroup(from, groupKey);
+                    }
+                    setDraggingLayerGroup(null);
+                    setDragOverLayerGroup(null);
+                  },
+                };
 
-              {/* 第 2 組：通道卡片模式（通道／電路／迴路） */}
-              <div className="wb-layer-group">
-                <span className="wb-layer-group__label">通道卡片</span>
-                <div className="wb-layer-chips">
-                  {(
-                    [
-                      { id: 'channel', label: '通道' },
-                      { id: 'subcircuit', label: '電路' },
-                      { id: 'circuit', label: '迴路' },
-                    ] as const
-                  ).map((m) => (
-                    <button
-                      key={m.id}
-                      type="button"
-                      className={`wb-layer-chip ${
-                        !activeLayerPreset && channelCardMode === m.id ? 'wb-layer-chip--active' : ''
-                      }`}
-                      onClick={() => {
-                        setActiveLayerPreset(null);
-                        setChannelCardMode(m.id);
-                      }}
-                      title={`切換通道高亮與點擊展開「${m.label}」卡片`}
+                if (groupKey === 'view') {
+                  const isCrossOn = activeLayerPreset?.id === 'incarnation-cross';
+                  return (
+                    <div
+                      key={groupKey}
+                      className={`wb-layer-group ${isDragOver ? 'wb-layer-group--dragover' : ''}`}
+                      {...rowDropProps}
                     >
-                      {m.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
+                      <span
+                        className="wb-layer-group__label wb-layer-group__label--drag"
+                        title="拖曳標題可調整圖層順序"
+                        {...dragProps}
+                      >
+                        視角切換
+                      </span>
+                      <div className="wb-layer-chips">
+                        <button
+                          type="button"
+                          className={`wb-layer-chip wb-layer-chip--glyph ${showNodes ? 'wb-layer-chip--active' : ''}`}
+                          onClick={() => setShowNodes((v) => !v)}
+                          title="切換北交點（與南交點連動，即時重算跑圖屬性）"
+                        >
+                          <PlanetGlyphIcon body="North Node" size={13} strokeWidth={1.5} />
+                        </button>
+                        <button
+                          type="button"
+                          className={`wb-layer-chip wb-layer-chip--glyph ${showNodes ? 'wb-layer-chip--active' : ''}`}
+                          onClick={() => setShowNodes((v) => !v)}
+                          title="切換南交點（與北交點連動，即時重算跑圖屬性）"
+                        >
+                          <PlanetGlyphIcon body="South Node" size={13} strokeWidth={1.5} />
+                        </button>
+                        <button
+                          type="button"
+                          className={`wb-layer-chip wb-layer-chip--glyph ${showChiron ? 'wb-layer-chip--active' : ''}`}
+                          onClick={() => setShowChiron((v) => !v)}
+                          title="切換凱龍（計入人體圖與曼陀羅，即時重算跑圖屬性）"
+                        >
+                          <PlanetGlyphIcon body="Chiron" size={13} strokeWidth={1.5} />
+                        </button>
+                        <button
+                          type="button"
+                          className={`wb-layer-chip wb-layer-chip--glyph ${showLilith ? 'wb-layer-chip--active' : ''}`}
+                          onClick={() => setShowLilith((v) => !v)}
+                          title="切換莉莉絲（僅顯示符號與 6 爻，不計入人體圖）"
+                        >
+                          <PlanetGlyphIcon body="Lilith" size={13} strokeWidth={1.5} />
+                        </button>
+                        <button
+                          type="button"
+                          className={`wb-layer-chip ${showAngles ? 'wb-layer-chip--active' : ''}`}
+                          onClick={() => setShowAngles((v) => !v)}
+                          title="切換四大尖軸（ASC / DSC / MC / IC，即時重算跑圖屬性）"
+                        >
+                          四大尖軸
+                        </button>
+                        <button
+                          type="button"
+                          className={`wb-layer-chip ${isCrossOn ? 'wb-layer-chip--active' : ''}`}
+                          onMouseEnter={() =>
+                            setHoverLayerPreset({ id: 'incarnation-cross', color: pickRandomGlowColor() })
+                          }
+                          onMouseLeave={() => setHoverLayerPreset(null)}
+                          onClick={() =>
+                            setActiveLayerPreset((cur) =>
+                              cur?.id === 'incarnation-cross'
+                                ? null
+                                : { id: 'incarnation-cross', color: hoverLayerPreset?.color || pickRandomGlowColor() }
+                            )
+                          }
+                          title="意識與無意識太陽／地球四個閘門"
+                        >
+                          人生主題
+                        </button>
+                      </div>
+                    </div>
+                  );
+                }
 
-              {/* 第 3 組：中心 hover 強調模式（僅中心／中心＋閘門管） */}
-              <div className="wb-layer-group">
-                <span className="wb-layer-group__label">中心強調</span>
-                <div className="wb-layer-chips">
-                  {(
-                    [
-                      { id: 'centerOnly', label: '僅中心', title: 'Hover 能量中心時僅描邊中心本身（曼陀羅仍連動該中心全部閘門）' },
-                      { id: 'centerWithGates', label: '中心＋閘門管', title: 'Hover 能量中心時同時描邊中心與所有連出閘門管子' },
-                    ] as const
-                  ).map((cm) => (
-                    <button
-                      key={cm.id}
-                      type="button"
-                      className={`wb-layer-chip ${centerHoverMode === cm.id ? 'wb-layer-chip--active' : ''}`}
-                      onClick={() => setCenterHoverMode(cm.id)}
-                      title={cm.title}
+                if (groupKey === 'channelCard') {
+                  return (
+                    <div
+                      key={groupKey}
+                      className={`wb-layer-group ${isDragOver ? 'wb-layer-group--dragover' : ''}`}
+                      {...rowDropProps}
                     >
-                      {cm.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
+                      <span
+                        className="wb-layer-group__label wb-layer-group__label--drag"
+                        title="拖曳標題可調整圖層順序"
+                        {...dragProps}
+                      >
+                        通道卡片
+                      </span>
+                      <div className="wb-layer-chips">
+                        {(
+                          [
+                            { id: 'channel', label: '通道' },
+                            { id: 'subcircuit', label: '電路' },
+                            { id: 'circuit', label: '迴路' },
+                          ] as const
+                        ).map((m) => (
+                          <button
+                            key={m.id}
+                            type="button"
+                            className={`wb-layer-chip ${
+                              !activeLayerPreset && channelCardMode === m.id ? 'wb-layer-chip--active' : ''
+                            }`}
+                            onClick={() => {
+                              setActiveLayerPreset(null);
+                              setChannelCardMode(m.id);
+                            }}
+                            title={`切換通道高亮與點擊展開「${m.label}」卡片`}
+                          >
+                            {m.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                }
 
-              {/* 第 3～5 組：特殊電路／通道類型／閘門主題 */}
-              {(
-                [
-                  { key: 'special' as LayerPresetCategory, title: '特殊電路' },
-                  { key: 'channelType' as LayerPresetCategory, title: '通道類型' },
-                  { key: 'gateTheme' as LayerPresetCategory, title: '閘門主題' },
-                ] as const
-              ).map((grp) => {
-                const items = LAYER_PRESETS.filter((p) => p.category === grp.key);
+                if (groupKey === 'centerHover') {
+                  return (
+                    <div
+                      key={groupKey}
+                      className={`wb-layer-group ${isDragOver ? 'wb-layer-group--dragover' : ''}`}
+                      {...rowDropProps}
+                    >
+                      <span
+                        className="wb-layer-group__label wb-layer-group__label--drag"
+                        title="拖曳標題可調整圖層順序"
+                        {...dragProps}
+                      >
+                        中心強調
+                      </span>
+                      <div className="wb-layer-chips">
+                        {(
+                          [
+                            { id: 'centerOnly', label: '僅中心', title: 'Hover 能量中心時僅描邊中心本身（曼陀羅仍連動該中心全部閘門）' },
+                            { id: 'centerWithGates', label: '中心＋閘門管', title: 'Hover 能量中心時同時描邊中心與所有連出閘門管子' },
+                          ] as const
+                        ).map((cm) => (
+                          <button
+                            key={cm.id}
+                            type="button"
+                            className={`wb-layer-chip ${centerHoverMode === cm.id ? 'wb-layer-chip--active' : ''}`}
+                            onClick={() => setCenterHoverMode(cm.id)}
+                            title={cm.title}
+                          >
+                            {cm.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                }
+
+                const titleMap: Record<LayerPresetCategory, string> = {
+                  special: '特殊電路',
+                  channelType: '通道類型',
+                  gateTheme: '閘門主題',
+                };
+                const items = LAYER_PRESETS.filter((p) => p.category === groupKey);
                 return (
-                  <div key={grp.key} className="wb-layer-group">
-                    <span className="wb-layer-group__label">{grp.title}</span>
+                  <div
+                    key={groupKey}
+                    className={`wb-layer-group ${isDragOver ? 'wb-layer-group--dragover' : ''}`}
+                    {...rowDropProps}
+                  >
+                    <span
+                      className="wb-layer-group__label wb-layer-group__label--drag"
+                      title="拖曳標題可調整圖層順序"
+                      {...dragProps}
+                    >
+                      {titleMap[groupKey]}
+                    </span>
                     <div className="wb-layer-chips">
                       {items.map((item) => {
                         const isOn = activeLayerPreset?.id === item.id;

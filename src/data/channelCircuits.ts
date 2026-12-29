@@ -355,8 +355,7 @@ function collectChannelsGatesAndCenters(predicate: (ch: (typeof CHANNELS)[number
 }
 
 export const LAYER_PRESETS: ReadonlyArray<LayerPresetDef> = [
-  // 1. 核心與特殊電路
-  { id: 'incarnation-cross', category: 'special', label: '人生主題', description: '意識與無意識太陽／地球四個閘門' },
+  // 1. 特殊電路（人生主題已移至「視角切換」第一排）
   { id: 'mystical', category: 'special', label: '神秘電路', description: '19-49、37-40、25-51、10-20', specialCircuitId: 'mystical' },
   { id: 'material', category: 'special', label: '物質電路', description: '32-54、26-44、21-45', specialCircuitId: 'material' },
   { id: 'creative', category: 'special', label: '創意通道', description: '1-8、6-59、10-57、16-48、25-51、35-36、26-44', specialCircuitId: 'creative' },
