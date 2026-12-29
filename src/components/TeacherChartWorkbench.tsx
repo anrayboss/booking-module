@@ -11,7 +11,8 @@ import {
   DerivedBodygraphProps,
   PLANET_ORDER_CORE,
 } from '../engine/hdCalculator';
-import { BodyGraph2DChart, ChartElementClick } from './BodyGraph2DChart';
+import { BodyGraph2DChart, BodyGraphHighlight, ChartElementClick } from './BodyGraph2DChart';
+import { buildFocusMenuForGate, FocusMenuState } from '../data/circuitFocus';
 import { BasicMandala2DChart } from './BasicMandala2DChart';
 import { PlanetGlyphIcon } from './PlanetGlyph';
 import {
@@ -202,6 +203,20 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
       angles: false,
     });
   }, [ephem, showChiron]);
+
+  // 2D 本命圖長按通道管線「聚光膠囊列」狀態（單通道／子電路／大迴路／整合通道）
+  const [focusMenu, setFocusMenu] = useState<FocusMenuState | null>(null);
+  const activeHighlight: BodyGraphHighlight | null = useMemo(() => {
+    if (!focusMenu) return null;
+    const opt = focusMenu.options.find((o) => o.id === focusMenu.activeId);
+    return opt ? { gates: opt.gates, centers: opt.centers } : null;
+  }, [focusMenu]);
+
+  const handleChannelLongPress = (gateNum: number) => {
+    if (!derived) return;
+    const menu = buildFocusMenuForGate(gateNum, derived.activeChannels);
+    if (menu) setFocusMenu(menu);
+  };
 
   // 跑圖完成後自動向 Notion 讀取 Profile 的「人類設計 Lifestyle」一句話描述
   useEffect(() => {
@@ -887,14 +902,17 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                   </button>
                 </div>
 
-                {/* 中央：2D 本命人體圖（含放大 1.5x 四箭頭＋CTB 數值，點擊元素開滿版資訊卡） */}
+                {/* 中央：2D 本命人體圖（短按開卡／長按管線開啟聚光膠囊列） */}
                 <div className="wb-bodygraph-center">
                   <BodyGraph2DChart
                     derived={derived}
                     showArrows
                     showArrowValues
                     svgRef={bodygraphSvgRef}
+                    highlight={activeHighlight}
                     onElementClick={openFullscreenChartCard}
+                    onChannelLongPress={handleChannelLongPress}
+                    onBackgroundClick={() => setFocusMenu(null)}
                   />
                 </div>
 
@@ -983,6 +1001,34 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                   </button>
                 </div>
               </div>
+
+              {/* 方案 A：長按通道管線後於本命圖正下方滑出的聚光層級膠囊列 */}
+              {focusMenu && (
+                <div className="wb-focus-bar" role="toolbar" aria-label="2D 本命圖聚光層級切換">
+                  {focusMenu.options.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      className={`wb-focus-pill ${
+                        focusMenu.activeId === opt.id ? 'wb-focus-pill--active' : ''
+                      }`}
+                      onClick={() =>
+                        setFocusMenu((prev) => (prev ? { ...prev, activeId: opt.id } : null))
+                      }
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    className="wb-focus-pill wb-focus-pill--clear"
+                    onClick={() => setFocusMenu(null)}
+                    aria-label="清除聚光"
+                  >
+                    × 清除
+                  </button>
+                </div>
+              )}
             </div>
 
             <div className={tab === 'mandala' ? 'wb-pane--show' : 'wb-pane--hidden'}>
