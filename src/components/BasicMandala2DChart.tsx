@@ -69,15 +69,16 @@ const LINE_RAD = SECTOR_RAD / 6;
 
 const QUADRANT_RING_META: ReadonlyArray<{
   id: QuadrantId;
+  startWheelFloat: number;
   label: string;
   notionValue: string;
   fill: string;
   textColor: string;
 }> = [
-  { id: 'initiation', label: 'I. 開創 Initiation', notionValue: 'I. 開創 Initiation', fill: 'rgba(180, 83, 9, 0.10)', textColor: '#92400e' },
-  { id: 'civilization', label: 'II. 文明 Civilization', notionValue: 'II. 文明 Civilization', fill: 'rgba(154, 52, 18, 0.10)', textColor: '#7c2d12' },
-  { id: 'duality', label: 'III. 二元 Duality', notionValue: 'III. 二元 Duality', fill: 'rgba(30, 58, 95, 0.10)', textColor: '#1e3a5f' },
-  { id: 'mutation', label: 'IV. 突變 Mutation', notionValue: 'IV. 突變 Mutation', fill: 'rgba(63, 98, 18, 0.10)', textColor: '#365314' },
+  { id: 'initiation', startWheelFloat: 1.5, label: 'I. 開創 Initiation', notionValue: 'I. 開創 Initiation', fill: 'rgba(180, 83, 9, 0.10)', textColor: '#92400e' },
+  { id: 'civilization', startWheelFloat: 17.5, label: 'II. 文明 Civilization', notionValue: 'II. 文明 Civilization', fill: 'rgba(154, 52, 18, 0.10)', textColor: '#7c2d12' },
+  { id: 'duality', startWheelFloat: 33.5, label: 'III. 二元 Duality', notionValue: 'III. 二元 Duality', fill: 'rgba(30, 58, 95, 0.10)', textColor: '#1e3a5f' },
+  { id: 'mutation', startWheelFloat: 49.5, label: 'IV. 突變 Mutation', notionValue: 'IV. 突變 Mutation', fill: 'rgba(63, 98, 18, 0.10)', textColor: '#365314' },
 ];
 
 const QUAD_NUM_COLOR: Record<QuadrantId, string> = {
@@ -202,12 +203,10 @@ export function BasicMandala2DChart({
             <stop offset="68%" stopColor="#fffaf5" stopOpacity="1" />
             <stop offset="100%" stopColor="#fffaf5" stopOpacity="0" />
           </radialGradient>
-          {/* 四象限弧形路徑文字（<textPath> 用） */}
+          {/* 四象限弧形路徑文字（<textPath> 用，各精準跨 16 閘門 = 90°） */}
           {QUADRANT_RING_META.map((qm) => {
-            const gatesInQ = MANDALA_GATES.filter((g) => g.quadrant === qm.id);
-            if (gatesInQ.length === 0) return null;
-            const startRad = gatesInQ[gatesInQ.length - 1].angleRad - SECTOR_RAD / 2;
-            const endRad = gatesInQ[0].angleRad + SECTOR_RAD / 2;
+            const endRad = wheelIndexToSvgRad(qm.startWheelFloat);
+            const startRad = wheelIndexToSvgRad(qm.startWheelFloat + 16);
             const rText = (R_QUAD_INNER + R_QUAD_OUTER) / 2;
             return (
               <path
@@ -329,14 +328,10 @@ export function BasicMandala2DChart({
         <circle cx={CX} cy={CY} r={R_GATE_INNER} fill="none" stroke={strokeColor} strokeWidth={1.3} />
         <circle cx={CX} cy={CY} r={R_ZODIAC_INNER} fill="none" stroke={strokeColor} strokeWidth={1.3} />
 
-        {/* 6.5 閘門與卦象之間的四象限環（SVG 路徑文字＋可點擊開啟對應象限 Notion 資訊卡） */}
+        {/* 6.5 閘門與卦象之間的四象限環（SVG 路徑文字＋精準 90° 四象限閉合＋點擊開啟象限 Notion 資訊卡） */}
         {QUADRANT_RING_META.map((qm) => {
-          const gatesInQ = MANDALA_GATES.filter((g) => g.quadrant === qm.id);
-          if (gatesInQ.length === 0) return null;
-          const firstGate = gatesInQ[0];
-          const lastGate = gatesInQ[gatesInQ.length - 1];
-          const startRad = lastGate.angleRad - SECTOR_RAD / 2;
-          const endRad = firstGate.angleRad + SECTOR_RAD / 2;
+          const endRad = wheelIndexToSvgRad(qm.startWheelFloat);
+          const startRad = wheelIndexToSvgRad(qm.startWheelFloat + 16);
           const [lx1, ly1] = polar(R_QUAD_INNER, endRad);
           const [lx2, ly2] = polar(R_QUAD_OUTER, endRad);
 

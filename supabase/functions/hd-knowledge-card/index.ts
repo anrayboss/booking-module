@@ -30,7 +30,42 @@ const CATEGORY_DB_MAP: Record<string, string> = {
   Planet: '7f4ec3b3-0389-4a4e-91d7-1d608ec554a8',
   Circuit: '444ae6b5-9702-8171-b2fe-e7dbf5a67224',
   Quadrant: '445ae6b5-9702-8119-9a60-ec73026aaa8b',
+  AminoAcid: '12fae6b5-9702-8078-a6fc-c76bd342bf0e',
 };
+
+/** 22 種胺基酸／終止密碼子的淺顯易懂白話解說（生理角色＋能量主題） */
+const AMINO_ACID_PLAIN_EXPLAIN: Record<string, string> = {
+  Arginine: '精胺酸是身體製造「一氧化氮」的關鍵原料，負責讓血管放鬆、促進循環與免疫修復。在基因天命裡代表「人性之環」，提醒我們透過開放與流動，把內在力量轉化為真實的愛與連結。',
+  Glycine: '甘胺酸是最輕巧的胺基酸，負責安定神經、幫助深層睡眠並構成膠原蛋白。對應「煉金術之環」，象徵在日常的平靜與細微調整中，把混亂提煉成穩定與智慧。',
+  Leucine: '白胺酸是啟動肌肉修復與能量代謝的總開關，決定身體何時進入重建模式。對應「生死之環」，代表生命中不斷淘汰舊模式、啟動新生的更新節奏。',
+  Proline: '脯胺酸是維持膠原蛋白彈性與關節韌帶結構的主力，讓身體既有支撐又有柔軟度。對應「神性之環」，象徵在壓力下仍能保持彈性與優雅的承載力。',
+  Serine: '絲胺酸參與大腦神經傳導物質與細胞膜合成，影響專注力、記憶與情緒穩定。對應「探索之環」，驅動我們對世界保持好奇、在經驗中不斷校正方向。',
+  Valine: '纈胺酸與體力耐力、肌肉協調及神經鎮定息息相關，幫助身體在忙碌後快速回穩。對應「同盟之環」，代表透過合作與互助建立長久穩定的節奏。',
+  Threonine: '蘇胺酸守護腸道黏膜與免疫防線，同時幫助肝臟代謝脂肪。對應「光之環」，象徵守好內在界線，讓生命能量清澈明亮地向外流露。',
+  Alanine: '丙胺酸負責把肌肉中的能量轉回肝臟再利用，是身體維持血糖穩定的幕後推手。對應「物質之環」，代表把抽象靈感落實為可持續的日常行動。',
+  Lysine: '離胺酸幫助鈣質吸收、膠原生成與抗體製造，是身體防禦與成長不可或缺的基石。對應「火之環」，象徵點燃內在創造力並把它轉化為實質成果。',
+  Isoleucine: '異白胺酸專責調節血糖與血紅素生成，讓大腦與身體在關鍵時刻擁有穩定續航力。對應「蓋亞之環」，提醒我們扎根大地、尊重身體的自然節律。',
+  Methionine: '蛋胺酸是每一段蛋白質合成的「第一個起跑訊號」，也負責肝臟排毒與抗氧化。對應「起源之環」，象徵所有新循環與夢想萌芽的起點。',
+  Tryptophan: '色胺酸是合成「血清素（快樂荷爾蒙）」與「褪黑激素（睡眠荷爾蒙）」的原料，直接影響情緒與好眠。對應「奇蹟之環」，代表當身心放鬆愉悅時，好運與靈感會自然發生。',
+  Tyrosine: '酪胺酸是製造多巴胺、腎上腺素與甲狀腺素的關鍵前驅物，掌管動力、專注與應變力。對應「不回首之環」，象徵一旦看清方向就果斷前進、不內耗。',
+  Phenylalanine: '苯丙胺酸協助神經訊號傳遞與情緒調節，是讓大腦保持清醒敏銳的營養基礎。對應「水之環」，象徵如水般順應變化、在流動中滋養生命。',
+  Histidine: '組胺酸是組織胺的前驅物，參與免疫警覺、胃酸分泌與保護神經髓鞘。對應「旋風之環」，代表對環境變化極為敏銳，能迅速察覺轉機。',
+  Cysteine: '半胱胺酸富含硫元素，是身體最強抗氧化劑「穀胱甘肽」的核心原料，幫助深層排毒與細胞保護。對應「豐盛之環」，象徵透過淨化與累積，讓內外資源自然豐足。',
+  Glutamine: '麩醯胺酸是腸道細胞與免疫細胞最愛用的能量來源，壓力大時消耗最快。對應「淨化之環」，提醒我們在忙碌中替身心留出修復與歸零的空間。',
+  'Glutamic acid': '麩胺酸是大腦最重要的興奮性神經傳導物質，負責學習、記憶與快速思考。對應「啟迪者之環」，象徵靈光乍現的洞察與清晰表達。',
+  Asparagine: '天門冬醯胺協助神經系統維持平衡，並參與蛋白質折疊與細胞溝通。對應「命運之環」，代表在看似偶然的相遇中，精準串起人生的重要轉折。',
+  'Aspartic acid': '天門冬胺酸參與細胞能量循環（檸檬酸循環）與荷爾蒙調節，幫助消除疲勞。對應「幻象之環」，提醒我們看穿頭腦的焦慮劇本，把力氣留給真正重要的事。',
+  Terminator: '終止密碼子像樂譜上的休止符，告訴細胞「這段蛋白質已經完整、可以收尾了」。對應「秘密之環」，代表懂得適時停頓與留白，讓能量沉澱並完整呈現。',
+  'Stop-Codons': '終止密碼子負責為基因轉譯畫下清楚句點，避免能量過度耗散。對應「試煉之環」，象徵每一次結束都是為了迎接下一階段的蛻變與升級。',
+};
+
+function lookupAminoAcidExplain(titleOrVal: string): string {
+  const low = titleOrVal.toLowerCase();
+  for (const [key, desc] of Object.entries(AMINO_ACID_PLAIN_EXPLAIN)) {
+    if (low.includes(key.toLowerCase())) return desc;
+  }
+  return '';
+}
 
 const UNCONSCIOUS_TONE_PAGE_ID = '327785d0-1fe3-4f71-9e2b-fa6101662f52';
 const CONSCIOUS_TONE_PAGE_ID = '5bb336dc-6b82-4cff-a556-aaaad5d5a5b6';
@@ -163,6 +198,7 @@ const RELATION_TARGET_CATEGORY: Record<string, string> = {
   輪軸對向: 'Gate',
   黑太陽: 'Gate',
   人生主題: 'Incarnation Cross',
+  胺基酸: 'AminoAcid',
 };
 
 const GATE_GROUPS: Array<{ name: string; keys: string[] }> = [
@@ -1192,13 +1228,43 @@ Deno.serve(async (req) => {
         }
       }
 
+      let finalContent = contentLines.join('\n\n').trim();
+
+      // 胺基酸卡片：若 Notion 內文尚空，自動提供淺顯易懂的生理＋能量白話解說
+      if (category === 'AminoAcid' && !finalContent) {
+        finalContent = lookupAminoAcidExplain(title || value);
+      }
+
+      // 閘門卡片：若該閘門有填「生理對應選用」或「胺基酸」，附上淺顯易懂的身體與生理對應白話提示
+      if (category === 'Gate') {
+        const physItem = properties.find((p) => p.key === '生理對應選用');
+        const aminoItem = properties.find((p) => p.key === '胺基酸');
+        const notes: string[] = [];
+        if (physItem?.value) {
+          notes.push(
+            `【生理對應白話】此閘門對應到「${physItem.value}」。當你在這個主題長期壓抑、過度用力或違背自身節奏時，身體往往會先從這個部位發出緊繃、疲勞或不適的訊號；相反地，當你順應它的自然運作，這裡會是最穩定的能量支點。`
+          );
+        }
+        if (aminoItem?.value) {
+          const aminoPlain = lookupAminoAcidExplain(aminoItem.value);
+          if (aminoPlain) {
+            notes.push(`【胺基酸白話｜${aminoItem.value}】${aminoPlain}`);
+          }
+        }
+        if (notes.length > 0) {
+          finalContent = finalContent
+            ? `${finalContent}\n\n────────\n\n${notes.join('\n\n')}`
+            : notes.join('\n\n');
+        }
+      }
+
       return jsonRes({
         ok: true,
         found: true,
         title,
         tagline,
         properties,
-        content: contentLines.join('\n\n').trim(),
+        content: finalContent,
         pageId,
         toggleBlockId,
       });

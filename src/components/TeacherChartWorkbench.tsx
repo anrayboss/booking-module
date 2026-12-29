@@ -46,6 +46,26 @@ function spaceZhEn(str: string): string {
     .replace(/([A-Za-z0-9])([\u4e00-\u9fff])/g, '$1 $2');
 }
 
+/** 同步自 Notion「十六變量」資料庫之 16 種象徵動物對照表 */
+const VARIABLES_ANIMAL_MAP: Record<string, string> = {
+  'PRL DRR': '羊',
+  'PLL DRR': '熊貓',
+  'PLR DRR': '兔',
+  'PRR DRR': '阿福（動物解放陣線）',
+  'PRL DLR': '貓頭鷹',
+  'PLL DLR': '獅子',
+  'PLR DLR': '貓',
+  'PRR DLR': '章魚',
+  'PRL DLL': '蜜蜂',
+  'PLL DLL': '鯊魚',
+  'PLR DLL': '狗',
+  'PRR DLL': '熊',
+  'PRL DRL': '駱駝',
+  'PLL DRL': '海豚',
+  'PLR DRL': '馬',
+  'PRR DRL': '牛',
+};
+
 function getVariablesRows(derived: DerivedBodygraphProps): Array<{ raw: string; display: string }> {
   const byPos = Object.fromEntries(derived.variables.map((v) => [v.position, v]));
   const tl = byPos.tl;
@@ -54,11 +74,13 @@ function getVariablesRows(derived: DerivedBodygraphProps): Array<{ raw: string; 
   const br = byPos.br;
   if (!tl || !bl || !tr || !br) return [];
   const code = `P${tr.isLeft ? 'L' : 'R'}${br.isLeft ? 'L' : 'R'} D${tl.isLeft ? 'L' : 'R'}${bl.isLeft ? 'L' : 'R'}`;
+  const animal = VARIABLES_ANIMAL_MAP[code];
+  const codeDisplay = animal ? `${code} · ${animal}` : code;
   const arrowRows = [tl, bl, tr, br].map((v) => {
     const label = `${v.label} ${v.isLeft ? 'L' : 'R'} ${v.color}.${v.tone}.${v.base}`;
     return { raw: label, display: label };
   });
-  return [{ raw: code, display: code }, ...arrowRows];
+  return [{ raw: code, display: codeDisplay }, ...arrowRows];
 }
 
 function formatVariablesString(derived: DerivedBodygraphProps): string {
@@ -529,7 +551,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
 
   const handleNavigateRelation = (targetCategory: string, title: string) => {
     const validCat = (
-      ['Center', 'Channel', 'Gate', 'Planet', 'Variables', 'Circuit', 'Incarnation Cross', 'Quadrant'] as const
+      ['Center', 'Channel', 'Gate', 'Planet', 'Variables', 'Circuit', 'Incarnation Cross', 'Quadrant', 'AminoAcid'] as const
     ).includes(targetCategory as never)
       ? (targetCategory as ChartElementClick['category'])
       : 'Gate';
