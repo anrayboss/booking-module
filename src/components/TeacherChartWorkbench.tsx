@@ -12,7 +12,7 @@ import {
   DerivedBodygraphProps,
   PLANET_ORDER_CORE,
 } from '../engine/hdCalculator';
-import { BodyGraph2DChart, BodyGraphHighlight, ChannelCardMode, ChartElementClick } from './BodyGraph2DChart';
+import { BodyGraph2DChart, BodyGraphHighlight, CenterHoverMode, ChannelCardMode, ChartElementClick } from './BodyGraph2DChart';
 import { BasicMandala2DChart } from './BasicMandala2DChart';
 import { GATE_BY_NUMBER } from '../data/mandalaData';
 import {
@@ -110,6 +110,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
   const [showAngles, setShowAngles] = useState(false);
   const [toolbarOpen, setToolbarOpen] = useState(false);
   const [channelCardMode, setChannelCardMode] = useState<ChannelCardMode>('channel');
+  const [centerHoverMode, setCenterHoverMode] = useState<CenterHoverMode>('centerOnly');
   const [activeLayerPreset, setActiveLayerPreset] = useState<{ id: LayerPresetId; color: string } | null>(null);
   const [hoverLayerPreset, setHoverLayerPreset] = useState<{ id: LayerPresetId; color: string } | null>(null);
   const [planetHoverHl, setPlanetHoverHl] = useState<BodyGraphHighlight | null>(null);
@@ -954,6 +955,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                     showArrows
                     showArrowValues
                     channelCardMode={channelCardMode}
+                    centerHoverMode={centerHoverMode}
                     activeSpecialCircuit={activeSpecialCircuit}
                     svgRef={bodygraphSvgRef}
                     onElementClick={openFullscreenChartCard}
@@ -1063,6 +1065,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                 showLilith={showLilith}
                 showAngles={showAngles}
                 channelCardMode={channelCardMode}
+                centerHoverMode={centerHoverMode}
                 activeSpecialCircuit={activeSpecialCircuit}
                 forcedHighlight={toolbarPresetHl}
                 mandalaSvgRef={mandalaSvgRef}
@@ -1166,6 +1169,29 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                       title={`切換通道高亮與點擊展開「${m.label}」卡片`}
                     >
                       {m.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* 第 3 組：中心 hover 強調模式（僅中心／中心＋閘門管） */}
+              <div className="wb-layer-group">
+                <span className="wb-layer-group__label">中心強調</span>
+                <div className="wb-layer-chips">
+                  {(
+                    [
+                      { id: 'centerOnly', label: '僅中心', title: 'Hover 能量中心時僅描邊中心本身（曼陀羅仍連動該中心全部閘門）' },
+                      { id: 'centerWithGates', label: '中心＋閘門管', title: 'Hover 能量中心時同時描邊中心與所有連出閘門管子' },
+                    ] as const
+                  ).map((cm) => (
+                    <button
+                      key={cm.id}
+                      type="button"
+                      className={`wb-layer-chip ${centerHoverMode === cm.id ? 'wb-layer-chip--active' : ''}`}
+                      onClick={() => setCenterHoverMode(cm.id)}
+                      title={cm.title}
+                    >
+                      {cm.label}
                     </button>
                   ))}
                 </div>

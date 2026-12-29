@@ -5,6 +5,7 @@ import { DerivedBodygraphProps } from '../engine/hdCalculator';
 import { pickRandomGlowColor, shuffleGlowColors } from '../utils/glowPalette';
 
 export type ChannelCardMode = 'channel' | 'subcircuit' | 'circuit';
+export type CenterHoverMode = 'centerOnly' | 'centerWithGates';
 
 const COVERING_GATES = new Set([15, 5, 2, 14, 46, 29]);
 
@@ -106,6 +107,7 @@ export function BodyGraph2DChart({
   showArrows = true,
   showArrowValues = true,
   channelCardMode = 'channel',
+  centerHoverMode = 'centerOnly',
   activeSpecialCircuit = null,
   className = '',
   svgRef,
@@ -117,6 +119,7 @@ export function BodyGraph2DChart({
   showArrows?: boolean;
   showArrowValues?: boolean;
   channelCardMode?: ChannelCardMode;
+  centerHoverMode?: CenterHoverMode;
   activeSpecialCircuit?: SpecialCircuitId | null;
   className?: string;
   svgRef?: React.MutableRefObject<SVGSVGElement | null>;
@@ -330,7 +333,6 @@ export function BodyGraph2DChart({
     if (!root) return;
     const hlGates = new Set(effectiveHighlight.gates);
     const hlCenters = new Set(effectiveHighlight.centers);
-    const hlCircles = new Set(effectiveHighlight.highlightGateCircles || []);
     const strokeColor = effectiveHighlight.color || HIGHLIGHT_DEFAULT_COLOR;
 
     // 移除舊的高亮描邊圖層
@@ -383,7 +385,7 @@ export function BodyGraph2DChart({
       }
     }
 
-    // 2. 相連能量中心改描同色實心粗邊
+    // 2. 相連能量中心改描同色實心粗邊（閘門小圓圈不描粗邊，避免畫面擁擠）
     (Object.entries(CENTER_ID_TO_SVG_ID) as Array<[CenterId, string]>).forEach(([cid, svgId]) => {
       const el = root.querySelector<SVGElement>(`#${svgId}`);
       if (!el) return;
@@ -398,23 +400,6 @@ export function BodyGraph2DChart({
         el.style.strokeLinejoin = '';
       }
     });
-
-    // 3. 閘門圓圈實心粗描邊（hover 星體列／閘門圓圈／曼陀羅星體時強調）
-    for (let i = 1; i <= 64; i++) {
-      const elCircle = root.querySelector<SVGElement>(`#gate-circle-${i}`);
-      if (!elCircle) continue;
-      if (hlCircles.has(i)) {
-        elCircle.style.stroke = effectiveHighlight.gateColors?.[i] || strokeColor;
-        elCircle.style.strokeWidth = '1.8';
-        elCircle.style.opacity = '1';
-      } else {
-        const st = derived.gateStatus[i];
-        const isDefined = Boolean(st?.d || st?.p);
-        elCircle.style.stroke = '';
-        elCircle.style.strokeWidth = '';
-        elCircle.style.opacity = isDefined ? '1' : '0';
-      }
-    }
   }, [svgMarkup, effectiveHighlight, derived]);
 
   const resolveChannelClickForGate = (
@@ -553,20 +538,19 @@ export function BodyGraph2DChart({
           },
         };
       }
-      // 3. 九大能量中心：中心描粗邊，星體列／曼陀羅同步高亮該中心內已啟動的閘門
+      // 3. 九大能量中心：依 centerHoverMode 決定只描中心本身或連帶閘門管子；曼陀羅與星體列皆連動該中心全部閘門
       if (SVG_ID_TO_CENTER_ID[id]) {
         const cid = SVG_ID_TO_CENTER_ID[id];
-        const centerActiveGates = derived.activeGates.filter(
-          (gn) => GATE_BY_NUMBER[gn]?.centerId === cid
-        );
+        const allCenterGates = Object.values(GATE_BY_NUMBER)
+          .filter((g) => g.centerId === cid)
+          .map((g) => g.gate);
         return {
-          key: `center:${cid}`,
+          key: `center:${cid}:${centerHoverMode}`,
           hl: {
-            gates: [],
+            gates: centerHoverMode === 'centerWithGates' ? allCenterGates : [],
             centers: [cid],
             color: pickRandomGlowColor(),
-            highlightGateCircles: centerActiveGates,
-            linkedGates: centerActiveGates,
+            linkedGates: allCenterGates,
           },
         };
       }

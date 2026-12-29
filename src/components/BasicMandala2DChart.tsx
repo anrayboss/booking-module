@@ -9,7 +9,7 @@ import {
   PLANET_SYMBOLS,
   PlanetaryActivation,
 } from '../engine/hdCalculator';
-import { BodyGraph2DChart, BodyGraphHighlight, ChartElementClick } from './BodyGraph2DChart';
+import { BodyGraph2DChart, BodyGraphHighlight, CenterHoverMode, ChartElementClick } from './BodyGraph2DChart';
 import { PLANET_GLYPH_PATHS } from './PlanetGlyph';
 import { pickRandomGlowColor } from '../utils/glowPalette';
 
@@ -177,6 +177,7 @@ export function BasicMandala2DChart({
   showLilith = false,
   showAngles = false,
   channelCardMode = 'channel',
+  centerHoverMode = 'centerOnly',
   activeSpecialCircuit = null,
   forcedHighlight = null,
   mandalaSvgRef,
@@ -191,6 +192,7 @@ export function BasicMandala2DChart({
   showLilith?: boolean;
   showAngles?: boolean;
   channelCardMode?: 'channel' | 'subcircuit' | 'circuit';
+  centerHoverMode?: CenterHoverMode;
   activeSpecialCircuit?: SpecialCircuitId | null;
   forcedHighlight?: BodyGraphHighlight | null;
   mandalaSvgRef?: React.MutableRefObject<SVGSVGElement | null>;
@@ -890,6 +892,7 @@ export function BasicMandala2DChart({
           showArrows={false}
           showArrowValues={false}
           channelCardMode={channelCardMode}
+          centerHoverMode={centerHoverMode}
           activeSpecialCircuit={activeSpecialCircuit}
           svgRef={coreSvgRef}
           onElementClick={onElementClick}
