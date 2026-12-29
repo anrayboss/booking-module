@@ -11,8 +11,9 @@ import {
   DerivedBodygraphProps,
   PLANET_ORDER_CORE,
 } from '../engine/hdCalculator';
-import { BodyGraph2DChart, ChannelCardMode, ChartElementClick } from './BodyGraph2DChart';
+import { BodyGraph2DChart, BodyGraphHighlight, ChannelCardMode, ChartElementClick } from './BodyGraph2DChart';
 import { BasicMandala2DChart } from './BasicMandala2DChart';
+import { GATE_BY_NUMBER } from '../data/mandalaData';
 import { PlanetGlyphIcon } from './PlanetGlyph';
 import {
   GatePlanetContextItem,
@@ -99,6 +100,58 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
   const [showLilith, setShowLilith] = useState(false);
   const [toolbarOpen, setToolbarOpen] = useState(false);
   const [channelCardMode, setChannelCardMode] = useState<ChannelCardMode>('channel');
+  const [planetHoverHl, setPlanetHoverHl] = useState<BodyGraphHighlight | null>(null);
+  const [chartHoverHl, setChartHoverHl] = useState<BodyGraphHighlight | null>(null);
+  const planetLongPressTimerRef = useRef<number | null>(null);
+  const planetLongPressFiredRef = useRef(false);
+
+  const highlightedPlanetGates = useMemo(() => {
+    const active = planetHoverHl || chartHoverHl;
+    return new Set(active?.linkedGates ?? active?.gates ?? []);
+  }, [planetHoverHl, chartHoverHl]);
+
+  const highlightedPlanetGateColors = (planetHoverHl || chartHoverHl)?.gateColors;
+
+  const makePlanetHighlight = (gateNum: number): BodyGraphHighlight => {
+    const cid = GATE_BY_NUMBER[gateNum]?.centerId;
+    return {
+      gates: [gateNum],
+      centers: cid ? [cid] : [],
+      highlightGateCircles: [gateNum],
+      linkedGates: [gateNum],
+    };
+  };
+
+  const makePlanetRowHandlers = (gateNum: number) => ({
+    onMouseEnter: () => setPlanetHoverHl(makePlanetHighlight(gateNum)),
+    onMouseLeave: () => setPlanetHoverHl(null),
+    onPointerDown: (e: React.PointerEvent) => {
+      if (e.pointerType !== 'touch') return;
+      planetLongPressFiredRef.current = false;
+      if (planetLongPressTimerRef.current !== null) window.clearTimeout(planetLongPressTimerRef.current);
+      planetLongPressTimerRef.current = window.setTimeout(() => {
+        planetLongPressFiredRef.current = true;
+        planetLongPressTimerRef.current = null;
+        setPlanetHoverHl(makePlanetHighlight(gateNum));
+      }, 260);
+    },
+    onPointerUp: () => {
+      if (planetLongPressTimerRef.current !== null) {
+        window.clearTimeout(planetLongPressTimerRef.current);
+        planetLongPressTimerRef.current = null;
+      }
+      if (planetLongPressFiredRef.current) {
+        setPlanetHoverHl(null);
+      }
+    },
+    onPointerCancel: () => {
+      if (planetLongPressTimerRef.current !== null) {
+        window.clearTimeout(planetLongPressTimerRef.current);
+        planetLongPressTimerRef.current = null;
+      }
+      setPlanetHoverHl(null);
+    },
+  });
   const [loading, setLoading] = useState(true);
   const [calcErr, setCalcErr] = useState('');
   const [ephem, setEphem] = useState<Ephemeris30Result | null>(null);
@@ -787,64 +840,41 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                   >
                     無意識/設計
                   </button>
-                  {PLANET_ORDER_CORE.map((k) => {
-                    const a = ephem.design[k];
-                    const fixSym = fixingSymbol(getPlanetLineFixing(k, a.gate, a.line));
-                    const isMutedNode = !showNodes && (k === 'North Node' || k === 'South Node');
-                    return (
-                      <div key={`d-${k}`} className={`wb-planet-row ${isMutedNode ? 'wb-planet-row--muted' : ''}`}>
-                        <button
-                          type="button"
-                          className="wb-planet-sym wb-planet-hit"
-                          onClick={() =>
-                            openFullscreenChartCard({
-                              category: 'Planet',
-                              value: `Design::${k}`,
-                              displayValue: `無意識/設計 · ${k}`,
-                            })
-                          }
-                          title={`檢視無意識星體 ${k} 資訊卡`}
-                        >
-                          <PlanetGlyphIcon body={k} size={13} strokeWidth={1.35} />
-                        </button>
-                        <button
-                          type="button"
-                          className="wb-planet-val wb-planet-hit"
-                          onClick={() =>
-                            openFullscreenChartCard({
-                              category: 'Gate',
-                              value: `Gate ${a.gate}`,
-                              displayValue: `Gate ${a.gate}（${a.gate} 號閘門）`,
-                            })
-                          }
-                          title={`檢視 Gate ${a.gate} 資訊卡`}
-                        >
-                          {a.gate}.{a.line}
-                        </button>
-                        <span className="wb-planet-fix" aria-hidden={!fixSym}>
-                          {fixSym}
-                        </span>
-                      </div>
-                    );
-                  })}
                   {[
+                    ...PLANET_ORDER_CORE,
                     ...(showChiron ? (['Chiron'] as const) : []),
                     ...(showLilith ? (['Lilith'] as const) : []),
                   ].map((k) => {
                     const a = ephem.design[k];
                     const fixSym = fixingSymbol(getPlanetLineFixing(k, a.gate, a.line));
+                    const isMutedNode = !showNodes && (k === 'North Node' || k === 'South Node');
+                    const isHl = highlightedPlanetGates.has(a.gate);
+                    const hlColor = highlightedPlanetGateColors?.[a.gate];
                     return (
-                      <div key={`d-${k}`} className="wb-planet-row">
+                      <div
+                        key={`d-${k}`}
+                        className={`wb-planet-row ${isMutedNode ? 'wb-planet-row--muted' : ''} ${isHl ? 'wb-planet-row--hl' : ''}`}
+                        style={
+                          isHl && hlColor
+                            ? { boxShadow: `inset 0 0 0 1.6px ${hlColor}` }
+                            : undefined
+                        }
+                        {...makePlanetRowHandlers(a.gate)}
+                      >
                         <button
                           type="button"
                           className="wb-planet-sym wb-planet-hit"
-                          onClick={() =>
+                          onClick={() => {
+                            if (planetLongPressFiredRef.current) {
+                              planetLongPressFiredRef.current = false;
+                              return;
+                            }
                             openFullscreenChartCard({
                               category: 'Planet',
                               value: `Design::${k}`,
                               displayValue: `無意識/設計 · ${k}`,
-                            })
-                          }
+                            });
+                          }}
                           title={`檢視無意識星體 ${k} 資訊卡`}
                         >
                           <PlanetGlyphIcon body={k} size={13} strokeWidth={1.35} />
@@ -852,13 +882,17 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                         <button
                           type="button"
                           className="wb-planet-val wb-planet-hit"
-                          onClick={() =>
+                          onClick={() => {
+                            if (planetLongPressFiredRef.current) {
+                              planetLongPressFiredRef.current = false;
+                              return;
+                            }
                             openFullscreenChartCard({
                               category: 'Gate',
                               value: `Gate ${a.gate}`,
                               displayValue: `Gate ${a.gate}（${a.gate} 號閘門）`,
-                            })
-                          }
+                            });
+                          }}
                           title={`檢視 Gate ${a.gate} 資訊卡`}
                         >
                           {a.gate}.{a.line}
@@ -871,7 +905,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                   })}
                 </div>
 
-                {/* 中央：2D 本命人體圖（含放大 1.5x 四箭頭＋CTB 數值，點擊／長按／hover 依選中模式開卡） */}
+                {/* 中央：2D 本命人體圖（含放大 1.5x 四箭頭＋CTB 數值，與左右星體列表雙向 hover／長按連動） */}
                 <div className="wb-bodygraph-center">
                   <BodyGraph2DChart
                     derived={derived}
@@ -880,10 +914,12 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                     channelCardMode={channelCardMode}
                     svgRef={bodygraphSvgRef}
                     onElementClick={openFullscreenChartCard}
+                    externalHighlight={planetHoverHl}
+                    onHighlightChange={setChartHoverHl}
                   />
                 </div>
 
-                {/* 右欄：意識/個性 13 星體 ＋ 虛線凱龍／莉莉絲獨立開關 */}
+                {/* 右欄：意識/個性星體列表（含齒輪開啟之凱龍／莉莉絲） */}
                 <div className="wb-planet-col wb-planet-col--personality">
                   <button
                     type="button"
@@ -899,67 +935,44 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                   >
                     意識/個性
                   </button>
-                  {PLANET_ORDER_CORE.map((k) => {
-                    const a = ephem.personality[k];
-                    const fixSym = fixingSymbol(getPlanetLineFixing(k, a.gate, a.line));
-                    const isMutedNode = !showNodes && (k === 'North Node' || k === 'South Node');
-                    return (
-                      <div key={`p-${k}`} className={`wb-planet-row ${isMutedNode ? 'wb-planet-row--muted' : ''}`}>
-                        <span className="wb-planet-fix" aria-hidden={!fixSym}>
-                          {fixSym}
-                        </span>
-                        <button
-                          type="button"
-                          className="wb-planet-val wb-planet-hit"
-                          onClick={() =>
-                            openFullscreenChartCard({
-                              category: 'Gate',
-                              value: `Gate ${a.gate}`,
-                              displayValue: `Gate ${a.gate}（${a.gate} 號閘門）`,
-                            })
-                          }
-                          title={`檢視 Gate ${a.gate} 資訊卡`}
-                        >
-                          {a.gate}.{a.line}
-                        </button>
-                        <button
-                          type="button"
-                          className="wb-planet-sym wb-planet-hit"
-                          onClick={() =>
-                            openFullscreenChartCard({
-                              category: 'Planet',
-                              value: `Personality::${k}`,
-                              displayValue: `意識/個性 · ${k}`,
-                            })
-                          }
-                          title={`檢視意識星體 ${k} 資訊卡`}
-                        >
-                          <PlanetGlyphIcon body={k} size={13} strokeWidth={1.35} />
-                        </button>
-                      </div>
-                    );
-                  })}
                   {[
+                    ...PLANET_ORDER_CORE,
                     ...(showChiron ? (['Chiron'] as const) : []),
                     ...(showLilith ? (['Lilith'] as const) : []),
                   ].map((k) => {
                     const a = ephem.personality[k];
                     const fixSym = fixingSymbol(getPlanetLineFixing(k, a.gate, a.line));
+                    const isMutedNode = !showNodes && (k === 'North Node' || k === 'South Node');
+                    const isHl = highlightedPlanetGates.has(a.gate);
+                    const hlColor = highlightedPlanetGateColors?.[a.gate];
                     return (
-                      <div key={`p-${k}`} className="wb-planet-row">
+                      <div
+                        key={`p-${k}`}
+                        className={`wb-planet-row ${isMutedNode ? 'wb-planet-row--muted' : ''} ${isHl ? 'wb-planet-row--hl' : ''}`}
+                        style={
+                          isHl && hlColor
+                            ? { boxShadow: `inset 0 0 0 1.6px ${hlColor}` }
+                            : undefined
+                        }
+                        {...makePlanetRowHandlers(a.gate)}
+                      >
                         <span className="wb-planet-fix" aria-hidden={!fixSym}>
                           {fixSym}
                         </span>
                         <button
                           type="button"
                           className="wb-planet-val wb-planet-hit"
-                          onClick={() =>
+                          onClick={() => {
+                            if (planetLongPressFiredRef.current) {
+                              planetLongPressFiredRef.current = false;
+                              return;
+                            }
                             openFullscreenChartCard({
                               category: 'Gate',
                               value: `Gate ${a.gate}`,
                               displayValue: `Gate ${a.gate}（${a.gate} 號閘門）`,
-                            })
-                          }
+                            });
+                          }}
                           title={`檢視 Gate ${a.gate} 資訊卡`}
                         >
                           {a.gate}.{a.line}
@@ -967,13 +980,17 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                         <button
                           type="button"
                           className="wb-planet-sym wb-planet-hit"
-                          onClick={() =>
+                          onClick={() => {
+                            if (planetLongPressFiredRef.current) {
+                              planetLongPressFiredRef.current = false;
+                              return;
+                            }
                             openFullscreenChartCard({
                               category: 'Planet',
                               value: `Personality::${k}`,
                               displayValue: `意識/個性 · ${k}`,
-                            })
-                          }
+                            });
+                          }}
                           title={`檢視意識星體 ${k} 資訊卡`}
                         >
                           <PlanetGlyphIcon body={k} size={13} strokeWidth={1.35} />

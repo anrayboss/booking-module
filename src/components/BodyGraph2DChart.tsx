@@ -106,6 +106,16 @@ const SVG_ID_TO_CENTER_ID: Record<string, CenterId> = Object.fromEntries(
   Object.entries(CENTER_ID_TO_SVG_ID).map(([k, v]) => [v, k as CenterId])
 ) as Record<string, CenterId>;
 
+export interface BodyGraphHighlight {
+  gates: number[];
+  centers: CenterId[];
+  gateColors?: Record<number, string>;
+  centerColors?: Partial<Record<CenterId, string>>;
+  highlightGateCircles?: number[];
+  /** 供星體列表／曼陀羅放射狀同步高亮的閘門清單（若省略則預設等同 gates） */
+  linkedGates?: number[];
+}
+
 export function BodyGraph2DChart({
   derived,
   showArrows = true,
@@ -114,6 +124,8 @@ export function BodyGraph2DChart({
   className = '',
   svgRef,
   onElementClick,
+  externalHighlight,
+  onHighlightChange,
 }: {
   derived: DerivedBodygraphProps;
   showArrows?: boolean;
@@ -122,21 +134,25 @@ export function BodyGraph2DChart({
   className?: string;
   svgRef?: React.MutableRefObject<SVGSVGElement | null>;
   onElementClick?: (item: ChartElementClick) => void;
+  externalHighlight?: BodyGraphHighlight | null;
+  onHighlightChange?: (hl: BodyGraphHighlight | null) => void;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [svgMarkup, setSvgMarkup] = useState<string>(cachedSvgMarkup || '');
-  const [hoverHighlight, setHoverHighlight] = useState<{
-    gates: number[];
-    centers: CenterId[];
-    gateColors?: Record<number, string>;
-    centerColors?: Partial<Record<CenterId, string>>;
-  }>({
+  const [hoverHighlight, setHoverHighlight] = useState<BodyGraphHighlight>({
     gates: [],
     centers: [],
   });
-  const lastHoverGateRef = useRef<number | null>(null);
+  const lastHoverKeyRef = useRef<string | null>(null);
   const longPressTimerRef = useRef<number | null>(null);
   const longPressPreviewedRef = useRef(false);
+
+  const effectiveHighlight: BodyGraphHighlight =
+    hoverHighlight.gates.length > 0 ||
+    hoverHighlight.centers.length > 0 ||
+    (hoverHighlight.highlightGateCircles && hoverHighlight.highlightGateCircles.length > 0)
+      ? hoverHighlight
+      : externalHighlight || { gates: [], centers: [] };
 
   useEffect(() => {
     if (svgMarkup) return;
@@ -319,14 +335,15 @@ export function BodyGraph2DChart({
     });
   }, [svgMarkup, derived, showArrows, showArrowValues, svgRef]);
 
-  // Hover／長按通道時，以實心粗描邊強調完整選中範圍（通道／電路／迴路，含未定義閘門），不自動開卡；點擊才展開資訊卡
+  // Hover／長按通道、閘門圓圈、能量中心，或外部（星體列／曼陀羅）傳入高亮時，套用實心粗描邊特效
   useEffect(() => {
     const container = containerRef.current;
     if (!container || !svgMarkup) return;
     const root = container.querySelector('svg');
     if (!root) return;
-    const hlGates = new Set(hoverHighlight.gates);
-    const hlCenters = new Set(hoverHighlight.centers);
+    const hlGates = new Set(effectiveHighlight.gates);
+    const hlCenters = new Set(effectiveHighlight.centers);
+    const hlCircles = new Set(effectiveHighlight.highlightGateCircles || []);
     const strokeColor = HIGHLIGHT_DEFAULT_COLOR;
 
     // 移除舊的高亮描邊圖層
@@ -348,7 +365,7 @@ export function BodyGraph2DChart({
       hlGates.forEach((gateNum) => {
         const st = derived.gateStatus[gateNum];
         const isDefined = Boolean(st?.d || st?.p);
-        const gateStroke = hoverHighlight.gateColors?.[gateNum] || strokeColor;
+        const gateStroke = effectiveHighlight.gateColors?.[gateNum] || strokeColor;
         (['design', 'personality'] as const).forEach((side) => {
           const orig = root.querySelector<SVGElement>(`#gate-${gateNum}-${side}`);
           if (!orig) return;
@@ -385,7 +402,7 @@ export function BodyGraph2DChart({
       if (!el) return;
       el.style.filter = '';
       if (hlCenters.has(cid)) {
-        el.style.stroke = hoverHighlight.centerColors?.[cid] || strokeColor;
+        el.style.stroke = effectiveHighlight.centerColors?.[cid] || strokeColor;
         el.style.strokeWidth = '2.2';
         el.style.strokeLinejoin = 'round';
       } else {
@@ -394,7 +411,24 @@ export function BodyGraph2DChart({
         el.style.strokeLinejoin = '';
       }
     });
-  }, [svgMarkup, hoverHighlight, derived]);
+
+    // 3. 閘門圓圈實心粗描邊（hover 星體列／閘門圓圈／曼陀羅星體時強調）
+    for (let i = 1; i <= 64; i++) {
+      const elCircle = root.querySelector<SVGElement>(`#gate-circle-${i}`);
+      if (!elCircle) continue;
+      if (hlCircles.has(i)) {
+        elCircle.style.stroke = effectiveHighlight.gateColors?.[i] || strokeColor;
+        elCircle.style.strokeWidth = '1.8';
+        elCircle.style.opacity = '1';
+      } else {
+        const st = derived.gateStatus[i];
+        const isDefined = Boolean(st?.d || st?.p);
+        elCircle.style.stroke = '';
+        elCircle.style.strokeWidth = '';
+        elCircle.style.opacity = isDefined ? '1' : '0';
+      }
+    }
+  }, [svgMarkup, effectiveHighlight, derived]);
 
   const resolveChannelClickForGate = (
     g: number
@@ -470,59 +504,109 @@ export function BodyGraph2DChart({
     return null;
   };
 
-  const findGatePathFromTarget = (target: EventTarget | null, stopEl: HTMLElement): number | null => {
+  const resolveHoverTarget = (
+    target: EventTarget | null,
+    stopEl: HTMLElement
+  ): { key: string; hl: BodyGraphHighlight } | null => {
     let node = target as Element | null;
     while (node && node !== stopEl) {
-      const m = (node.id || '').match(/^gate-(\d+)-(?:design|personality)$/);
-      if (m) return Number(m[1]);
+      const id = node.id || '';
+      // 1. 閘門圓圈／數字：強調該單一閘門（半條管線＋圓圈＋所屬中心）
+      const gateCircleMatch = id.match(/^gate-(?:circle|text|label)-(\d+)/);
+      if (gateCircleMatch) {
+        const g = Number(gateCircleMatch[1]);
+        const cid = GATE_BY_NUMBER[g]?.centerId;
+        return {
+          key: `gate:${g}`,
+          hl: {
+            gates: [g],
+            centers: cid ? [cid] : [],
+            highlightGateCircles: [g],
+            linkedGates: [g],
+          },
+        };
+      }
+      // 2. 通道管線：依選中模式（通道／電路／迴路）強調範圍
+      const gatePathMatch = id.match(/^gate-(\d+)-(?:design|personality)$/);
+      if (gatePathMatch) {
+        const g = Number(gatePathMatch[1]);
+        const resolved = resolveChannelClickForGate(g);
+        if (!resolved) return null;
+        return {
+          key: `ch:${g}:${channelCardMode}`,
+          hl: {
+            gates: resolved.highlightGates,
+            centers: resolved.highlightCenters,
+            gateColors: resolved.gateColors,
+            centerColors: resolved.centerColors,
+            linkedGates: resolved.highlightGates,
+          },
+        };
+      }
+      // 3. 九大能量中心：中心描粗邊，星體列／曼陀羅同步高亮該中心內已啟動的閘門
+      if (SVG_ID_TO_CENTER_ID[id]) {
+        const cid = SVG_ID_TO_CENTER_ID[id];
+        const centerActiveGates = derived.activeGates.filter(
+          (gn) => GATE_BY_NUMBER[gn]?.centerId === cid
+        );
+        return {
+          key: `center:${cid}`,
+          hl: {
+            gates: [],
+            centers: [cid],
+            highlightGateCircles: centerActiveGates,
+            linkedGates: centerActiveGates,
+          },
+        };
+      }
       node = node.parentElement;
     }
     return null;
   };
 
-  const handleSvgMouseOver = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!onElementClick) return;
-    const g = findGatePathFromTarget(e.target, e.currentTarget);
-    if (g === null) {
-      lastHoverGateRef.current = null;
-      if (hoverHighlight.gates.length > 0) setHoverHighlight({ gates: [], centers: [] });
+  const applyInternalHighlight = (hl: BodyGraphHighlight | null) => {
+    if (!hl) {
+      setHoverHighlight({ gates: [], centers: [] });
+      onHighlightChange?.(null);
       return;
     }
-    if (lastHoverGateRef.current === g) return;
-    lastHoverGateRef.current = g;
-    const resolved = resolveChannelClickForGate(g);
-    if (!resolved) return;
-    setHoverHighlight({
-      gates: resolved.highlightGates,
-      centers: resolved.highlightCenters,
-      gateColors: resolved.gateColors,
-      centerColors: resolved.centerColors,
-    });
+    setHoverHighlight(hl);
+    onHighlightChange?.(hl);
+  };
+
+  const handleSvgMouseOver = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!onElementClick) return;
+    const hit = resolveHoverTarget(e.target, e.currentTarget);
+    if (!hit) {
+      lastHoverKeyRef.current = null;
+      if (hoverHighlight.gates.length > 0 || hoverHighlight.centers.length > 0) {
+        applyInternalHighlight(null);
+      }
+      return;
+    }
+    if (lastHoverKeyRef.current === hit.key) return;
+    lastHoverKeyRef.current = hit.key;
+    applyInternalHighlight(hit.hl);
   };
 
   const handleSvgMouseLeave = () => {
-    lastHoverGateRef.current = null;
-    if (hoverHighlight.gates.length > 0) setHoverHighlight({ gates: [], centers: [] });
+    lastHoverKeyRef.current = null;
+    if (hoverHighlight.gates.length > 0 || hoverHighlight.centers.length > 0) {
+      applyInternalHighlight(null);
+    }
   };
 
   const handleSvgPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!onElementClick) return;
-    const g = findGatePathFromTarget(e.target, e.currentTarget);
-    if (g === null) return;
-    const resolved = resolveChannelClickForGate(g);
-    if (!resolved) return;
+    const hit = resolveHoverTarget(e.target, e.currentTarget);
+    if (!hit) return;
     longPressPreviewedRef.current = false;
     if (longPressTimerRef.current !== null) window.clearTimeout(longPressTimerRef.current);
-    // 長按通道 260ms：僅開啟實心粗描邊強調特效預覽範圍，不展開資訊卡
+    // 長按 260ms：僅開啟實心粗描邊強調特效預覽範圍，不展開資訊卡
     longPressTimerRef.current = window.setTimeout(() => {
       longPressPreviewedRef.current = true;
       longPressTimerRef.current = null;
-      setHoverHighlight({
-        gates: resolved.highlightGates,
-        centers: resolved.highlightCenters,
-        gateColors: resolved.gateColors,
-        centerColors: resolved.centerColors,
-      });
+      applyInternalHighlight(hit.hl);
     }, 260);
   };
 
@@ -532,7 +616,7 @@ export function BodyGraph2DChart({
       longPressTimerRef.current = null;
     }
     if (longPressPreviewedRef.current) {
-      setHoverHighlight({ gates: [], centers: [] });
+      applyInternalHighlight(null);
     }
   };
 

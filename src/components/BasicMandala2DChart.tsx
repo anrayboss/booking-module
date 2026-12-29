@@ -1,5 +1,6 @@
-import { useMemo } from 'react';
-import { MANDALA_GATES, QuadrantId } from '../data/mandalaData';
+import { useMemo, useRef, useState } from 'react';
+import { CenterId, CHANNELS, GATE_BY_NUMBER, MANDALA_GATES, QuadrantId } from '../data/mandalaData';
+import { buildChannelDrawerItems } from '../data/channelCircuits';
 import {
   CelestialBodyKey,
   DerivedBodygraphProps,
@@ -8,7 +9,7 @@ import {
   PLANET_SYMBOLS,
   PlanetaryActivation,
 } from '../engine/hdCalculator';
-import { BodyGraph2DChart, ChartElementClick } from './BodyGraph2DChart';
+import { BodyGraph2DChart, BodyGraphHighlight, ChartElementClick } from './BodyGraph2DChart';
 import { PLANET_GLYPH_PATHS } from './PlanetGlyph';
 
 const PLANET_DISPLAY_ZH: Partial<Record<CelestialBodyKey, string>> = {
@@ -67,6 +68,7 @@ const R_INNER_RING = 186;
 const SECTOR_RAD = (Math.PI * 2) / 64;
 const LINE_RAD = SECTOR_RAD / 6;
 
+/** 同步元宇宙（hd-metaverse-proto/src/data/sceneConfig.json）四象限與閘門環數字配色 */
 const QUADRANT_RING_META: ReadonlyArray<{
   id: QuadrantId;
   startWheelFloat: number;
@@ -75,17 +77,58 @@ const QUADRANT_RING_META: ReadonlyArray<{
   fill: string;
   textColor: string;
 }> = [
-  { id: 'initiation', startWheelFloat: 1.5, label: 'I. 開創 Initiation', notionValue: 'I. 開創 Initiation', fill: 'rgba(180, 83, 9, 0.10)', textColor: '#92400e' },
-  { id: 'civilization', startWheelFloat: 17.5, label: 'II. 文明 Civilization', notionValue: 'II. 文明 Civilization', fill: 'rgba(154, 52, 18, 0.10)', textColor: '#7c2d12' },
-  { id: 'duality', startWheelFloat: 33.5, label: 'III. 二元 Duality', notionValue: 'III. 二元 Duality', fill: 'rgba(30, 58, 95, 0.10)', textColor: '#1e3a5f' },
-  { id: 'mutation', startWheelFloat: 49.5, label: 'IV. 突變 Mutation', notionValue: 'IV. 突變 Mutation', fill: 'rgba(63, 98, 18, 0.10)', textColor: '#365314' },
+  { id: 'initiation', startWheelFloat: 1.5, label: 'I. 開創 Initiation', notionValue: 'I. 開創 Initiation', fill: 'rgba(166, 52, 42, 0.10)', textColor: '#a6342a' },
+  { id: 'civilization', startWheelFloat: 17.5, label: 'II. 文明 Civilization', notionValue: 'II. 文明 Civilization', fill: 'rgba(63, 115, 55, 0.10)', textColor: '#3f7337' },
+  { id: 'duality', startWheelFloat: 33.5, label: 'III. 二元 Duality', notionValue: 'III. 二元 Duality', fill: 'rgba(163, 93, 30, 0.10)', textColor: '#a35d1e' },
+  { id: 'mutation', startWheelFloat: 49.5, label: 'IV. 突變 Mutation', notionValue: 'IV. 突變 Mutation', fill: 'rgba(36, 72, 107, 0.10)', textColor: '#24486b' },
 ];
 
 const QUAD_NUM_COLOR: Record<QuadrantId, string> = {
-  initiation: '#b45309',
-  civilization: '#9a3412',
-  duality: '#1e3a5f',
-  mutation: '#3f6212',
+  initiation: '#a6342a',
+  civilization: '#3f7337',
+  duality: '#a35d1e',
+  mutation: '#24486b',
+};
+
+/** 預先計算 12 星座各涵蓋的 5～6 個閘門（以 64 閘門環角區間交集判定） */
+const ZODIAC_GATES_MAP: number[][] = ZODIAC_RING.map((_, i) => {
+  const zStart = i * (64 / 12) - 5 / 6;
+  const zEnd = (i + 1) * (64 / 12) - 5 / 6;
+  const hits: number[] = [];
+  for (const g of MANDALA_GATES) {
+    // 檢查 gate [idx - 0.5, idx + 0.5] 與 [zStart, zEnd] 在 mod 64 圓周上是否重疊
+    for (const shift of [-64, 0, 64]) {
+      const gs = g.wheelIndex - 0.5 + shift;
+      const ge = g.wheelIndex + 0.5 + shift;
+      if (ge > zStart + 0.01 && gs < zEnd - 0.01) {
+        hits.push(g.gate);
+        break;
+      }
+    }
+  }
+  return hits;
+});
+
+/** 預先計算四象限各涵蓋的 16 個閘門 */
+const QUADRANT_GATES_MAP: Record<QuadrantId, number[]> = {
+  initiation: MANDALA_GATES.filter((g) => g.quadrant === 'initiation').map((g) => g.gate),
+  civilization: MANDALA_GATES.filter((g) => g.quadrant === 'civilization').map((g) => g.gate),
+  duality: MANDALA_GATES.filter((g) => g.quadrant === 'duality').map((g) => g.gate),
+  mutation: MANDALA_GATES.filter((g) => g.quadrant === 'mutation').map((g) => g.gate),
+};
+
+interface MandalaOuterHl {
+  radialGates: number[];
+  zodiacIdx: number | null;
+  quadrantId: QuadrantId | null;
+  bodygraphHl: BodyGraphHighlight | null;
+}
+
+const EMPTY_OUTER_HL: MandalaOuterHl = {
+  radialGates: [],
+  zodiacIdx: null,
+  quadrantId: null,
+  bodygraphHl: null,
 };
 
 function wheelIndexToSvgRad(wheelFloat: number): number {
@@ -189,6 +232,143 @@ export function BasicMandala2DChart({
   // 凱龍已計入 derived.activeGates 故同步放射填滿；莉莉絲不計入 activeGates，只秀符號與 6 爻色塊
   const activeGateSet = useMemo(() => new Set(derived.activeGates), [derived.activeGates]);
 
+  // 曼陀羅外環／星體 ↔ 中央人體圖 雙向 hover／長按連動狀態
+  const [outerHl, setOuterHl] = useState<MandalaOuterHl>(EMPTY_OUTER_HL);
+  const [coreHl, setCoreHl] = useState<BodyGraphHighlight | null>(null);
+  const longPressTimerRef = useRef<number | null>(null);
+  const longPressFiredRef = useRef(false);
+
+  const hlColorDefault = 'var(--wb-glow-inner, rgb(255, 0, 0))';
+
+  const makeTouchLongPress = (activate: () => void) => ({
+    onPointerDown: (e: React.PointerEvent) => {
+      if (e.pointerType !== 'touch') return;
+      longPressFiredRef.current = false;
+      if (longPressTimerRef.current !== null) window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = window.setTimeout(() => {
+        longPressFiredRef.current = true;
+        longPressTimerRef.current = null;
+        activate();
+      }, 260);
+    },
+    onPointerUp: () => {
+      if (longPressTimerRef.current !== null) {
+        window.clearTimeout(longPressTimerRef.current);
+        longPressTimerRef.current = null;
+      }
+      if (longPressFiredRef.current) {
+        setOuterHl(EMPTY_OUTER_HL);
+      }
+    },
+    onPointerCancel: () => {
+      if (longPressTimerRef.current !== null) {
+        window.clearTimeout(longPressTimerRef.current);
+        longPressTimerRef.current = null;
+      }
+      setOuterHl(EMPTY_OUTER_HL);
+    },
+  });
+
+  const buildGateHover = (gateNum: number): MandalaOuterHl => {
+    const drawer = buildChannelDrawerItems(gateNum);
+    if (channelCardMode === 'circuit' && drawer[0]) {
+      return {
+        radialGates: drawer[0].highlightGates,
+        zodiacIdx: null,
+        quadrantId: null,
+        bodygraphHl: {
+          gates: drawer[0].highlightGates,
+          centers: drawer[0].highlightCenters,
+        },
+      };
+    }
+    if (channelCardMode === 'subcircuit' && drawer[1]) {
+      return {
+        radialGates: drawer[1].highlightGates,
+        zodiacIdx: null,
+        quadrantId: null,
+        bodygraphHl: {
+          gates: drawer[1].highlightGates,
+          centers: drawer[1].highlightCenters,
+        },
+      };
+    }
+    const ch =
+      derived.activeChannels.find((c) => c.gates[0] === gateNum || c.gates[1] === gateNum) ||
+      CHANNELS.find((c) => c.gates[0] === gateNum || c.gates[1] === gateNum);
+    if (ch) {
+      return {
+        radialGates: [...ch.gates],
+        zodiacIdx: null,
+        quadrantId: null,
+        bodygraphHl: {
+          gates: [...ch.gates],
+          centers: [...ch.centers],
+          highlightGateCircles: [gateNum],
+        },
+      };
+    }
+    const cid = GATE_BY_NUMBER[gateNum]?.centerId;
+    return {
+      radialGates: [gateNum],
+      zodiacIdx: null,
+      quadrantId: null,
+      bodygraphHl: {
+        gates: [gateNum],
+        centers: cid ? [cid] : [],
+        highlightGateCircles: [gateNum],
+      },
+    };
+  };
+
+  const buildPlanetHover = (gateNum: number): MandalaOuterHl => {
+    const cid = GATE_BY_NUMBER[gateNum]?.centerId;
+    return {
+      radialGates: [gateNum],
+      zodiacIdx: null,
+      quadrantId: null,
+      bodygraphHl: {
+        gates: [gateNum],
+        centers: cid ? [cid] : [],
+        highlightGateCircles: [gateNum],
+      },
+    };
+  };
+
+  const buildZodiacHover = (zIdx: number): MandalaOuterHl => {
+    const gates = ZODIAC_GATES_MAP[zIdx] || [];
+    const centers = Array.from(
+      new Set(gates.map((gn) => GATE_BY_NUMBER[gn]?.centerId).filter(Boolean) as CenterId[])
+    );
+    return {
+      radialGates: gates,
+      zodiacIdx: zIdx,
+      quadrantId: null,
+      bodygraphHl: { gates, centers },
+    };
+  };
+
+  const buildQuadrantHover = (qid: QuadrantId): MandalaOuterHl => {
+    const gates = QUADRANT_GATES_MAP[qid] || [];
+    const centers = Array.from(
+      new Set(gates.map((gn) => GATE_BY_NUMBER[gn]?.centerId).filter(Boolean) as CenterId[])
+    );
+    return {
+      radialGates: gates,
+      zodiacIdx: null,
+      quadrantId: qid,
+      bodygraphHl: { gates, centers },
+    };
+  };
+
+  const activeRadialGateSet = useMemo(() => {
+    if (outerHl.radialGates.length > 0) return new Set(outerHl.radialGates);
+    if (coreHl) return new Set(coreHl.linkedGates ?? coreHl.gates);
+    return new Set<number>();
+  }, [outerHl.radialGates, coreHl]);
+
+  const radialGateColors = coreHl?.gateColors;
+
   return (
     <div className="wb-mandala-wrap">
       <svg
@@ -242,6 +422,33 @@ export function BasicMandala2DChart({
 
         {/* 1.5 中央白色漸層實心圓：將放射填色自然藏入中央圓底下，襯托人體圖 */}
         <circle cx={CX} cy={CY} r={245} fill="url(#wb-mandala-center-fade)" />
+
+        {/* 1.8 放射狀高亮光束層（僅強調選中閘門的放射扇區，不牽連整個星座或象限） */}
+        {activeRadialGateSet.size > 0 &&
+          MANDALA_GATES.map((gate) => {
+            if (!activeRadialGateSet.has(gate.gate)) return null;
+            const a0 = gate.angleRad - SECTOR_RAD / 2;
+            const a1 = gate.angleRad + SECTOR_RAD / 2;
+            const c = radialGateColors?.[gate.gate] || hlColorDefault;
+            return (
+              <g key={`hl-rad-${gate.gate}`} style={{ pointerEvents: 'none' }}>
+                <path
+                  d={describeArcWedge(R_INNER_RING, R_LINE_BAND_OUTER, a0, a1)}
+                  fill="rgba(255, 0, 0, 0.11)"
+                  stroke={c}
+                  strokeWidth={2.4}
+                  strokeLinejoin="round"
+                />
+                <path
+                  d={describeArcWedge(R_QUAD_OUTER, 492, a0, a1)}
+                  fill="rgba(255, 0, 0, 0.08)"
+                  stroke={c}
+                  strokeWidth={2.0}
+                  strokeLinejoin="round"
+                />
+              </g>
+            );
+          })}
 
         {/* 2. 內圈 64 條輕量放射格線 */}
         {MANDALA_GATES.map((gate) => {
@@ -299,19 +506,34 @@ export function BasicMandala2DChart({
           return <line key={`gd-${gate.gate}`} x1={x1} y1={y1} x2={x2} y2={y2} stroke={strokeColor} strokeWidth={0.9} opacity={0.78} />;
         })}
 
-        {/* 6. 12 星座純向量符號環（無 Emoji） */}
+        {/* 6. 12 星座純向量符號環（無 Emoji；支援 hover／長按連動人體圖涵蓋閘門） */}
         {ZODIAC_RING.map((z, i) => {
           const startIdx = i * (64 / 12) - 5 / 6;
+          const endIdx = (i + 1) * (64 / 12) - 5 / 6;
           const midIdx = (i + 0.5) * (64 / 12) - 5 / 6;
           const startRad = wheelIndexToSvgRad(startIdx);
+          const endRad = wheelIndexToSvgRad(endIdx);
           const midRad = wheelIndexToSvgRad(midIdx);
           const [lx1, ly1] = polar(R_ZODIAC_INNER, startRad);
           const [lx2, ly2] = polar(R_GATE_INNER, startRad);
           const [tx, ty] = polar((R_ZODIAC_INNER + R_GATE_INNER) / 2, midRad);
           const deg = (midRad * 180) / Math.PI + 90;
+          const isZodiacHl = outerHl.zodiacIdx === i;
 
           return (
-            <g key={z.name}>
+            <g
+              key={z.name}
+              style={{ cursor: 'pointer' }}
+              onMouseEnter={() => setOuterHl(buildZodiacHover(i))}
+              onMouseLeave={() => setOuterHl(EMPTY_OUTER_HL)}
+              {...makeTouchLongPress(() => setOuterHl(buildZodiacHover(i)))}
+            >
+              <path
+                d={describeArcWedge(R_ZODIAC_INNER, R_GATE_INNER, endRad, startRad)}
+                fill={isZodiacHl ? 'rgba(255, 0, 0, 0.12)' : 'transparent'}
+                stroke={isZodiacHl ? hlColorDefault : 'none'}
+                strokeWidth={isZodiacHl ? 2.6 : 0}
+              />
               <line x1={lx1} y1={ly1} x2={lx2} y2={ly2} stroke={strokeColor} strokeWidth={1.2} />
               <g transform={`translate(${tx}, ${ty}) rotate(${deg})`}>
                 <g transform="translate(-14, 0) scale(1.45)">
@@ -332,29 +554,43 @@ export function BasicMandala2DChart({
         <circle cx={CX} cy={CY} r={R_GATE_INNER} fill="none" stroke={strokeColor} strokeWidth={1.3} />
         <circle cx={CX} cy={CY} r={R_ZODIAC_INNER} fill="none" stroke={strokeColor} strokeWidth={1.3} />
 
-        {/* 6.5 閘門與卦象之間的四象限環（SVG 路徑文字＋精準 90° 四象限閉合＋點擊開啟象限 Notion 資訊卡） */}
+        {/* 6.5 閘門與卦象之間的四象限環（同步元宇宙配色＋hover／長按連動 16 閘門＋點擊開啟象限 Notion 資訊卡） */}
         {QUADRANT_RING_META.map((qm) => {
           const endRad = wheelIndexToSvgRad(qm.startWheelFloat);
           const startRad = wheelIndexToSvgRad(qm.startWheelFloat + 16);
           const [lx1, ly1] = polar(R_QUAD_INNER, endRad);
           const [lx2, ly2] = polar(R_QUAD_OUTER, endRad);
+          const isQuadHl = outerHl.quadrantId === qm.id;
 
           return (
             <g
               key={`quad-${qm.id}`}
               style={onElementClick ? { cursor: 'pointer' } : undefined}
+              onMouseEnter={() => setOuterHl(buildQuadrantHover(qm.id))}
+              onMouseLeave={() => setOuterHl(EMPTY_OUTER_HL)}
+              {...makeTouchLongPress(() => setOuterHl(buildQuadrantHover(qm.id)))}
               onClick={
                 onElementClick
-                  ? () =>
+                  ? () => {
+                      if (longPressFiredRef.current) {
+                        longPressFiredRef.current = false;
+                        return;
+                      }
                       onElementClick({
                         category: 'Quadrant',
                         value: qm.notionValue,
                         displayValue: qm.label,
-                      })
+                      });
+                    }
                   : undefined
               }
             >
-              <path d={describeArcWedge(R_QUAD_INNER, R_QUAD_OUTER, startRad, endRad)} fill={qm.fill} />
+              <path
+                d={describeArcWedge(R_QUAD_INNER, R_QUAD_OUTER, startRad, endRad)}
+                fill={qm.fill}
+                stroke={isQuadHl ? hlColorDefault : 'none'}
+                strokeWidth={isQuadHl ? 2.8 : 0}
+              />
               <line x1={lx1} y1={ly1} x2={lx2} y2={ly2} stroke={strokeColor} strokeWidth={1.35} />
               <text
                 fontSize="14"
@@ -402,6 +638,10 @@ export function BasicMandala2DChart({
             const handlePlanetClick = onElementClick
               ? (e: React.MouseEvent) => {
                   e.stopPropagation();
+                  if (longPressFiredRef.current) {
+                    longPressFiredRef.current = false;
+                    return;
+                  }
                   onElementClick({
                     category: 'Planet',
                     value: `${sidePrefix}::${entry.body}`,
@@ -409,16 +649,30 @@ export function BasicMandala2DChart({
                   });
                 }
               : undefined;
+            const planetHoverProps = {
+              onMouseEnter: () => setOuterHl(buildPlanetHover(gate.gate)),
+              onMouseLeave: () => setOuterHl(EMPTY_OUTER_HL),
+              ...makeTouchLongPress(() => setOuterHl(buildPlanetHover(gate.gate))),
+            };
+            const isPlanetHl = activeRadialGateSet.has(gate.gate);
             if (glyph) {
-              const s = 1.28 * shrink;
+              const s = (isPlanetHl ? 1.42 : 1.28) * shrink;
               return (
                 <g
                   key={`ps-${gate.gate}-${entry.side}-${entry.body}-${idx}`}
                   transform={`translate(${px}, ${py}) scale(${s.toFixed(3)})`}
                   style={handlePlanetClick ? { cursor: 'pointer' } : undefined}
                   onClick={handlePlanetClick}
+                  {...planetHoverProps}
                 >
-                  <circle cx={0} cy={0} r={10} fill="transparent" />
+                  <circle
+                    cx={0}
+                    cy={0}
+                    r={10}
+                    fill={isPlanetHl ? 'rgba(255, 250, 245, 0.85)' : 'transparent'}
+                    stroke={isPlanetHl ? radialGateColors?.[gate.gate] || hlColorDefault : 'none'}
+                    strokeWidth={isPlanetHl ? 1.5 : 0}
+                  />
                   <path
                     d={glyph.d}
                     stroke={fill}
@@ -443,6 +697,7 @@ export function BasicMandala2DChart({
                 fill={fill}
                 style={handlePlanetClick ? { cursor: 'pointer' } : undefined}
                 onClick={handlePlanetClick}
+                {...planetHoverProps}
               >
                 {entry.sym}
               </text>
@@ -464,14 +719,22 @@ export function BasicMandala2DChart({
             <g
               key={`gn-${gate.gate}`}
               style={onElementClick ? { cursor: 'pointer' } : undefined}
+              onMouseEnter={() => setOuterHl(buildGateHover(gate.gate))}
+              onMouseLeave={() => setOuterHl(EMPTY_OUTER_HL)}
+              {...makeTouchLongPress(() => setOuterHl(buildGateHover(gate.gate)))}
               onClick={
                 onElementClick
-                  ? () =>
+                  ? () => {
+                      if (longPressFiredRef.current) {
+                        longPressFiredRef.current = false;
+                        return;
+                      }
                       onElementClick({
                         category: 'Gate',
                         value: `Gate ${gate.gate}`,
                         displayValue: `Gate ${gate.gate}（${gate.gate} 號閘門）`,
-                      })
+                      });
+                    }
                   : undefined
               }
             >
@@ -511,7 +774,7 @@ export function BasicMandala2DChart({
         })}
       </svg>
 
-      {/* 正中央內嵌 2D 人體圖（曼陀羅內不顯示四箭頭，點擊元素亦展開滿版資訊卡） */}
+      {/* 正中央內嵌 2D 人體圖（與外環星體／星座／閘門／象限／卦象雙向 hover／長按連動） */}
       <div className="wb-mandala-core">
         <BodyGraph2DChart
           derived={derived}
@@ -520,6 +783,8 @@ export function BasicMandala2DChart({
           channelCardMode={channelCardMode}
           svgRef={coreSvgRef}
           onElementClick={onElementClick}
+          externalHighlight={outerHl.bodygraphHl}
+          onHighlightChange={setCoreHl}
         />
       </div>
     </div>
