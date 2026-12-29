@@ -1439,6 +1439,14 @@ input[type='radio'] {
   cursor: pointer;
 }
 
+/* 通道外框不攔截滑鼠／觸控事件，讓點擊通道填色色塊更精準不卡邊 */
+.wb-bodygraph-2d--interactive svg #channel-integration-frame,
+.wb-bodygraph-2d--interactive svg #通道外框_2_,
+.wb-bodygraph-2d--interactive svg [id*="frame"],
+.wb-bodygraph-2d--interactive svg [id*="外框"] {
+  pointer-events: none;
+}
+
 .wb-bodygraph-2d svg [id^="center-"],
 .wb-bodygraph-2d svg [id^="gate-"] {
   transition: opacity 0.16s ease, filter 0.16s ease;

@@ -142,15 +142,15 @@ export function BodyGraph2DChart({
     const hlGates = activeHighlightItem ? new Set(activeHighlightItem.highlightGates) : null;
     const hlCenters = activeHighlightItem ? new Set(activeHighlightItem.highlightCenters) : null;
 
-    // 1. 重置九中心與 64 閘門
-    Object.entries(CENTER_ID_TO_SVG_ID).forEach(([cid, svgId]) => {
+    // 1. 重置九中心與 64 閘門（保持 opacity=1 不變透明，避免底層 SVG 線條外露）
+    Object.values(CENTER_ID_TO_SVG_ID).forEach((svgId) => {
       const el = root.querySelector<SVGElement>(`#${svgId}`);
       if (!el) return;
       el.style.fill = undefCenterColor;
       el.style.stroke = '#3a1306';
       el.style.strokeWidth = '';
       el.style.filter = '';
-      el.style.opacity = hlCenters ? (hlCenters.has(cid as CenterId) ? '1' : '0.32') : '1';
+      el.style.opacity = '1';
     });
 
     for (let i = 1; i <= 64; i++) {
@@ -162,14 +162,14 @@ export function BodyGraph2DChart({
         elD.style.stroke = '';
         elD.style.strokeWidth = '';
         elD.style.filter = '';
-        elD.style.opacity = hlGates ? (hlGates.has(i) ? '1' : '0.24') : '1';
+        elD.style.opacity = '1';
       }
       if (elP) {
         elP.style.fill = baseFill;
         elP.style.stroke = '';
         elP.style.strokeWidth = '';
         elP.style.filter = '';
-        elP.style.opacity = hlGates ? (hlGates.has(i) ? '1' : '0.24') : '1';
+        elP.style.opacity = '1';
       }
     }
 
@@ -223,28 +223,31 @@ export function BodyGraph2DChart({
         const centerId = GATE_BY_NUMBER[gateNum]?.centerId;
         if (centerId) {
           elCircle.style.fill = definedSet.has(centerId) ? circleDefColor : circleUndefColor;
-          elCircle.style.opacity = hlGates ? (hlGates.has(gateNum) ? '1' : '0.35') : '1';
+          elCircle.style.opacity = '1';
         }
       }
     });
 
     // 3.5 套用抽屜選單即時高亮：選中知識點對應通道與經過中心一律填滿無意識色 #ffa946 ＋ 金色發光邊框
+    // 通道由 design/personality 兩半拼接，若兩半各加淺金 stroke 會在中軸出現縫線，故改用同色微描邊封縫＋外圈金色 drop-shadow 發光
+    const channelGoldFilter =
+      'drop-shadow(0 0 1.8px rgba(255, 214, 132, 0.98)) drop-shadow(0 0 5px rgba(255, 152, 56, 0.88))';
     if (hlGates && hlCenters) {
       hlGates.forEach((gateNum) => {
         const elD = root.querySelector<SVGElement>(`#gate-${gateNum}-design`);
         const elP = root.querySelector<SVGElement>(`#gate-${gateNum}-personality`);
         if (elD) {
           elD.style.fill = designColor;
-          elD.style.stroke = goldStroke;
-          elD.style.strokeWidth = '1.15';
-          elD.style.filter = goldFilter;
+          elD.style.stroke = designColor;
+          elD.style.strokeWidth = '0.4';
+          elD.style.filter = channelGoldFilter;
           elD.style.opacity = '1';
         }
         if (elP) {
           elP.style.fill = designColor;
-          elP.style.stroke = goldStroke;
-          elP.style.strokeWidth = '1.15';
-          elP.style.filter = goldFilter;
+          elP.style.stroke = designColor;
+          elP.style.strokeWidth = '0.4';
+          elP.style.filter = channelGoldFilter;
           elP.style.opacity = '1';
         }
       });
@@ -299,7 +302,7 @@ export function BodyGraph2DChart({
         arrowLeft.setAttribute('transform', arrowTransform);
         arrowLeft.style.display = v.isLeft ? 'block' : 'none';
         arrowLeft.style.visibility = 'visible';
-        arrowLeft.style.opacity = hlGates ? '0.32' : '1';
+        arrowLeft.style.opacity = '1';
         arrowLeft.querySelectorAll('path').forEach((p) => {
           p.style.fill = arrowFill;
         });
@@ -308,7 +311,7 @@ export function BodyGraph2DChart({
         arrowRight.setAttribute('transform', arrowTransform);
         arrowRight.style.display = v.isLeft ? 'none' : 'block';
         arrowRight.style.visibility = 'visible';
-        arrowRight.style.opacity = hlGates ? '0.32' : '1';
+        arrowRight.style.opacity = '1';
         arrowRight.querySelectorAll('path').forEach((p) => {
           p.style.fill = arrowFill;
         });
@@ -331,7 +334,7 @@ export function BodyGraph2DChart({
         textColor.style.fontWeight = '700';
         textColor.style.fill = arrowFill;
         textColor.textContent = `${v.color}.${v.tone}.${v.base}`;
-        textColor.style.opacity = showArrowValues ? (hlGates ? '0.32' : '1') : '0';
+        textColor.style.opacity = showArrowValues ? '1' : '0';
         textColor.style.visibility = showArrowValues ? 'visible' : 'hidden';
       }
     });
