@@ -1,6 +1,6 @@
 import { CenterId, CHANNELS } from './mandalaData';
 
-export type CircuitGroupName = '個體迴路' | '集體迴路' | '家族迴路';
+export type CircuitGroupName = '個體迴路' | '集體迴路' | '家族迴路' | '特殊';
 export type SubCircuitName =
   | '個體-領悟'
   | '個體-定位'
@@ -8,7 +8,10 @@ export type SubCircuitName =
   | '集體-體驗'
   | '家族-合作'
   | '家族-守護'
-  | '整合通道';
+  | '整合通道'
+  | '特殊-神秘'
+  | '特殊-物質'
+  | '特殊-創意';
 
 export interface DrawerMenuItem {
   id: string;
@@ -67,6 +70,87 @@ const CHANNEL_SUBCIRCUIT_MAP: Record<string, { group: CircuitGroupName; sub: Sub
   '6-59': { group: '家族迴路', sub: '家族-守護' },
   '27-50': { group: '家族迴路', sub: '家族-守護' },
 };
+
+export type SpecialCircuitId = 'mystical' | 'material' | 'creative';
+
+/** 三組跨迴路特殊電路／通道（獨立於標準 36 條主歸屬表，避免重複 key） */
+export const SPECIAL_CIRCUIT_META: Record<
+  SpecialCircuitId,
+  {
+    id: SpecialCircuitId;
+    label: string;
+    sub: SubCircuitName;
+    notionTitle: string;
+    channels: Array<[number, number]>;
+  }
+> = {
+  mystical: {
+    id: 'mystical',
+    label: '神秘',
+    sub: '特殊-神秘',
+    notionTitle: '神秘電路',
+    channels: [
+      [19, 49],
+      [37, 40],
+      [51, 25],
+      [10, 20],
+    ],
+  },
+  material: {
+    id: 'material',
+    label: '物質',
+    sub: '特殊-物質',
+    notionTitle: '物質電路',
+    channels: [
+      [54, 32],
+      [44, 26],
+      [21, 45],
+    ],
+  },
+  creative: {
+    id: 'creative',
+    label: '創意',
+    sub: '特殊-創意',
+    notionTitle: '創意通道',
+    channels: [
+      [1, 8],
+      [6, 59],
+      [10, 57],
+      [16, 48],
+      [25, 51],
+      [36, 35],
+      [44, 26],
+    ],
+  },
+};
+
+export function getSpecialCircuitHighlight(id: SpecialCircuitId): {
+  gates: number[];
+  centers: CenterId[];
+  notionTitle: string;
+  label: string;
+  sub: SubCircuitName;
+} {
+  const meta = SPECIAL_CIRCUIT_META[id];
+  const gates = new Set<number>();
+  const centers = new Set<CenterId>();
+  for (const [a, b] of meta.channels) {
+    gates.add(a);
+    gates.add(b);
+    const info = findChannelInfo(a, b);
+    if (info) {
+      centers.add(info.centers[0]);
+      centers.add(info.centers[1]);
+    }
+  }
+  return {
+    gates: Array.from(gates),
+    centers: Array.from(centers),
+    notionTitle: meta.notionTitle,
+    label: meta.label,
+    sub: meta.sub,
+  };
+}
 
 const INTEGRATION_GATES = new Set([10, 20, 34, 57]);
 

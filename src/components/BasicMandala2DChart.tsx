@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { CenterId, CHANNELS, GATE_BY_NUMBER, MANDALA_GATES, QuadrantId } from '../data/mandalaData';
-import { buildChannelDrawerItems } from '../data/channelCircuits';
+import { buildChannelDrawerItems, SpecialCircuitId } from '../data/channelCircuits';
 import {
   CelestialBodyKey,
   DerivedBodygraphProps,
@@ -172,6 +172,8 @@ export function BasicMandala2DChart({
   showChiron = false,
   showLilith = false,
   channelCardMode = 'channel',
+  activeSpecialCircuit = null,
+  forcedHighlight = null,
   mandalaSvgRef,
   coreSvgRef,
   onElementClick,
@@ -183,6 +185,8 @@ export function BasicMandala2DChart({
   showChiron?: boolean;
   showLilith?: boolean;
   channelCardMode?: 'channel' | 'subcircuit' | 'circuit';
+  activeSpecialCircuit?: SpecialCircuitId | null;
+  forcedHighlight?: BodyGraphHighlight | null;
   mandalaSvgRef?: React.MutableRefObject<SVGSVGElement | null>;
   coreSvgRef?: React.MutableRefObject<SVGSVGElement | null>;
   onElementClick?: (item: ChartElementClick) => void;
@@ -364,10 +368,11 @@ export function BasicMandala2DChart({
   const activeRadialGateSet = useMemo(() => {
     if (outerHl.radialGates.length > 0) return new Set(outerHl.radialGates);
     if (coreHl) return new Set(coreHl.linkedGates ?? coreHl.gates);
+    if (forcedHighlight) return new Set(forcedHighlight.linkedGates ?? forcedHighlight.gates);
     return new Set<number>();
-  }, [outerHl.radialGates, coreHl]);
+  }, [outerHl.radialGates, coreHl, forcedHighlight]);
 
-  const radialGateColors = coreHl?.gateColors;
+  const radialGateColors = coreHl?.gateColors ?? forcedHighlight?.gateColors;
 
   return (
     <div className="wb-mandala-wrap">
@@ -781,9 +786,10 @@ export function BasicMandala2DChart({
           showArrows={false}
           showArrowValues={false}
           channelCardMode={channelCardMode}
+          activeSpecialCircuit={activeSpecialCircuit}
           svgRef={coreSvgRef}
           onElementClick={onElementClick}
-          externalHighlight={outerHl.bodygraphHl}
+          externalHighlight={outerHl.bodygraphHl || forcedHighlight}
           onHighlightChange={setCoreHl}
         />
       </div>

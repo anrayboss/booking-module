@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { CenterId, CHANNELS, GATE_BY_NUMBER } from '../data/mandalaData';
-import { buildChannelDrawerItems } from '../data/channelCircuits';
+import { buildChannelDrawerItems, getSpecialCircuitHighlight, SpecialCircuitId } from '../data/channelCircuits';
 import { DerivedBodygraphProps } from '../engine/hdCalculator';
 
 export type ChannelCardMode = 'channel' | 'subcircuit' | 'circuit';
@@ -121,6 +121,7 @@ export function BodyGraph2DChart({
   showArrows = true,
   showArrowValues = true,
   channelCardMode = 'channel',
+  activeSpecialCircuit = null,
   className = '',
   svgRef,
   onElementClick,
@@ -131,6 +132,7 @@ export function BodyGraph2DChart({
   showArrows?: boolean;
   showArrowValues?: boolean;
   channelCardMode?: ChannelCardMode;
+  activeSpecialCircuit?: SpecialCircuitId | null;
   className?: string;
   svgRef?: React.MutableRefObject<SVGSVGElement | null>;
   onElementClick?: (item: ChartElementClick) => void;
@@ -439,6 +441,20 @@ export function BodyGraph2DChart({
     gateColors?: Record<number, string>;
     centerColors?: Partial<Record<CenterId, string>>;
   } | null => {
+    if (activeSpecialCircuit) {
+      const sp = getSpecialCircuitHighlight(activeSpecialCircuit);
+      if (sp.gates.includes(g)) {
+        return {
+          item: {
+            category: 'Circuit',
+            value: sp.notionTitle,
+            displayValue: sp.notionTitle,
+          },
+          highlightGates: sp.gates,
+          highlightCenters: sp.centers,
+        };
+      }
+    }
     const drawerItems = buildChannelDrawerItems(g);
     if (channelCardMode === 'circuit' && drawerItems[0]) {
       const grp = drawerItems[0];

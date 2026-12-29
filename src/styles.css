@@ -1519,8 +1519,19 @@ input[type='radio'] {
   flex: 1 1 0;
   min-width: 0;
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  align-items: stretch;
   justify-content: center;
+}
+
+.wb-toolbar__row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.wb-toolbar__row--special {
+  border-top: 1px solid rgba(245, 232, 214, 0.1);
 }
 
 .wb-toolbar__hint {

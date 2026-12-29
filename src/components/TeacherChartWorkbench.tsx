@@ -14,6 +14,11 @@ import {
 import { BodyGraph2DChart, BodyGraphHighlight, ChannelCardMode, ChartElementClick } from './BodyGraph2DChart';
 import { BasicMandala2DChart } from './BasicMandala2DChart';
 import { GATE_BY_NUMBER } from '../data/mandalaData';
+import {
+  getSpecialCircuitHighlight,
+  SPECIAL_CIRCUIT_META,
+  SpecialCircuitId,
+} from '../data/channelCircuits';
 import { PlanetGlyphIcon } from './PlanetGlyph';
 import {
   GatePlanetContextItem,
@@ -100,17 +105,30 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
   const [showLilith, setShowLilith] = useState(false);
   const [toolbarOpen, setToolbarOpen] = useState(false);
   const [channelCardMode, setChannelCardMode] = useState<ChannelCardMode>('channel');
+  const [activeSpecialCircuit, setActiveSpecialCircuit] = useState<SpecialCircuitId | null>(null);
+  const [hoverSpecialCircuit, setHoverSpecialCircuit] = useState<SpecialCircuitId | null>(null);
   const [planetHoverHl, setPlanetHoverHl] = useState<BodyGraphHighlight | null>(null);
   const [chartHoverHl, setChartHoverHl] = useState<BodyGraphHighlight | null>(null);
   const planetLongPressTimerRef = useRef<number | null>(null);
   const planetLongPressFiredRef = useRef(false);
 
-  const highlightedPlanetGates = useMemo(() => {
-    const active = planetHoverHl || chartHoverHl;
-    return new Set(active?.linkedGates ?? active?.gates ?? []);
-  }, [planetHoverHl, chartHoverHl]);
+  const specialCircuitHl = useMemo<BodyGraphHighlight | null>(() => {
+    const id = hoverSpecialCircuit || activeSpecialCircuit;
+    if (!id) return null;
+    const sp = getSpecialCircuitHighlight(id);
+    return {
+      gates: sp.gates,
+      centers: sp.centers,
+      linkedGates: sp.gates,
+    };
+  }, [hoverSpecialCircuit, activeSpecialCircuit]);
 
-  const highlightedPlanetGateColors = (planetHoverHl || chartHoverHl)?.gateColors;
+  const highlightedPlanetGates = useMemo(() => {
+    const active = planetHoverHl || chartHoverHl || specialCircuitHl;
+    return new Set(active?.linkedGates ?? active?.gates ?? []);
+  }, [planetHoverHl, chartHoverHl, specialCircuitHl]);
+
+  const highlightedPlanetGateColors = (planetHoverHl || chartHoverHl || specialCircuitHl)?.gateColors;
 
   const makePlanetHighlight = (gateNum: number): BodyGraphHighlight => {
     const cid = GATE_BY_NUMBER[gateNum]?.centerId;
@@ -912,9 +930,10 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                     showArrows
                     showArrowValues
                     channelCardMode={channelCardMode}
+                    activeSpecialCircuit={activeSpecialCircuit}
                     svgRef={bodygraphSvgRef}
                     onElementClick={openFullscreenChartCard}
-                    externalHighlight={planetHoverHl}
+                    externalHighlight={planetHoverHl || specialCircuitHl}
                     onHighlightChange={setChartHoverHl}
                   />
                 </div>
@@ -1011,6 +1030,8 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                 showChiron={showChiron}
                 showLilith={showLilith}
                 channelCardMode={channelCardMode}
+                activeSpecialCircuit={activeSpecialCircuit}
+                forcedHighlight={specialCircuitHl}
                 mandalaSvgRef={mandalaSvgRef}
                 coreSvgRef={mandalaCoreSvgRef}
                 onElementClick={openFullscreenChartCard}
@@ -1018,7 +1039,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
             </div>
           </div>
 
-          {/* 跑圖下方控制列：素奶油色齒輪固定最左不動，收起顯示置中提示文字，展開均分顯示按鈕 */}
+          {/* 跑圖下方控制列：素奶油色齒輪固定最左不動，收起顯示置中提示文字，展開雙排均分顯示按鈕 */}
           <div className={`wb-toolbar ${toolbarOpen ? 'wb-toolbar--open' : ''}`}>
             <button
               type="button"
@@ -1037,58 +1058,85 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
             <div className="wb-toolbar__slot">
               {toolbarOpen ? (
                 <>
-                  <button
-                    type="button"
-                    className={`wb-toolbar__btn ${showNodes ? 'wb-toolbar__btn--active' : 'wb-toolbar__btn--dim'}`}
-                    onClick={() => setShowNodes((v) => !v)}
-                    title="切換北交點（與南交點連動，即時重算跑圖屬性）"
-                  >
-                    <PlanetGlyphIcon body="North Node" size={14} strokeWidth={1.5} />
-                  </button>
-                  <button
-                    type="button"
-                    className={`wb-toolbar__btn ${showNodes ? 'wb-toolbar__btn--active' : 'wb-toolbar__btn--dim'}`}
-                    onClick={() => setShowNodes((v) => !v)}
-                    title="切換南交點（與北交點連動，即時重算跑圖屬性）"
-                  >
-                    <PlanetGlyphIcon body="South Node" size={14} strokeWidth={1.5} />
-                  </button>
-                  <button
-                    type="button"
-                    className={`wb-toolbar__btn ${showChiron ? 'wb-toolbar__btn--active' : 'wb-toolbar__btn--dim'}`}
-                    onClick={() => setShowChiron((v) => !v)}
-                    title="切換凱龍（計入人體圖與曼陀羅，即時重算跑圖屬性）"
-                  >
-                    <PlanetGlyphIcon body="Chiron" size={14} strokeWidth={1.5} />
-                  </button>
-                  <button
-                    type="button"
-                    className={`wb-toolbar__btn ${showLilith ? 'wb-toolbar__btn--active' : 'wb-toolbar__btn--dim'}`}
-                    onClick={() => setShowLilith((v) => !v)}
-                    title="切換莉莉絲（僅顯示符號與 6 爻，不計入人體圖）"
-                  >
-                    <PlanetGlyphIcon body="Lilith" size={14} strokeWidth={1.5} />
-                  </button>
-
-                  {(
-                    [
-                      { id: 'channel', label: '通道' },
-                      { id: 'subcircuit', label: '電路' },
-                      { id: 'circuit', label: '迴路' },
-                    ] as const
-                  ).map((m) => (
+                  <div className="wb-toolbar__row">
                     <button
-                      key={m.id}
                       type="button"
-                      className={`wb-toolbar__btn ${
-                        channelCardMode === m.id ? 'wb-toolbar__btn--active' : 'wb-toolbar__btn--dim'
-                      }`}
-                      onClick={() => setChannelCardMode(m.id)}
-                      title={`切換通道高亮與點擊展開「${m.label}」卡片`}
+                      className={`wb-toolbar__btn ${showNodes ? 'wb-toolbar__btn--active' : 'wb-toolbar__btn--dim'}`}
+                      onClick={() => setShowNodes((v) => !v)}
+                      title="切換北交點（與南交點連動，即時重算跑圖屬性）"
                     >
-                      {m.label}
+                      <PlanetGlyphIcon body="North Node" size={14} strokeWidth={1.5} />
                     </button>
-                  ))}
+                    <button
+                      type="button"
+                      className={`wb-toolbar__btn ${showNodes ? 'wb-toolbar__btn--active' : 'wb-toolbar__btn--dim'}`}
+                      onClick={() => setShowNodes((v) => !v)}
+                      title="切換南交點（與北交點連動，即時重算跑圖屬性）"
+                    >
+                      <PlanetGlyphIcon body="South Node" size={14} strokeWidth={1.5} />
+                    </button>
+                    <button
+                      type="button"
+                      className={`wb-toolbar__btn ${showChiron ? 'wb-toolbar__btn--active' : 'wb-toolbar__btn--dim'}`}
+                      onClick={() => setShowChiron((v) => !v)}
+                      title="切換凱龍（計入人體圖與曼陀羅，即時重算跑圖屬性）"
+                    >
+                      <PlanetGlyphIcon body="Chiron" size={14} strokeWidth={1.5} />
+                    </button>
+                    <button
+                      type="button"
+                      className={`wb-toolbar__btn ${showLilith ? 'wb-toolbar__btn--active' : 'wb-toolbar__btn--dim'}`}
+                      onClick={() => setShowLilith((v) => !v)}
+                      title="切換莉莉絲（僅顯示符號與 6 爻，不計入人體圖）"
+                    >
+                      <PlanetGlyphIcon body="Lilith" size={14} strokeWidth={1.5} />
+                    </button>
+
+                    {(
+                      [
+                        { id: 'channel', label: '通道' },
+                        { id: 'subcircuit', label: '電路' },
+                        { id: 'circuit', label: '迴路' },
+                      ] as const
+                    ).map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        className={`wb-toolbar__btn ${
+                          !activeSpecialCircuit && channelCardMode === m.id
+                            ? 'wb-toolbar__btn--active'
+                            : 'wb-toolbar__btn--dim'
+                        }`}
+                        onClick={() => {
+                          setActiveSpecialCircuit(null);
+                          setChannelCardMode(m.id);
+                        }}
+                        title={`切換通道高亮與點擊展開「${m.label}」卡片`}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="wb-toolbar__row wb-toolbar__row--special">
+                    {(['mystical', 'material', 'creative'] as const).map((spId) => {
+                      const meta = SPECIAL_CIRCUIT_META[spId];
+                      const isOn = activeSpecialCircuit === spId;
+                      return (
+                        <button
+                          key={spId}
+                          type="button"
+                          className={`wb-toolbar__btn ${isOn ? 'wb-toolbar__btn--active' : 'wb-toolbar__btn--dim'}`}
+                          onMouseEnter={() => setHoverSpecialCircuit(spId)}
+                          onMouseLeave={() => setHoverSpecialCircuit(null)}
+                          onClick={() => setActiveSpecialCircuit((cur) => (cur === spId ? null : spId))}
+                          title={`預覽或鎖定高亮「${meta.notionTitle}」（鎖定後點擊通道可展開對應資訊卡）`}
+                        >
+                          {meta.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </>
               ) : (
                 <span className="wb-toolbar__hint">點擊/長按圖表有驚喜哦</span>
