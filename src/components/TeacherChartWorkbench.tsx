@@ -124,54 +124,6 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
   const bodygraphSvgRef = useRef<SVGSVGElement | null>(null);
   const mandalaSvgRef = useRef<SVGSVGElement | null>(null);
   const mandalaCoreSvgRef = useRef<SVGSVGElement | null>(null);
-  const longPressTimerRef = useRef<number | null>(null);
-  const longPressTriggeredRef = useRef(false);
-
-  // 短按切換顯示／長按（450ms）開啟凱龍或莉莉絲滿版資訊卡（區分無意識／意識側）
-  const makeExtraPlanetHandlers = (
-    onToggle: () => void,
-    planetKey: 'Chiron' | 'Lilith',
-    displayLabel: string,
-    side?: 'design' | 'personality'
-  ) => ({
-    onPointerDown: () => {
-      longPressTriggeredRef.current = false;
-      if (longPressTimerRef.current !== null) window.clearTimeout(longPressTimerRef.current);
-      longPressTimerRef.current = window.setTimeout(() => {
-        longPressTriggeredRef.current = true;
-        const prefix = side === 'design' ? 'Design::' : side === 'personality' ? 'Personality::' : '';
-        const sideZh = side === 'design' ? '無意識/設計 · ' : side === 'personality' ? '意識/個性 · ' : '';
-        openFullscreenChartCard({
-          category: 'Planet',
-          value: `${prefix}${planetKey}`,
-          displayValue: `${sideZh}${displayLabel}`,
-        });
-      }, 450);
-    },
-    onPointerUp: () => {
-      if (longPressTimerRef.current !== null) {
-        window.clearTimeout(longPressTimerRef.current);
-        longPressTimerRef.current = null;
-      }
-      if (!longPressTriggeredRef.current) {
-        onToggle();
-      }
-      longPressTriggeredRef.current = false;
-    },
-    onPointerLeave: () => {
-      if (longPressTimerRef.current !== null) {
-        window.clearTimeout(longPressTimerRef.current);
-        longPressTimerRef.current = null;
-      }
-    },
-    onPointerCancel: () => {
-      if (longPressTimerRef.current !== null) {
-        window.clearTimeout(longPressTimerRef.current);
-        longPressTimerRef.current = null;
-      }
-    },
-    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
-  });
 
   const utcInfo = useMemo(
     () => resolveLocalDateTimeToUtc(booking.birthInfo.birthDate, booking.birthInfo.birthTime || '12:00', ianaTz),
@@ -875,38 +827,48 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                       </div>
                     );
                   })}
-                  <button
-                    type="button"
-                    className={`wb-extra-planet-btn ${showChiron ? 'wb-extra-planet-btn--on' : ''}`}
-                    {...makeExtraPlanetHandlers(() => setShowChiron((v) => !v), 'Chiron', 'Chiron 凱龍', 'design')}
-                    title="短按切換顯示凱龍／長按開啟無意識凱龍資訊卡"
-                  >
-                    <span className="wb-planet-sym">
-                      <PlanetGlyphIcon body="Chiron" size={12} strokeWidth={1.35} />
-                    </span>
-                    <span className="wb-planet-val">
-                      {showChiron ? `${ephem.design.Chiron.gate}.${ephem.design.Chiron.line}` : ''}
-                    </span>
-                    <span className="wb-planet-fix">
-                      {showChiron ? fixingSymbol(getPlanetLineFixing('Chiron', ephem.design.Chiron.gate, ephem.design.Chiron.line)) : ''}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    className={`wb-extra-planet-btn ${showLilith ? 'wb-extra-planet-btn--on' : ''}`}
-                    {...makeExtraPlanetHandlers(() => setShowLilith((v) => !v), 'Lilith', 'Lilith 莉莉絲', 'design')}
-                    title="短按切換顯示莉莉絲／長按開啟無意識莉莉絲資訊卡"
-                  >
-                    <span className="wb-planet-sym">
-                      <PlanetGlyphIcon body="Lilith" size={12} strokeWidth={1.35} />
-                    </span>
-                    <span className="wb-planet-val">
-                      {showLilith ? `${ephem.design.Lilith.gate}.${ephem.design.Lilith.line}` : ''}
-                    </span>
-                    <span className="wb-planet-fix">
-                      {showLilith ? fixingSymbol(getPlanetLineFixing('Lilith', ephem.design.Lilith.gate, ephem.design.Lilith.line)) : ''}
-                    </span>
-                  </button>
+                  {[
+                    ...(showChiron ? (['Chiron'] as const) : []),
+                    ...(showLilith ? (['Lilith'] as const) : []),
+                  ].map((k) => {
+                    const a = ephem.design[k];
+                    const fixSym = fixingSymbol(getPlanetLineFixing(k, a.gate, a.line));
+                    return (
+                      <div key={`d-${k}`} className="wb-planet-row">
+                        <button
+                          type="button"
+                          className="wb-planet-sym wb-planet-hit"
+                          onClick={() =>
+                            openFullscreenChartCard({
+                              category: 'Planet',
+                              value: `Design::${k}`,
+                              displayValue: `無意識/設計 · ${k}`,
+                            })
+                          }
+                          title={`檢視無意識星體 ${k} 資訊卡`}
+                        >
+                          <PlanetGlyphIcon body={k} size={13} strokeWidth={1.35} />
+                        </button>
+                        <button
+                          type="button"
+                          className="wb-planet-val wb-planet-hit"
+                          onClick={() =>
+                            openFullscreenChartCard({
+                              category: 'Gate',
+                              value: `Gate ${a.gate}`,
+                              displayValue: `Gate ${a.gate}（${a.gate} 號閘門）`,
+                            })
+                          }
+                          title={`檢視 Gate ${a.gate} 資訊卡`}
+                        >
+                          {a.gate}.{a.line}
+                        </button>
+                        <span className="wb-planet-fix" aria-hidden={!fixSym}>
+                          {fixSym}
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
 
                 {/* 中央：2D 本命人體圖（含放大 1.5x 四箭頭＋CTB 數值，點擊／長按／hover 依選中模式開卡） */}
@@ -977,38 +939,48 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                       </div>
                     );
                   })}
-                  <button
-                    type="button"
-                    className={`wb-extra-planet-btn ${showChiron ? 'wb-extra-planet-btn--on' : ''}`}
-                    {...makeExtraPlanetHandlers(() => setShowChiron((v) => !v), 'Chiron', 'Chiron 凱龍', 'personality')}
-                    title="短按切換顯示凱龍／長按開啟意識凱龍資訊卡"
-                  >
-                    <span className="wb-planet-fix">
-                      {showChiron ? fixingSymbol(getPlanetLineFixing('Chiron', ephem.personality.Chiron.gate, ephem.personality.Chiron.line)) : ''}
-                    </span>
-                    <span className="wb-planet-val">
-                      {showChiron ? `${ephem.personality.Chiron.gate}.${ephem.personality.Chiron.line}` : ''}
-                    </span>
-                    <span className="wb-planet-sym">
-                      <PlanetGlyphIcon body="Chiron" size={12} strokeWidth={1.35} />
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    className={`wb-extra-planet-btn ${showLilith ? 'wb-extra-planet-btn--on' : ''}`}
-                    {...makeExtraPlanetHandlers(() => setShowLilith((v) => !v), 'Lilith', 'Lilith 莉莉絲', 'personality')}
-                    title="短按切換顯示莉莉絲／長按開啟意識莉莉絲資訊卡"
-                  >
-                    <span className="wb-planet-fix">
-                      {showLilith ? fixingSymbol(getPlanetLineFixing('Lilith', ephem.personality.Lilith.gate, ephem.personality.Lilith.line)) : ''}
-                    </span>
-                    <span className="wb-planet-val">
-                      {showLilith ? `${ephem.personality.Lilith.gate}.${ephem.personality.Lilith.line}` : ''}
-                    </span>
-                    <span className="wb-planet-sym">
-                      <PlanetGlyphIcon body="Lilith" size={12} strokeWidth={1.35} />
-                    </span>
-                  </button>
+                  {[
+                    ...(showChiron ? (['Chiron'] as const) : []),
+                    ...(showLilith ? (['Lilith'] as const) : []),
+                  ].map((k) => {
+                    const a = ephem.personality[k];
+                    const fixSym = fixingSymbol(getPlanetLineFixing(k, a.gate, a.line));
+                    return (
+                      <div key={`p-${k}`} className="wb-planet-row">
+                        <span className="wb-planet-fix" aria-hidden={!fixSym}>
+                          {fixSym}
+                        </span>
+                        <button
+                          type="button"
+                          className="wb-planet-val wb-planet-hit"
+                          onClick={() =>
+                            openFullscreenChartCard({
+                              category: 'Gate',
+                              value: `Gate ${a.gate}`,
+                              displayValue: `Gate ${a.gate}（${a.gate} 號閘門）`,
+                            })
+                          }
+                          title={`檢視 Gate ${a.gate} 資訊卡`}
+                        >
+                          {a.gate}.{a.line}
+                        </button>
+                        <button
+                          type="button"
+                          className="wb-planet-sym wb-planet-hit"
+                          onClick={() =>
+                            openFullscreenChartCard({
+                              category: 'Planet',
+                              value: `Personality::${k}`,
+                              displayValue: `意識/個性 · ${k}`,
+                            })
+                          }
+                          title={`檢視意識星體 ${k} 資訊卡`}
+                        >
+                          <PlanetGlyphIcon body={k} size={13} strokeWidth={1.35} />
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             </div>
@@ -1026,27 +998,6 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                 coreSvgRef={mandalaCoreSvgRef}
                 onElementClick={openFullscreenChartCard}
               />
-              {/* 曼陀羅頁籤專屬虛線凱龍／莉莉絲開關（短按切換顯示／長按開啟資訊卡） */}
-              <div className="wb-mandala-toggles">
-                <button
-                  type="button"
-                  className={`wb-extra-planet-btn wb-extra-planet-btn--pill ${showChiron ? 'wb-extra-planet-btn--on' : ''}`}
-                  {...makeExtraPlanetHandlers(() => setShowChiron((v) => !v), 'Chiron', 'Chiron 凱龍')}
-                  title="短按切換顯示凱龍／長按開啟凱龍資訊卡"
-                >
-                  <PlanetGlyphIcon body="Chiron" size={12} strokeWidth={1.35} />
-                  <span>凱龍{showChiron ? '（已開啟）' : ''}</span>
-                </button>
-                <button
-                  type="button"
-                  className={`wb-extra-planet-btn wb-extra-planet-btn--pill ${showLilith ? 'wb-extra-planet-btn--on' : ''}`}
-                  {...makeExtraPlanetHandlers(() => setShowLilith((v) => !v), 'Lilith', 'Lilith 莉莉絲')}
-                  title="短按切換顯示莉莉絲／長按開啟莉莉絲資訊卡"
-                >
-                  <PlanetGlyphIcon body="Lilith" size={12} strokeWidth={1.35} />
-                  <span>莉莉絲{showLilith ? '（已開啟）' : ''}</span>
-                </button>
-              </div>
             </div>
           </div>
 

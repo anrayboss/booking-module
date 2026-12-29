@@ -29,6 +29,11 @@
   /* 2D 人類圖閘門圈圈色碼（方便隨時微調） */
   --wb-gate-circle-defined: #f9e0be;
   --wb-gate-circle-undefined: #f2ba79;
+
+  /* 2D 人類圖通道／電路／迴路 hover 與長按發光色碼（方便隨時微調） */
+  --wb-glow-inner: rgba(255, 196, 98, 1);
+  --wb-glow-outer: rgba(255, 152, 48, 0.9);
+  --wb-glow-center: rgba(255, 169, 70, 0.78);
 }
 
 * {

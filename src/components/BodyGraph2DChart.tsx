@@ -289,7 +289,7 @@ export function BodyGraph2DChart({
     const hlGates = new Set(hoverHighlight.gates);
     const hlCenters = new Set(hoverHighlight.centers);
     const glowFilter =
-      'drop-shadow(0 0 3px rgba(255, 196, 98, 1)) drop-shadow(0 0 7px rgba(255, 152, 48, 0.9))';
+      'drop-shadow(0 0 3px var(--wb-glow-inner, rgba(255, 196, 98, 1))) drop-shadow(0 0 7px var(--wb-glow-outer, rgba(255, 152, 48, 0.9)))';
 
     for (let i = 1; i <= 64; i++) {
       const elD = root.querySelector<SVGElement>(`#gate-${i}-design`);
@@ -304,7 +304,7 @@ export function BodyGraph2DChart({
       const el = root.querySelector<SVGElement>(`#${svgId}`);
       if (el) {
         el.style.filter = hlCenters.has(cid)
-          ? 'drop-shadow(0 0 5px rgba(255, 169, 70, 0.78))'
+          ? 'drop-shadow(0 0 5px var(--wb-glow-center, rgba(255, 169, 70, 0.78)))'
           : '';
       }
     });
