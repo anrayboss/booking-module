@@ -323,26 +323,48 @@ export function KnowledgeCardPopover({
     return m ? Number(m[1]) : null;
   }, [target.category, target.value, headingTitle]);
 
-  const cardSourceCredit = useMemo(() => {
+  const cardSourceCredits = useMemo(() => {
+    if (target.category === 'Gate') {
+      return [
+        {
+          label: 'Source: Unlock Your Design (unlockyourdesign.com/64-doors/)',
+          url: 'https://www.unlockyourdesign.com/64-doors/',
+        },
+        {
+          label: 'Source: Gene Keys Living Library (genekeys.com/living-library/)',
+          url: 'https://genekeys.com/living-library/',
+        },
+        {
+          label: 'Source: Gene Keys Codon Rings (genekeys.com/resource/codon-rings/)',
+          url: 'https://genekeys.com/resource/codon-rings/',
+        },
+      ];
+    }
     if (target.category === 'Incarnation Cross') {
-      return {
-        label: 'Source: Love Your Human Design (loveyourhumandesign.com/incarnation-crosses/)',
-        url: 'https://loveyourhumandesign.com/incarnation-crosses/',
-      };
+      return [
+        {
+          label: 'Source: Love Your Human Design (loveyourhumandesign.com/incarnation-crosses/)',
+          url: 'https://loveyourhumandesign.com/incarnation-crosses/',
+        },
+      ];
     }
     if (target.category === 'Variables' && /P[LR]{2}\s*D[LR]{2}/i.test(target.value)) {
-      return {
-        label: 'Source: HD Study Notes (medium.com/hd-studynotes/subpage/hd16arrows)',
-        url: 'https://medium.com/hd-studynotes/subpage/hd16arrows',
-      };
+      return [
+        {
+          label: 'Source: HD Study Notes (medium.com/hd-studynotes/subpage/hd16arrows)',
+          url: 'https://medium.com/hd-studynotes/subpage/hd16arrows',
+        },
+      ];
     }
     if (target.category === 'AminoAcid') {
-      return {
-        label: 'Source: Gene Keys Codon Rings (genekeys.com/resource/codon-rings/)',
-        url: 'https://genekeys.com/resource/codon-rings/',
-      };
+      return [
+        {
+          label: 'Source: Gene Keys Codon Rings (genekeys.com/resource/codon-rings/)',
+          url: 'https://genekeys.com/resource/codon-rings/',
+        },
+      ];
     }
-    return null;
+    return [];
   }, [target.category, target.value]);
 
   const activeIntegrationCode =
@@ -828,11 +850,13 @@ export function KnowledgeCardPopover({
             </div>
           )}
 
-          {cardSourceCredit && (
+          {cardSourceCredits.length > 0 && (
             <div className="wb-card-source-credit">
-              <a href={cardSourceCredit.url} target="_blank" rel="noopener noreferrer">
-                {cardSourceCredit.label}
-              </a>
+              {cardSourceCredits.map((src) => (
+                <a key={src.url} href={src.url} target="_blank" rel="noopener noreferrer">
+                  {src.label}
+                </a>
+              ))}
             </div>
           )}
 

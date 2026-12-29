@@ -1424,28 +1424,31 @@ Deno.serve(async (req) => {
         finalContent = lookupAminoAcidExplain(title || value);
       }
 
-      // 閘門卡片：若該閘門有填「生理對應選用」或「胺基酸」，附上淺顯易懂的身體與生理對應白話提示
+      // 閘門卡片：嚴格依序由上到下呈現「生理對應 → 胺基酸 → 密碼子環（與 Page Body 內文）」，Source 統一於卡片底部呈現
       if (category === 'Gate') {
         const physItem = properties.find((p) => p.key === '生理對應選用');
         const aminoItem = properties.find((p) => p.key === '胺基酸');
-        const notes: string[] = [];
+        const topSections: string[] = [];
         if (physItem?.value) {
           const physPlain = lookupPhysiologyExplain(physItem.value);
           if (physPlain) {
-            notes.push(`【生理對應｜${physItem.value}】${physPlain}。`);
+            topSections.push(`【生理對應｜${physItem.value}】\n${physPlain}。`);
           }
         }
         if (aminoItem?.value) {
           const aminoPlain = lookupAminoAcidExplain(aminoItem.value);
           if (aminoPlain) {
-            notes.push(`【胺基酸白話｜${aminoItem.value}】${aminoPlain}`);
+            topSections.push(`【胺基酸｜${aminoItem.value}】\n${aminoPlain}`);
           }
         }
-        if (notes.length > 0) {
-          finalContent = finalContent
-            ? `${finalContent}\n\n────────\n\n${notes.join('\n\n')}`
-            : notes.join('\n\n');
+        // 移除 Page Body 內文末尾重複的純文字 Source 行（改由卡片底部統一可點 Source 區塊顯示）
+        const cleanedBody = finalContent
+          .replace(/\n*Source:\s*Gene Keys Codon Rings[^\n]*/gi, '')
+          .trim();
+        if (cleanedBody) {
+          topSections.push(cleanedBody);
         }
+        finalContent = topSections.join('\n\n────────\n\n');
       }
 
       return jsonRes({

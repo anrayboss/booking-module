@@ -1959,7 +1959,10 @@ input[type='radio'] {
 .wb-card-source-credit {
   margin-top: 10px;
   font-size: 12px;
-  text-align: right;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
 }
 
 .wb-card-source-credit a {
