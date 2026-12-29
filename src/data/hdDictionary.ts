@@ -101,6 +101,35 @@ export interface DictionaryFallbackEntry {
   content: string;
 }
 
+export function lookupHdLabelDictionary(category: string): DictionaryFallbackEntry | null {
+  if (category === 'Zen HD Mode') {
+    const zen = DICT['Label_ZenHD'] ? stripLeadingBracketTitle(DICT['Label_ZenHD']) : '';
+    const mode = DICT['Label_Mode'] ? stripLeadingBracketTitle(DICT['Label_Mode']) : '';
+    const merged = [zen, mode].filter(Boolean).join('\n\n────────\n\n');
+    if (!merged) return null;
+    // 移除 HTML a 標籤改純文字網址保持乾淨
+    const clean = merged.replace(/<a[^>]*href=['"]([^'"]+)['"][^>]*>([^<]+)<\/a>/gi, '$2（$1）');
+    return { title: 'Zen Human Design · Mode 模式', tagline: '', content: clean };
+  }
+
+  const labelKeyMap: Record<string, string> = {
+    Type: 'Label_Type',
+    Profile: 'Label_Profile',
+    Authority: 'Label_Authority',
+    Definition: 'Label_Definition',
+    'Incarnation Cross': 'Label_Cross',
+  };
+  const key = labelKeyMap[category];
+  if (!key || !DICT[key]) return null;
+  const full = DICT[key];
+  const title = extractBracketTitle(full) || category;
+  const content = stripLeadingBracketTitle(full).replace(
+    /<a[^>]*href=['"]([^'"]+)['"][^>]*>([^<]+)<\/a>/gi,
+    '$2（$1）'
+  );
+  return { title, tagline: '', content };
+}
+
 /**
  * 查詢元宇宙字典檔內已撰寫的人類設計解說
  */

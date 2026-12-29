@@ -104,7 +104,7 @@ export function BodyGraph2DChart({
     if (svgRef) svgRef.current = root;
 
     const rootStyles = window.getComputedStyle(document.documentElement);
-    const designColor = '#ff8800'; // 設計側與定義中心同用 #ff8800
+    const designColor = '#ffa946'; // 設計側與定義中心同用無意識色 #ffa946
     const personalityColor = '#1e293b'; // 個性側深墨色
     const undefCenterColor = '#fffaf5';
     const circleDefColor = rootStyles.getPropertyValue('--wb-gate-circle-defined').trim() || '#f9e0be';

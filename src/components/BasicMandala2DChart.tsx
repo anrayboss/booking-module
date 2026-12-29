@@ -103,6 +103,20 @@ function describeArcWedge(rInner: number, rOuter: number, startRad: number, endR
   return `M ${x1} ${y1} A ${rOuter} ${rOuter} 0 0 1 ${x2} ${y2} L ${x3} ${y3} A ${rInner} ${rInner} 0 0 0 ${x4} ${y4} Z`;
 }
 
+/** 繪製供 <textPath> 使用的圓弧路徑（自動依上下半圓方向翻轉，確保文字永遠正向好讀） */
+function describeTextArc(r: number, startRad: number, endRad: number): string {
+  const midRad = (startRad + endRad) / 2;
+  const isBottomHalf = Math.sin(midRad) > 0;
+  if (isBottomHalf) {
+    const [x1, y1] = polar(r, endRad);
+    const [x2, y2] = polar(r, startRad);
+    return `M ${x1} ${y1} A ${r} ${r} 0 0 0 ${x2} ${y2}`;
+  }
+  const [x1, y1] = polar(r, startRad);
+  const [x2, y2] = polar(r, endRad);
+  return `M ${x1} ${y1} A ${r} ${r} 0 0 1 ${x2} ${y2}`;
+}
+
 /**
  * 基礎 2D 曼陀羅（行星符號＋12 星座純向量環＋64 閘門數字與 6 爻定義環＋最外圈 64 易經卦象＋中央 2D 人體圖）
  */
@@ -125,7 +139,7 @@ export function BasicMandala2DChart({
   coreSvgRef?: React.MutableRefObject<SVGSVGElement | null>;
   onElementClick?: (item: ChartElementClick) => void;
 }) {
-  const designColor = '#ff8800';
+  const designColor = '#ffa946';
   const personalityColor = '#1e293b';
   const bothColor = '#7c2d12';
   const strokeColor = '#4a2c1c';
@@ -188,6 +202,22 @@ export function BasicMandala2DChart({
             <stop offset="68%" stopColor="#fffaf5" stopOpacity="1" />
             <stop offset="100%" stopColor="#fffaf5" stopOpacity="0" />
           </radialGradient>
+          {/* 四象限弧形路徑文字（<textPath> 用） */}
+          {QUADRANT_RING_META.map((qm) => {
+            const gatesInQ = MANDALA_GATES.filter((g) => g.quadrant === qm.id);
+            if (gatesInQ.length === 0) return null;
+            const startRad = gatesInQ[gatesInQ.length - 1].angleRad - SECTOR_RAD / 2;
+            const endRad = gatesInQ[0].angleRad + SECTOR_RAD / 2;
+            const rText = (R_QUAD_INNER + R_QUAD_OUTER) / 2;
+            return (
+              <path
+                key={`qarc-${qm.id}`}
+                id={`wb-quad-arc-${qm.id}`}
+                d={describeTextArc(rText, startRad, endRad)}
+                fill="none"
+              />
+            );
+          })}
         </defs>
 
         {/* 暖白紙底圓 */}
@@ -299,20 +329,16 @@ export function BasicMandala2DChart({
         <circle cx={CX} cy={CY} r={R_GATE_INNER} fill="none" stroke={strokeColor} strokeWidth={1.3} />
         <circle cx={CX} cy={CY} r={R_ZODIAC_INNER} fill="none" stroke={strokeColor} strokeWidth={1.3} />
 
-        {/* 6.5 閘門與卦象之間的四象限環（可點擊開啟對應象限 Notion 資訊卡） */}
+        {/* 6.5 閘門與卦象之間的四象限環（SVG 路徑文字＋可點擊開啟對應象限 Notion 資訊卡） */}
         {QUADRANT_RING_META.map((qm) => {
           const gatesInQ = MANDALA_GATES.filter((g) => g.quadrant === qm.id);
           if (gatesInQ.length === 0) return null;
-          // 依 MANDALA_GATES 逆時針角度：最後一顆 gate 的 angleRad - SECTOR_RAD/2 到第一顆 gate 的 angleRad + SECTOR_RAD/2
           const firstGate = gatesInQ[0];
           const lastGate = gatesInQ[gatesInQ.length - 1];
           const startRad = lastGate.angleRad - SECTOR_RAD / 2;
           const endRad = firstGate.angleRad + SECTOR_RAD / 2;
-          const midRad = (startRad + endRad) / 2;
-          const [tx, ty] = polar((R_QUAD_INNER + R_QUAD_OUTER) / 2, midRad);
           const [lx1, ly1] = polar(R_QUAD_INNER, endRad);
           const [lx2, ly2] = polar(R_QUAD_OUTER, endRad);
-          const deg = (midRad * 180) / Math.PI + 90;
 
           return (
             <g
@@ -331,18 +357,17 @@ export function BasicMandala2DChart({
             >
               <path d={describeArcWedge(R_QUAD_INNER, R_QUAD_OUTER, startRad, endRad)} fill={qm.fill} />
               <line x1={lx1} y1={ly1} x2={lx2} y2={ly2} stroke={strokeColor} strokeWidth={1.35} />
-              <g transform={`translate(${tx}, ${ty}) rotate(${deg})`}>
-                <text
-                  textAnchor="middle"
-                  dominantBaseline="middle"
-                  fontSize="13.5"
-                  fontWeight={700}
-                  letterSpacing="0.06em"
-                  fill={qm.textColor}
-                >
+              <text
+                fontSize="14"
+                fontWeight={700}
+                letterSpacing="0.1em"
+                fill={qm.textColor}
+                dominantBaseline="central"
+              >
+                <textPath href={`#wb-quad-arc-${qm.id}`} startOffset="50%" textAnchor="middle">
                   {qm.label}
-                </text>
-              </g>
+                </textPath>
+              </text>
             </g>
           );
         })}

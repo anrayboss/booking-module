@@ -20,7 +20,7 @@ import {
   KnowledgeCardPopover,
   KnowledgePopoverTarget,
 } from './KnowledgeCardPopover';
-import { lookupHdDictionary } from '../data/hdDictionary';
+import { lookupHdDictionary, lookupHdLabelDictionary } from '../data/hdDictionary';
 import {
   fixingSymbol,
   getPlanetLineFixing,
@@ -230,6 +230,59 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
       return `${profileCode} · ${dictFallback.tagline}`;
     }
     return profileCode;
+  };
+
+  // 點擊屬性標題（如 Zen HD Mode、Type、Profile...）時直接以元宇宙字典檔開啟概念說明卡
+  const openLabelDictionaryCard = (category: string, labelBtn: HTMLButtonElement | null) => {
+    const entry = lookupHdLabelDictionary(category);
+    if (!entry || !labelBtn) return;
+    const liEl = labelBtn.closest('li') as HTMLLIElement | null;
+    if (!liEl) return;
+    const rect = liEl.getBoundingClientRect();
+    const valRect = labelBtn.getBoundingClientRect();
+    const topBar = document.querySelector('.top-bar');
+    const headerBottom = topBar ? Math.max(0, Math.round(topBar.getBoundingClientRect().bottom)) : 0;
+
+    const cacheKey = `Label::${category}`;
+    setCardCache((prev) => ({
+      ...prev,
+      [cacheKey]: {
+        found: true,
+        source: 'dictionary',
+        title: entry.title,
+        tagline: '',
+        properties: [],
+        content: entry.content,
+        pageId: '',
+        toggleBlockId: '',
+      },
+    }));
+    setPopoverHistory([]);
+    setPopoverError('');
+    setPopoverLoading(false);
+    setActivePopover({
+      mode: 'anchored',
+      category: 'Label',
+      value: category,
+      displayValue: category,
+      rect: {
+        top: rect.top,
+        left: rect.left,
+        width: rect.width,
+        height: rect.height,
+        bottom: rect.bottom,
+        right: rect.right,
+      },
+      valRect: {
+        top: valRect.top,
+        left: valRect.left,
+        width: valRect.width,
+        height: valRect.height,
+        bottom: valRect.bottom,
+        right: valRect.right,
+      },
+      headerBottom,
+    });
   };
 
   const openKnowledgeCard = async (
@@ -767,7 +820,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                       <PlanetGlyphIcon body="Chiron" size={12} strokeWidth={1.35} />
                     </span>
                     <span className="wb-planet-val">
-                      {showChiron ? `${ephem.design.Chiron.gate}.${ephem.design.Chiron.line}` : '凱龍'}
+                      {showChiron ? `${ephem.design.Chiron.gate}.${ephem.design.Chiron.line}` : ''}
                     </span>
                     <span className="wb-planet-fix">
                       {showChiron ? fixingSymbol(getPlanetLineFixing('Chiron', ephem.design.Chiron.gate, ephem.design.Chiron.line)) : ''}
@@ -783,7 +836,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                       <PlanetGlyphIcon body="Lilith" size={12} strokeWidth={1.35} />
                     </span>
                     <span className="wb-planet-val">
-                      {showLilith ? `${ephem.design.Lilith.gate}.${ephem.design.Lilith.line}` : '莉莉絲'}
+                      {showLilith ? `${ephem.design.Lilith.gate}.${ephem.design.Lilith.line}` : ''}
                     </span>
                     <span className="wb-planet-fix">
                       {showLilith ? fixingSymbol(getPlanetLineFixing('Lilith', ephem.design.Lilith.gate, ephem.design.Lilith.line)) : ''}
@@ -863,7 +916,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                       {showChiron ? fixingSymbol(getPlanetLineFixing('Chiron', ephem.personality.Chiron.gate, ephem.personality.Chiron.line)) : ''}
                     </span>
                     <span className="wb-planet-val">
-                      {showChiron ? `${ephem.personality.Chiron.gate}.${ephem.personality.Chiron.line}` : '凱龍'}
+                      {showChiron ? `${ephem.personality.Chiron.gate}.${ephem.personality.Chiron.line}` : ''}
                     </span>
                     <span className="wb-planet-sym">
                       <PlanetGlyphIcon body="Chiron" size={12} strokeWidth={1.35} />
@@ -879,7 +932,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                       {showLilith ? fixingSymbol(getPlanetLineFixing('Lilith', ephem.personality.Lilith.gate, ephem.personality.Lilith.line)) : ''}
                     </span>
                     <span className="wb-planet-val">
-                      {showLilith ? `${ephem.personality.Lilith.gate}.${ephem.personality.Lilith.line}` : '莉莉絲'}
+                      {showLilith ? `${ephem.personality.Lilith.gate}.${ephem.personality.Lilith.line}` : ''}
                     </span>
                     <span className="wb-planet-sym">
                       <PlanetGlyphIcon body="Lilith" size={12} strokeWidth={1.35} />
@@ -962,9 +1015,22 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                 display: string;
                 multiValues?: Array<{ raw: string; display: string }>;
               }>
-            ).map((item) => (
-              <li key={item.category} className="wb-prop-item">
-                <span>{item.category}</span>
+            ).map((item) => {
+              const hasLabelCard = Boolean(lookupHdLabelDictionary(item.category));
+              return (
+                <li key={item.category} className="wb-prop-item">
+                  {hasLabelCard ? (
+                    <button
+                      type="button"
+                      className="wb-prop-label-btn"
+                      onClick={(e) => openLabelDictionaryCard(item.category, e.currentTarget)}
+                      title={`點擊檢視「${item.category}」概念說明`}
+                    >
+                      {item.category}
+                    </button>
+                  ) : (
+                    <span>{item.category}</span>
+                  )}
                 {item.multiValues ? (
                   <div className="wb-prop-multi">
                     {item.multiValues.map((mv) => (
@@ -1004,7 +1070,8 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                   </button>
                 )}
               </li>
-            ))}
+              );
+            })}
           </ul>
 
           {activePopover && (

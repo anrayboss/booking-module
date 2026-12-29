@@ -728,16 +728,16 @@ async function handleRootToggleGet(value: string, notionKey: string) {
 }
 
 async function handleVariablesGet(value: string, notionKey: string) {
-  // 情況 A：四箭頭總代碼（例如 "PRR DLR" / "PLR DLL"）→ 查詢「十六變量」資料庫
+  // 情況 A：四箭頭總代碼（例如 "PRR DLR" / "PLR DLL"）→ 查詢「十六變量」資料庫，僅回傳該動物名稱與專屬說明
   const codeMatch = value.match(/P([LR])([LR])\s*D([LR])([LR])/i);
   if (codeMatch) {
-    const fullCode = `P${codeMatch[1].toUpperCase()}${codeMatch[2].toUpperCase()} D${codeMatch[3].toUpperCase()}${codeMatch[4].toUpperCase()}`;
+    const pCode = `P${codeMatch[1].toUpperCase()}${codeMatch[2].toUpperCase()}`;
     const dCode = `D${codeMatch[3].toUpperCase()}${codeMatch[4].toUpperCase()}`;
+    const fullCode = `${pCode} ${dCode}`;
     const { pages, error, status } = await queryAllDatabasePages(CATEGORY_DB_MAP.Variables16, notionKey);
     if (error) {
       return { ok: true, found: false, needsConnection: status === 404 || status === 403, errorHint: error, title: value, tagline: '', properties: [], content: '', pageId: '', toggleBlockId: '' };
     }
-    // 優先比對完整 6 碼，其次比對 Dxx 3 碼（如 "DLR 左右"）
     const matched =
       pages.find((p) => normalize(getPageTitle(p)).includes(normalize(fullCode))) ||
       pages.find((p) => getPageTitle(p).toUpperCase().includes(dCode));
@@ -745,17 +745,29 @@ async function handleVariablesGet(value: string, notionKey: string) {
       return { ok: true, found: false, title: value, tagline: '', properties: [], content: '', pageId: '', toggleBlockId: '' };
     }
     const pageId = String(matched.id || '');
-    const title = getPageTitle(matched) || value;
-    const properties = await extractPageProperties(matched, 'Variables16', notionKey);
-    const topBlocks = await fetchBlockChildren(pageId, notionKey);
-    const contentLines = await collectTextRecursively(topBlocks, notionKey);
+    const propsObj = (matched.properties || {}) as Record<string, Record<string, unknown>>;
+
+    // 精準找出對應 pCode（如 PRR）的動物名稱欄位與說明欄位，過濾其他三個動物
+    let animalName = '';
+    let animalDesc = '';
+    for (const [k, prop] of Object.entries(propsObj)) {
+      if (!k.toUpperCase().startsWith(pCode)) continue;
+      const val = formatPropertyValue(prop);
+      if (!val) continue;
+      if (k.includes('說明')) {
+        animalDesc = val;
+      } else {
+        animalName = val;
+      }
+    }
+
     return {
       ok: true,
       found: true,
-      title: `${fullCode} · ${title}`,
+      title: animalName ? `${fullCode} · ${animalName}` : fullCode,
       tagline: '',
-      properties,
-      content: contentLines.join('\n\n').trim(),
+      properties: [],
+      content: animalDesc,
       pageId,
       toggleBlockId: '',
     };
