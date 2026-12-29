@@ -336,6 +336,12 @@ export function KnowledgeCardPopover({
         url: 'https://medium.com/hd-studynotes/subpage/hd16arrows',
       };
     }
+    if (target.category === 'AminoAcid') {
+      return {
+        label: 'Source: Gene Keys Codon Rings (genekeys.com/resource/codon-rings/)',
+        url: 'https://genekeys.com/resource/codon-rings/',
+      };
+    }
     return null;
   }, [target.category, target.value]);
 
@@ -491,6 +497,8 @@ export function KnowledgeCardPopover({
                   )
                 )}
               </div>
+            ) : p.value ? (
+              <span className="wb-prop-empty">{p.value}</span>
             ) : (
               <span className="wb-prop-empty">（尚未關聯）</span>
             )
@@ -685,8 +693,13 @@ export function KnowledgeCardPopover({
                     <button
                       type="button"
                       className="wb-gate-planet-link"
-                      onClick={() => onNavigateRelation('Planet', gp.body)}
-                      title={`點擊檢視星體「${gp.zhName}」資訊卡`}
+                      onClick={() =>
+                        onNavigateRelation(
+                          'Planet',
+                          `${gp.side === 'design' ? 'Design' : 'Personality'}::${gp.body}`
+                        )
+                      }
+                      title={`點擊檢視${gp.side === 'design' ? '無意識' : '意識'}星體「${gp.zhName}」資訊卡`}
                     >
                       <span className="wb-gate-planet-glyph">
                         <PlanetGlyphIcon body={gp.body} size={13} strokeWidth={1.45} />
@@ -765,17 +778,11 @@ export function KnowledgeCardPopover({
                         </button>
                         {isOpen && (
                           <div className="wb-card-props__group-body">
+                            <dl className="wb-card-props__list wb-card-props__list--group">
+                              {items.map((p) => renderPropRow(p, groupName, items))}
+                            </dl>
                             {groupName === 'Dream Arc' && gateNumForDreamArc && (
                               <div className="wb-dream-arc-box">
-                                <img
-                                  className="wb-dream-arc-img"
-                                  src={`https://images.genekeys.com/wp-content/uploads/2023/08/Dream-Arc-LL_${String(gateNumForDreamArc).padStart(5, '0')}.jpg`}
-                                  alt={`Gene Key ${gateNumForDreamArc} Dream Arc`}
-                                  loading="lazy"
-                                  onError={(e) => {
-                                    (e.currentTarget as HTMLImageElement).style.display = 'none';
-                                  }}
-                                />
                                 <a
                                   className="wb-dream-arc-credit"
                                   href={`https://genekeys.com/gene-key-${gateNumForDreamArc}/`}
@@ -786,9 +793,6 @@ export function KnowledgeCardPopover({
                                 </a>
                               </div>
                             )}
-                            <dl className="wb-card-props__list wb-card-props__list--group">
-                              {items.map((p) => renderPropRow(p, groupName, items))}
-                            </dl>
                           </div>
                         )}
                       </div>

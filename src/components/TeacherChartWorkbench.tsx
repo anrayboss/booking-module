@@ -124,21 +124,24 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
   const longPressTimerRef = useRef<number | null>(null);
   const longPressTriggeredRef = useRef(false);
 
-  // 短按切換顯示／長按（450ms）開啟凱龍或莉莉絲滿版資訊卡
+  // 短按切換顯示／長按（450ms）開啟凱龍或莉莉絲滿版資訊卡（區分無意識／意識側）
   const makeExtraPlanetHandlers = (
     onToggle: () => void,
     planetKey: 'Chiron' | 'Lilith',
-    displayLabel: string
+    displayLabel: string,
+    side?: 'design' | 'personality'
   ) => ({
     onPointerDown: () => {
       longPressTriggeredRef.current = false;
       if (longPressTimerRef.current !== null) window.clearTimeout(longPressTimerRef.current);
       longPressTimerRef.current = window.setTimeout(() => {
         longPressTriggeredRef.current = true;
+        const prefix = side === 'design' ? 'Design::' : side === 'personality' ? 'Personality::' : '';
+        const sideZh = side === 'design' ? '無意識/設計 · ' : side === 'personality' ? '意識/個性 · ' : '';
         openFullscreenChartCard({
           category: 'Planet',
-          value: planetKey,
-          displayValue: displayLabel,
+          value: `${prefix}${planetKey}`,
+          displayValue: `${sideZh}${displayLabel}`,
         });
       }, 450);
     },
@@ -838,9 +841,13 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                           type="button"
                           className="wb-planet-sym wb-planet-hit"
                           onClick={() =>
-                            openFullscreenChartCard({ category: 'Planet', value: k, displayValue: k })
+                            openFullscreenChartCard({
+                              category: 'Planet',
+                              value: `Design::${k}`,
+                              displayValue: `無意識/設計 · ${k}`,
+                            })
                           }
-                          title={`檢視星體 ${k} 資訊卡`}
+                          title={`檢視無意識星體 ${k} 資訊卡`}
                         >
                           <PlanetGlyphIcon body={k} size={13} strokeWidth={1.35} />
                         </button>
@@ -867,8 +874,8 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                   <button
                     type="button"
                     className={`wb-extra-planet-btn ${showChiron ? 'wb-extra-planet-btn--on' : ''}`}
-                    {...makeExtraPlanetHandlers(() => setShowChiron((v) => !v), 'Chiron', 'Chiron 凱龍')}
-                    title="短按切換顯示凱龍／長按開啟凱龍資訊卡"
+                    {...makeExtraPlanetHandlers(() => setShowChiron((v) => !v), 'Chiron', 'Chiron 凱龍', 'design')}
+                    title="短按切換顯示凱龍／長按開啟無意識凱龍資訊卡"
                   >
                     <span className="wb-planet-sym">
                       <PlanetGlyphIcon body="Chiron" size={12} strokeWidth={1.35} />
@@ -883,8 +890,8 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                   <button
                     type="button"
                     className={`wb-extra-planet-btn ${showLilith ? 'wb-extra-planet-btn--on' : ''}`}
-                    {...makeExtraPlanetHandlers(() => setShowLilith((v) => !v), 'Lilith', 'Lilith 莉莉絲')}
-                    title="短按切換顯示莉莉絲／長按開啟莉莉絲資訊卡"
+                    {...makeExtraPlanetHandlers(() => setShowLilith((v) => !v), 'Lilith', 'Lilith 莉莉絲', 'design')}
+                    title="短按切換顯示莉莉絲／長按開啟無意識莉莉絲資訊卡"
                   >
                     <span className="wb-planet-sym">
                       <PlanetGlyphIcon body="Lilith" size={12} strokeWidth={1.35} />
@@ -951,9 +958,13 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                           type="button"
                           className="wb-planet-sym wb-planet-hit"
                           onClick={() =>
-                            openFullscreenChartCard({ category: 'Planet', value: k, displayValue: k })
+                            openFullscreenChartCard({
+                              category: 'Planet',
+                              value: `Personality::${k}`,
+                              displayValue: `意識/個性 · ${k}`,
+                            })
                           }
-                          title={`檢視星體 ${k} 資訊卡`}
+                          title={`檢視意識星體 ${k} 資訊卡`}
                         >
                           <PlanetGlyphIcon body={k} size={13} strokeWidth={1.35} />
                         </button>
@@ -963,8 +974,8 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                   <button
                     type="button"
                     className={`wb-extra-planet-btn ${showChiron ? 'wb-extra-planet-btn--on' : ''}`}
-                    {...makeExtraPlanetHandlers(() => setShowChiron((v) => !v), 'Chiron', 'Chiron 凱龍')}
-                    title="短按切換顯示凱龍／長按開啟凱龍資訊卡"
+                    {...makeExtraPlanetHandlers(() => setShowChiron((v) => !v), 'Chiron', 'Chiron 凱龍', 'personality')}
+                    title="短按切換顯示凱龍／長按開啟意識凱龍資訊卡"
                   >
                     <span className="wb-planet-fix">
                       {showChiron ? fixingSymbol(getPlanetLineFixing('Chiron', ephem.personality.Chiron.gate, ephem.personality.Chiron.line)) : ''}
@@ -979,8 +990,8 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                   <button
                     type="button"
                     className={`wb-extra-planet-btn ${showLilith ? 'wb-extra-planet-btn--on' : ''}`}
-                    {...makeExtraPlanetHandlers(() => setShowLilith((v) => !v), 'Lilith', 'Lilith 莉莉絲')}
-                    title="短按切換顯示莉莉絲／長按開啟莉莉絲資訊卡"
+                    {...makeExtraPlanetHandlers(() => setShowLilith((v) => !v), 'Lilith', 'Lilith 莉莉絲', 'personality')}
+                    title="短按切換顯示莉莉絲／長按開啟意識莉莉絲資訊卡"
                   >
                     <span className="wb-planet-fix">
                       {showLilith ? fixingSymbol(getPlanetLineFixing('Lilith', ephem.personality.Lilith.gate, ephem.personality.Lilith.line)) : ''}

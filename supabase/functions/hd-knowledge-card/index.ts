@@ -273,7 +273,15 @@ const HIDDEN_PROP_PATTERNS = [
   /^更新時間$/,
 ];
 
-const STACKED_PROP_KEYS = new Set(['Gift', 'Shadow', 'Shiddi', '通道技能(參考64keys)']);
+const STACKED_PROP_KEYS = new Set([
+  'Gift',
+  'Shadow',
+  'Shiddi',
+  '通道技能(參考64keys)',
+  '基礎解釋',
+  '開放時的低頻',
+  '開放祝福語',
+]);
 
 const RELATION_TARGET_CATEGORY: Record<string, string> = {
   通道: 'Channel',
@@ -388,7 +396,8 @@ async function resolveRelationTitles(
 async function extractPageProperties(
   page: Record<string, unknown>,
   category: string,
-  notionKey: string
+  notionKey: string,
+  planetSide?: 'design' | 'personality'
 ): Promise<CardPropertyItem[]> {
   const props = (page.properties || {}) as Record<string, Record<string, unknown>>;
 
@@ -424,7 +433,7 @@ async function extractPageProperties(
     if (propType === 'relation') {
       const arr = ((prop.relation || []) as Array<{ id?: string }>).slice(0, 8);
       const targetCategory = RELATION_TARGET_CATEGORY[key];
-      const relations: RelationRef[] = arr
+      let relations: RelationRef[] = arr
         .map((r) => {
           const id = r?.id || '';
           const meta = relTitleMap.get(id);
@@ -443,10 +452,17 @@ async function extractPageProperties(
           return { id, title: meta.title, targetCategory, badge, tone };
         })
         .filter((x): x is RelationRef => Boolean(x));
+
+      // 星體依意識／無意識側過濾對應的 GK 球體（差 88° 各自獨立），若該側無對應球體則顯示 N/A
+      if (category === 'Planet' && key === 'GK 球體' && planetSide) {
+        relations = relations.filter((rel) => rel.tone === planetSide);
+      }
+      const isNoGkSphere = category === 'Planet' && key === 'GK 球體' && relations.length === 0;
+
       return {
         key,
         propType,
-        value: relations.map((r) => r.title).join('、'),
+        value: isNoGkSphere ? 'N/A' : relations.map((r) => r.title).join('、'),
         group,
         editable: false,
         relations,
@@ -1263,7 +1279,20 @@ Deno.serve(async (req) => {
         });
       }
 
-      const matchedPage = matchBestPage(pages, category, value);
+      // 星體支援區分無意識（Design::）與意識（Personality::），差 88° 視為各自獨立卡片
+      let planetSide: 'design' | 'personality' | undefined;
+      let lookupValue = value;
+      if (category === 'Planet') {
+        if (/^Design::/i.test(value)) {
+          planetSide = 'design';
+          lookupValue = value.replace(/^Design::/i, '').trim();
+        } else if (/^Personality::/i.test(value)) {
+          planetSide = 'personality';
+          lookupValue = value.replace(/^Personality::/i, '').trim();
+        }
+      }
+
+      const matchedPage = matchBestPage(pages, category, lookupValue);
       if (!matchedPage) {
         return jsonRes({
           ok: true,
@@ -1277,10 +1306,14 @@ Deno.serve(async (req) => {
       }
 
       const pageId = String(matchedPage.id || '');
-      const title = getPageTitle(matchedPage) || value;
+      const rawTitle = getPageTitle(matchedPage) || lookupValue;
+      const title =
+        category === 'Planet' && planetSide
+          ? `${planetSide === 'design' ? '無意識/設計' : '意識/個性'} · ${rawTitle}`
+          : rawTitle;
       const tagline =
         category === 'Profile' ? getPageTextProperty(matchedPage, '人類設計 Lifestyle') : '';
-      const properties = await extractPageProperties(matchedPage, category, notionKey);
+      const properties = await extractPageProperties(matchedPage, category, notionKey, planetSide);
 
       // 抓取 Page Body：
       // - Incarnation Cross：優先抓「Love Your Human Design」區段（含底下「原文」toggle 內所有段落）
@@ -1340,11 +1373,25 @@ Deno.serve(async (req) => {
       }
 
       if (contentLines.length === 0 && category !== 'Incarnation Cross') {
-        const manualToggle = topBlocks.find((blk) => {
-          if (blk.type !== 'toggle') return false;
-          const head = blockToLine(blk);
-          return head.includes('解說') && head.includes('自學手冊');
-        });
+        // 星體卡片若有指定側別，優先找專屬「無意識/設計解說」或「意識/個性解說」折疊塊
+        const sideToggle =
+          category === 'Planet' && planetSide
+            ? topBlocks.find((blk) => {
+                if (blk.type !== 'toggle') return false;
+                const head = blockToLine(blk);
+                return planetSide === 'design'
+                  ? head.includes('無意識') || head.includes('設計')
+                  : (head.includes('意識') && !head.includes('無意識')) || head.includes('個性');
+              })
+            : undefined;
+
+        const manualToggle =
+          sideToggle ||
+          topBlocks.find((blk) => {
+            if (blk.type !== 'toggle') return false;
+            const head = blockToLine(blk);
+            return head.includes('解說') && head.includes('自學手冊');
+          });
 
         if (manualToggle) {
           toggleBlockId = manualToggle.id;
@@ -1438,9 +1485,16 @@ Deno.serve(async (req) => {
         return jsonRes({ ok: true, pageId: targetPageId, toggleBlockId: targetToggleId, content });
       }
 
-      // 2. 已有 pageId 但尚未有「解說(自學手冊)」折疊區塊：建立該折疊區塊並填入段落
+      // 2. 已有 pageId 但尚未有對應折疊區塊：建立折疊區塊並填入段落
       if (targetPageId) {
-        const toggleTitle = category === 'Zen HD Mode' || category === 'Concept' ? value : '解說(自學手冊)';
+        const toggleTitle =
+          category === 'Zen HD Mode' || category === 'Concept'
+            ? value
+            : category === 'Planet' && /^Design::/i.test(value)
+              ? '無意識/設計解說'
+              : category === 'Planet' && /^Personality::/i.test(value)
+                ? '意識/個性解說'
+                : '解說(自學手冊)';
         const res = await fetch(`https://api.notion.com/v1/blocks/${targetPageId}/children`, {
           method: 'PATCH',
           headers: notionHeaders(notionKey),

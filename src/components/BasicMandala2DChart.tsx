@@ -393,13 +393,15 @@ export function BasicMandala2DChart({
             }
             const glyph = PLANET_GLYPH_PATHS[entry.body];
             const planetLabel = PLANET_DISPLAY_ZH[entry.body] || entry.body;
+            const sidePrefix = entry.side === 'd' ? 'Design' : 'Personality';
+            const sideZh = entry.side === 'd' ? '無意識/設計' : '意識/個性';
             const handlePlanetClick = onElementClick
               ? (e: React.MouseEvent) => {
                   e.stopPropagation();
                   onElementClick({
                     category: 'Planet',
-                    value: entry.body,
-                    displayValue: planetLabel,
+                    value: `${sidePrefix}::${entry.body}`,
+                    displayValue: `${sideZh} · ${planetLabel}`,
                   });
                 }
               : undefined;
