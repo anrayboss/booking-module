@@ -286,7 +286,7 @@ export function BodyGraph2DChart({
     });
   }, [svgMarkup, derived, showArrows, showArrowValues, svgRef]);
 
-  // Hover／長按通道時，以發光特效強調完整選中範圍（通道／電路／迴路，含未定義閘門），不自動開卡；點擊才展開資訊卡
+  // Hover／長按通道時，以實心粗描邊強調完整選中範圍（通道／電路／迴路，含未定義閘門），不自動開卡；點擊才展開資訊卡
   useEffect(() => {
     const container = containerRef.current;
     if (!container || !svgMarkup) return;
@@ -294,32 +294,70 @@ export function BodyGraph2DChart({
     if (!root) return;
     const hlGates = new Set(hoverHighlight.gates);
     const hlCenters = new Set(hoverHighlight.centers);
-    const glowFilter =
-      'drop-shadow(0 0 3px var(--wb-glow-inner, rgba(255, 196, 98, 1))) drop-shadow(0 0 7px var(--wb-glow-outer, rgba(255, 152, 48, 0.9)))';
+    const strokeColor = 'var(--wb-glow-inner, rgb(255, 0, 0))';
 
-    for (let i = 1; i <= 64; i++) {
-      const elD = root.querySelector<SVGElement>(`#gate-${i}-design`);
-      const elP = root.querySelector<SVGElement>(`#gate-${i}-personality`);
-      const active = hlGates.has(i);
-      const st = derived.gateStatus[i];
-      const isDefined = Boolean(st?.d || st?.p);
-      // 未定義閘門預設為 transparent，不會產生 drop-shadow；高亮時暫填實心底色讓整條通道／電路／迴路都能完整發光
-      if (!isDefined) {
-        const undefFill = active ? '#fffaf5' : COVERING_GATES.has(i) ? '#fffaf5' : 'transparent';
-        if (elD) elD.style.fill = undefFill;
-        if (elP) elP.style.fill = undefFill;
+    // 移除舊的高亮描邊圖層
+    const prevLayer = root.querySelector('#wb-highlight-layer');
+    if (prevLayer) prevLayer.remove();
+
+    // 1. 通道實心粗描邊：插入於 <g id="centers"> 正下方（覆蓋通道黑細框但不蓋到九大中心與閘門數字）
+    //    下層畫 3.4px 實心粗邊、上層蓋回通道實心底色（含未定義 #fffaf5），徹底消掉 design/personality 中縫
+    if (hlGates.size > 0) {
+      const centersGroup = root.querySelector('#centers');
+      const ns = 'http://www.w3.org/2000/svg';
+      const layer = document.createElementNS(ns, 'g');
+      layer.setAttribute('id', 'wb-highlight-layer');
+      layer.style.pointerEvents = 'none';
+
+      const outlineGroup = document.createElementNS(ns, 'g');
+      const fillGroup = document.createElementNS(ns, 'g');
+
+      hlGates.forEach((gateNum) => {
+        const st = derived.gateStatus[gateNum];
+        const isDefined = Boolean(st?.d || st?.p);
+        (['design', 'personality'] as const).forEach((side) => {
+          const orig = root.querySelector<SVGElement>(`#gate-${gateNum}-${side}`);
+          if (!orig) return;
+
+          const outlineClone = orig.cloneNode(true) as SVGElement;
+          outlineClone.removeAttribute('id');
+          outlineClone.style.fill = 'none';
+          outlineClone.style.stroke = strokeColor;
+          outlineClone.style.strokeWidth = '3.4';
+          outlineClone.style.strokeLinejoin = 'round';
+          outlineClone.style.strokeLinecap = 'round';
+          outlineGroup.appendChild(outlineClone);
+
+          const fillClone = orig.cloneNode(true) as SVGElement;
+          fillClone.removeAttribute('id');
+          fillClone.style.stroke = 'none';
+          fillClone.style.fill = isDefined ? orig.style.fill || '#fffaf5' : '#fffaf5';
+          fillGroup.appendChild(fillClone);
+        });
+      });
+
+      layer.appendChild(outlineGroup);
+      layer.appendChild(fillGroup);
+      if (centersGroup && centersGroup.parentNode) {
+        centersGroup.parentNode.insertBefore(layer, centersGroup);
+      } else {
+        root.appendChild(layer);
       }
-      const filterVal = active ? glowFilter : '';
-      if (elD) elD.style.filter = filterVal;
-      if (elP) elP.style.filter = filterVal;
     }
 
+    // 2. 相連能量中心改描同色實心粗邊
     (Object.entries(CENTER_ID_TO_SVG_ID) as Array<[CenterId, string]>).forEach(([cid, svgId]) => {
       const el = root.querySelector<SVGElement>(`#${svgId}`);
-      if (el) {
-        el.style.filter = hlCenters.has(cid)
-          ? 'drop-shadow(0 0 5px var(--wb-glow-center, rgba(255, 169, 70, 0.78)))'
-          : '';
+      if (!el) return;
+      el.style.filter = '';
+      if (hlCenters.has(cid)) {
+        el.style.stroke = strokeColor;
+        el.style.strokeWidth = '2.2';
+        el.style.strokeLinejoin = 'round';
+      } else {
+        el.style.stroke = '#3a1306';
+        el.style.strokeWidth = '';
+        el.style.strokeLinejoin = '';
       }
     });
   }, [svgMarkup, hoverHighlight, derived]);
