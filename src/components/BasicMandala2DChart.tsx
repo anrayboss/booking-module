@@ -366,11 +366,13 @@ export function BasicMandala2DChart({
   };
 
   const activeRadialGateSet = useMemo(() => {
+    // 選中整個星座或象限時，只以該單位單一外框描邊，不再對內部 5～16 個閘門各自畫放射細框以免眼花
+    if (outerHl.zodiacIdx !== null || outerHl.quadrantId !== null) return new Set<number>();
     if (outerHl.radialGates.length > 0) return new Set(outerHl.radialGates);
     if (coreHl) return new Set(coreHl.linkedGates ?? coreHl.gates);
     if (forcedHighlight) return new Set(forcedHighlight.linkedGates ?? forcedHighlight.gates);
     return new Set<number>();
-  }, [outerHl.radialGates, coreHl, forcedHighlight]);
+  }, [outerHl.zodiacIdx, outerHl.quadrantId, outerHl.radialGates, coreHl, forcedHighlight]);
 
   const radialGateColors = coreHl?.gateColors ?? forcedHighlight?.gateColors;
 
@@ -592,7 +594,7 @@ export function BasicMandala2DChart({
             >
               <path
                 d={describeArcWedge(R_QUAD_INNER, R_QUAD_OUTER, startRad, endRad)}
-                fill={qm.fill}
+                fill={isQuadHl ? 'rgba(255, 0, 0, 0.10)' : qm.fill}
                 stroke={isQuadHl ? hlColorDefault : 'none'}
                 strokeWidth={isQuadHl ? 2.8 : 0}
               />

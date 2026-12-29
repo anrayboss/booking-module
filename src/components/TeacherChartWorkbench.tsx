@@ -107,28 +107,61 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
   const [channelCardMode, setChannelCardMode] = useState<ChannelCardMode>('channel');
   const [activeSpecialCircuit, setActiveSpecialCircuit] = useState<SpecialCircuitId | null>(null);
   const [hoverSpecialCircuit, setHoverSpecialCircuit] = useState<SpecialCircuitId | null>(null);
+  const [activeCrossHl, setActiveCrossHl] = useState(false);
+  const [hoverCrossHl, setHoverCrossHl] = useState(false);
   const [planetHoverHl, setPlanetHoverHl] = useState<BodyGraphHighlight | null>(null);
   const [chartHoverHl, setChartHoverHl] = useState<BodyGraphHighlight | null>(null);
   const planetLongPressTimerRef = useRef<number | null>(null);
   const planetLongPressFiredRef = useRef(false);
 
-  const specialCircuitHl = useMemo<BodyGraphHighlight | null>(() => {
-    const id = hoverSpecialCircuit || activeSpecialCircuit;
-    if (!id) return null;
-    const sp = getSpecialCircuitHighlight(id);
-    return {
-      gates: sp.gates,
-      centers: sp.centers,
-      linkedGates: sp.gates,
-    };
-  }, [hoverSpecialCircuit, activeSpecialCircuit]);
+  const [loading, setLoading] = useState(true);
+  const [calcErr, setCalcErr] = useState('');
+  const [ephem, setEphem] = useState<Ephemeris30Result | null>(null);
+
+  const toolbarPresetHl = useMemo<BodyGraphHighlight | null>(() => {
+    // 優先顯示正在 hover 的按鈕預覽；否則顯示目前鎖定的「人生主題」或特殊電路
+    if (hoverCrossHl && ephem) {
+      const gates = Array.from(
+        new Set([
+          ephem.personality.Sun.gate,
+          ephem.personality.Earth.gate,
+          ephem.design.Sun.gate,
+          ephem.design.Earth.gate,
+        ])
+      );
+      const centers = Array.from(
+        new Set(gates.map((gn) => GATE_BY_NUMBER[gn]?.centerId).filter((c): c is NonNullable<typeof c> => Boolean(c)))
+      );
+      return { gates, centers, highlightGateCircles: gates, linkedGates: gates };
+    }
+    const spId = hoverSpecialCircuit || activeSpecialCircuit;
+    if (spId) {
+      const sp = getSpecialCircuitHighlight(spId);
+      return { gates: sp.gates, centers: sp.centers, linkedGates: sp.gates };
+    }
+    if (activeCrossHl && ephem) {
+      const gates = Array.from(
+        new Set([
+          ephem.personality.Sun.gate,
+          ephem.personality.Earth.gate,
+          ephem.design.Sun.gate,
+          ephem.design.Earth.gate,
+        ])
+      );
+      const centers = Array.from(
+        new Set(gates.map((gn) => GATE_BY_NUMBER[gn]?.centerId).filter((c): c is NonNullable<typeof c> => Boolean(c)))
+      );
+      return { gates, centers, highlightGateCircles: gates, linkedGates: gates };
+    }
+    return null;
+  }, [hoverCrossHl, activeCrossHl, hoverSpecialCircuit, activeSpecialCircuit, ephem]);
 
   const highlightedPlanetGates = useMemo(() => {
-    const active = planetHoverHl || chartHoverHl || specialCircuitHl;
+    const active = planetHoverHl || chartHoverHl || toolbarPresetHl;
     return new Set(active?.linkedGates ?? active?.gates ?? []);
-  }, [planetHoverHl, chartHoverHl, specialCircuitHl]);
+  }, [planetHoverHl, chartHoverHl, toolbarPresetHl]);
 
-  const highlightedPlanetGateColors = (planetHoverHl || chartHoverHl || specialCircuitHl)?.gateColors;
+  const highlightedPlanetGateColors = (planetHoverHl || chartHoverHl || toolbarPresetHl)?.gateColors;
 
   const makePlanetHighlight = (gateNum: number): BodyGraphHighlight => {
     const cid = GATE_BY_NUMBER[gateNum]?.centerId;
@@ -170,9 +203,6 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
       setPlanetHoverHl(null);
     },
   });
-  const [loading, setLoading] = useState(true);
-  const [calcErr, setCalcErr] = useState('');
-  const [ephem, setEphem] = useState<Ephemeris30Result | null>(null);
 
   const noteStorageKey = `hd_teacher_note_${booking.id}`;
   const [notes, setNotes] = useState<string>(() => {
@@ -933,7 +963,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                     activeSpecialCircuit={activeSpecialCircuit}
                     svgRef={bodygraphSvgRef}
                     onElementClick={openFullscreenChartCard}
-                    externalHighlight={planetHoverHl || specialCircuitHl}
+                    externalHighlight={planetHoverHl || toolbarPresetHl}
                     onHighlightChange={setChartHoverHl}
                   />
                 </div>
@@ -1031,7 +1061,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                 showLilith={showLilith}
                 channelCardMode={channelCardMode}
                 activeSpecialCircuit={activeSpecialCircuit}
-                forcedHighlight={specialCircuitHl}
+                forcedHighlight={toolbarPresetHl}
                 mandalaSvgRef={mandalaSvgRef}
                 coreSvgRef={mandalaCoreSvgRef}
                 onElementClick={openFullscreenChartCard}
@@ -1103,12 +1133,13 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                         key={m.id}
                         type="button"
                         className={`wb-toolbar__btn ${
-                          !activeSpecialCircuit && channelCardMode === m.id
+                          !activeSpecialCircuit && !activeCrossHl && channelCardMode === m.id
                             ? 'wb-toolbar__btn--active'
                             : 'wb-toolbar__btn--dim'
                         }`}
                         onClick={() => {
                           setActiveSpecialCircuit(null);
+                          setActiveCrossHl(false);
                           setChannelCardMode(m.id);
                         }}
                         title={`切換通道高亮與點擊展開「${m.label}」卡片`}
@@ -1119,6 +1150,19 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                   </div>
 
                   <div className="wb-toolbar__row wb-toolbar__row--special">
+                    <button
+                      type="button"
+                      className={`wb-toolbar__btn ${activeCrossHl ? 'wb-toolbar__btn--active' : 'wb-toolbar__btn--dim'}`}
+                      onMouseEnter={() => setHoverCrossHl(true)}
+                      onMouseLeave={() => setHoverCrossHl(false)}
+                      onClick={() => {
+                        setActiveSpecialCircuit(null);
+                        setActiveCrossHl((v) => !v);
+                      }}
+                      title="預覽或鎖定高亮人生主題（意識／無意識太陽與地球四個閘門）"
+                    >
+                      人生主題
+                    </button>
                     {(['mystical', 'material', 'creative'] as const).map((spId) => {
                       const meta = SPECIAL_CIRCUIT_META[spId];
                       const isOn = activeSpecialCircuit === spId;
@@ -1129,7 +1173,10 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                           className={`wb-toolbar__btn ${isOn ? 'wb-toolbar__btn--active' : 'wb-toolbar__btn--dim'}`}
                           onMouseEnter={() => setHoverSpecialCircuit(spId)}
                           onMouseLeave={() => setHoverSpecialCircuit(null)}
-                          onClick={() => setActiveSpecialCircuit((cur) => (cur === spId ? null : spId))}
+                          onClick={() => {
+                            setActiveCrossHl(false);
+                            setActiveSpecialCircuit((cur) => (cur === spId ? null : spId));
+                          }}
                           title={`預覽或鎖定高亮「${meta.notionTitle}」（鎖定後點擊通道可展開對應資訊卡）`}
                         >
                           {meta.label}
