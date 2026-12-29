@@ -202,12 +202,12 @@ const RELATION_TARGET_CATEGORY: Record<string, string> = {
 };
 
 const GATE_GROUPS: Array<{ name: string; keys: string[] }> = [
-  { name: '基因天命', keys: ['陰影', '天賦', '悉地', 'Shadow', 'Gift', 'Shiddi', '陰影經驗', '動能/狀態'] },
+  { name: '基因天命', keys: ['陰影', '天賦', '悉地', 'Shadow', 'Gift', 'Shiddi', '陰影經驗'] },
   { name: 'Dream Arc', keys: ['恐懼鍵', '願景鍵', '生命鍵', '礦石鍵'] },
   { name: '易經', keys: ['卦名', 'Ra易經名/中譯', '易經原名', '易經原意'] },
   { name: '生理對應', keys: ['生理對應選用', 'Biology(Unlock網站)', 'Physiology(Unlock網站)', 'Physiology(GK官網)', '經絡(Star HD)'] },
   { name: '遺傳學', keys: ['密碼子環', '胺基酸', '3碼', '鹼基'] },
-  { name: '人體圖', keys: ['中心', '通道', '通道構成', '迴路'] },
+  { name: '人體圖', keys: ['中心', '通道', '通道構成', '迴路', '動能/狀態'] },
   { name: '曼陀羅', keys: ['象限', '星座', '日期(±1)', '輪軸對向', '人生主題'] },
   { name: '爻辭', keys: ['一爻', '二爻', '三爻', '四爻', '五爻', '六爻'] },
   { name: '其他', keys: ['64Keys 名稱', '瑪雅曆', '案例'] },
@@ -642,7 +642,11 @@ function buildSearchTokens(category: string, rawValue: string): string[] {
   } else if (category === 'Channel') {
     const m = v.match(/(\d+)\s*[-/]\s*(\d+)/);
     if (m) {
-      tokens.unshift(`${m[1]}-${m[2]}`, `${m[2]}-${m[1]}`);
+      const a = String(Number(m[1]));
+      const b = String(Number(m[2]));
+      const a0 = a.padStart(2, '0');
+      const b0 = b.padStart(2, '0');
+      tokens.unshift(`${a}-${b}`, `${b}-${a}`, `${a0}-${b0}`, `${b0}-${a0}`);
     }
   } else if (category === 'Gate') {
     const m = v.match(/(\d+)/);
