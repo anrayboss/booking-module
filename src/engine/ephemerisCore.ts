@@ -201,24 +201,24 @@ function findDesignUtcDate(
 }
 
 /**
- * 直接執行版：計算意識（出生當下）與無意識（太陽退 88°）完整 30 星體＋四角＋12 宮位。
+ * 同步執行版（需先由 getJplEngine 載入星曆快取）：供 24H 時間軸 60fps 即時拖曳與全天閘門切換掃描使用。
  */
-export async function computeEphemeris30Direct(
+export function computeEphemeris30Sync(
   birthUtc: Date,
   lat = 25.033,
   lng = 121.5654
-): Promise<Ephemeris30Result> {
-  const engine = await getJplEngine();
+): Ephemeris30Result | null {
+  if (!engineInstance) return null;
   const { activations: personality, houses: personalityHouses } = calcAllBodiesAt(
-    engine,
+    engineInstance,
     birthUtc,
     'personality',
     lat,
     lng
   );
-  const designUtc = findDesignUtcDate(engine, birthUtc, personality.Sun.longitudeDeg);
+  const designUtc = findDesignUtcDate(engineInstance, birthUtc, personality.Sun.longitudeDeg);
   const { activations: design, houses: designHouses } = calcAllBodiesAt(
-    engine,
+    engineInstance,
     designUtc,
     'design',
     lat,
@@ -239,6 +239,18 @@ export async function computeEphemeris30Direct(
     designHouses,
     activations30,
   };
+}
+
+/**
+ * 直接執行版：計算意識（出生當下）與無意識（太陽退 88°）完整 30 星體＋四角＋12 宮位。
+ */
+export async function computeEphemeris30Direct(
+  birthUtc: Date,
+  lat = 25.033,
+  lng = 121.5654
+): Promise<Ephemeris30Result> {
+  await getJplEngine();
+  return computeEphemeris30Sync(birthUtc, lat, lng)!;
 }
 
 /**

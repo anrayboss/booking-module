@@ -5,7 +5,7 @@ import {
   resolveCityGeo,
   resolveLocalDateTimeToUtc,
 } from '../data/cityTimezones';
-import { computeEphemeris30Direct, Ephemeris30Result } from '../engine/ephemerisCore';
+import { computeEphemeris30Direct, computeEphemeris30Sync, Ephemeris30Result } from '../engine/ephemerisCore';
 import {
   analyzeBodygraph,
   ANGLE_KEYS,
@@ -14,6 +14,12 @@ import {
 } from '../engine/hdCalculator';
 import { BodyGraph2DChart, BodyGraphHighlight, CenterHoverMode, ChannelCardMode, ChartElementClick } from './BodyGraph2DChart';
 import { BasicMandala2DChart } from './BasicMandala2DChart';
+import { DayScrubber24h } from './DayScrubber24h';
+import {
+  formatMinutesToHHMM,
+  parseHHMMToMinutes,
+  scanDay24hTransitions,
+} from '../utils/dayScanner24h';
 import { GATE_BY_NUMBER } from '../data/mandalaData';
 import {
   getLayerPresetHighlight,
@@ -41,6 +47,7 @@ import { IS_SUPABASE_CONFIGURED, supabase } from '../services/supabaseClient';
 
 type ChartTab = 'bodygraph' | 'mandala';
 type LayerGroupKey =
+  | 'scrubber24h'
   | 'view'
   | 'channelCard'
   | 'centerHover'
@@ -49,6 +56,7 @@ type LayerGroupKey =
   | 'gateTheme'
   | 'gkSiddhi';
 const DEFAULT_LAYER_GROUP_ORDER: LayerGroupKey[] = [
+  'scrubber24h',
   'view',
   'channelCard',
   'centerHover',
@@ -57,7 +65,7 @@ const DEFAULT_LAYER_GROUP_ORDER: LayerGroupKey[] = [
   'gateTheme',
   'gkSiddhi',
 ];
-const LAYER_GROUP_ORDER_STORAGE_KEY = 'hd_wb_layer_group_order_v1';
+const LAYER_GROUP_ORDER_STORAGE_KEY = 'hd_wb_layer_group_order_v2';
 
 const DEFAULT_PROP_ORDER = [
   'Type',
@@ -170,6 +178,19 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
   const [showLilith, setShowLilith] = useState(false);
   const [showAngles, setShowAngles] = useState(false);
   const [toolbarOpen, setToolbarOpen] = useState(false);
+  const initialMinutes = useMemo(
+    () => parseHHMMToMinutes(booking.birthInfo.birthTime || '12:00'),
+    [booking.birthInfo.birthTime]
+  );
+  const [scrubMinutes, setScrubMinutes] = useState<number>(initialMinutes);
+  const [stepMinutes, setStepMinutes] = useState<number>(15);
+
+  useEffect(() => {
+    setScrubMinutes(initialMinutes);
+  }, [booking.id, initialMinutes]);
+
+  const activeTimeStr = formatMinutesToHHMM(scrubMinutes);
+  const isTimeCalibrated = scrubMinutes !== initialMinutes;
   const [channelCardMode, setChannelCardMode] = useState<ChannelCardMode>('channel');
   const [centerHoverMode, setCenterHoverMode] = useState<CenterHoverMode>('centerOnly');
   const [layerGroupOrder, setLayerGroupOrder] = useState<LayerGroupKey[]>(loadLayerGroupOrder);
@@ -321,11 +342,20 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
   const mandalaCoreSvgRef = useRef<SVGSVGElement | null>(null);
 
   const utcInfo = useMemo(
-    () => resolveLocalDateTimeToUtc(booking.birthInfo.birthDate, booking.birthInfo.birthTime || '12:00', ianaTz),
-    [booking.birthInfo.birthDate, booking.birthInfo.birthTime, ianaTz]
+    () => resolveLocalDateTimeToUtc(booking.birthInfo.birthDate, activeTimeStr, ianaTz),
+    [booking.birthInfo.birthDate, activeTimeStr, ianaTz]
   );
 
   useEffect(() => {
+    // 若星曆引擎已在記憶體快取，採同步計算以達 24H 拖曳 60fps 零閃爍
+    const syncRes = computeEphemeris30Sync(utcInfo.utcDate, geoInit.record.lat, geoInit.record.lng);
+    if (syncRes) {
+      setEphem(syncRes);
+      setLoading(false);
+      setCalcErr('');
+      return;
+    }
+
     let alive = true;
     setLoading(true);
     setCalcErr('');
@@ -344,6 +374,18 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
       alive = false;
     };
   }, [utcInfo.utcDate, geoInit.record.lat, geoInit.record.lng]);
+
+  const ephemReady = Boolean(ephem);
+  const day24hScan = useMemo(() => {
+    if (!ephemReady) return null;
+    return scanDay24hTransitions(
+      booking.birthInfo.birthDate,
+      ianaTz,
+      geoInit.record.lat,
+      geoInit.record.lng,
+      { nodes: showNodes, chiron: showChiron, lilith: showLilith }
+    );
+  }, [ephemReady, booking.birthInfo.birthDate, ianaTz, geoInit.record.lat, geoInit.record.lng, showNodes, showChiron, showLilith]);
 
   // 套用元宇宙切換邏輯：南北交、凱龍與四大尖軸開關即時動態重算跑圖與屬性；莉莉絲不計入人體圖定義
   const derived = useMemo(() => {
@@ -893,11 +935,16 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
         'Zen HD Mode': derived.Mode,
       };
 
+      const timeTagLine = isTimeCalibrated
+        ? `【出生時間狀態：時間校準 ${activeTimeStr}（初始輸入：${formatMinutesToHHMM(initialMinutes)}｜${ianaTz}）】`
+        : `【出生時間狀態：初始輸入 ${activeTimeStr}（${ianaTz}）】`;
+      const finalNotes = notes.trim() ? `${timeTagLine}\n\n${notes.trim()}` : timeTagLine;
+
       const { data, error } = await supabase.functions.invoke('save-chart-notion', {
         body: {
           bookingId: booking.id,
           properties,
-          notes,
+          notes: finalNotes,
           bodygraphPng,
           mandalaPng,
         },
@@ -1229,6 +1276,27 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                     setDragOverLayerGroup(null);
                   },
                 };
+
+                if (groupKey === 'scrubber24h') {
+                  return (
+                    <div
+                      key={groupKey}
+                      className={`wb-layer-group wb-layer-group--24h ${isDragOver ? 'wb-layer-group--dragover' : ''}`}
+                      {...rowDropProps}
+                    >
+                      <DayScrubber24h
+                        minutes={scrubMinutes}
+                        initialMinutes={initialMinutes}
+                        stepMinutes={stepMinutes}
+                        scan={day24hScan}
+                        onChangeMinutes={setScrubMinutes}
+                        onChangeStep={setStepMinutes}
+                        onReset={() => setScrubMinutes(initialMinutes)}
+                        labelDragProps={dragProps}
+                      />
+                    </div>
+                  );
+                }
 
                 if (groupKey === 'view') {
                   const isCrossOn = activeLayerPreset?.id === 'incarnation-cross';
