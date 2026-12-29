@@ -11,6 +11,7 @@ import {
 } from '../engine/hdCalculator';
 import { BodyGraph2DChart, BodyGraphHighlight, ChartElementClick } from './BodyGraph2DChart';
 import { PLANET_GLYPH_PATHS } from './PlanetGlyph';
+import { pickRandomGlowColor } from '../utils/glowPalette';
 
 const PLANET_DISPLAY_ZH: Partial<Record<CelestialBodyKey, string>> = {
   Sun: 'Sun 太陽',
@@ -121,6 +122,7 @@ interface MandalaOuterHl {
   radialGates: number[];
   zodiacIdx: number | null;
   quadrantId: QuadrantId | null;
+  color?: string;
   bodygraphHl: BodyGraphHighlight | null;
 }
 
@@ -128,6 +130,7 @@ const EMPTY_OUTER_HL: MandalaOuterHl = {
   radialGates: [],
   zodiacIdx: null,
   quadrantId: null,
+  color: undefined,
   bodygraphHl: null,
 };
 
@@ -274,15 +277,18 @@ export function BasicMandala2DChart({
   });
 
   const buildGateHover = (gateNum: number): MandalaOuterHl => {
+    const color = pickRandomGlowColor();
     const drawer = buildChannelDrawerItems(gateNum);
     if (channelCardMode === 'circuit' && drawer[0]) {
       return {
         radialGates: drawer[0].highlightGates,
         zodiacIdx: null,
         quadrantId: null,
+        color,
         bodygraphHl: {
           gates: drawer[0].highlightGates,
           centers: drawer[0].highlightCenters,
+          color,
         },
       };
     }
@@ -291,9 +297,11 @@ export function BasicMandala2DChart({
         radialGates: drawer[1].highlightGates,
         zodiacIdx: null,
         quadrantId: null,
+        color,
         bodygraphHl: {
           gates: drawer[1].highlightGates,
           centers: drawer[1].highlightCenters,
+          color,
         },
       };
     }
@@ -305,9 +313,11 @@ export function BasicMandala2DChart({
         radialGates: [...ch.gates],
         zodiacIdx: null,
         quadrantId: null,
+        color,
         bodygraphHl: {
           gates: [...ch.gates],
           centers: [...ch.centers],
+          color,
           highlightGateCircles: [gateNum],
         },
       };
@@ -317,29 +327,35 @@ export function BasicMandala2DChart({
       radialGates: [gateNum],
       zodiacIdx: null,
       quadrantId: null,
+      color,
       bodygraphHl: {
         gates: [gateNum],
         centers: cid ? [cid] : [],
+        color,
         highlightGateCircles: [gateNum],
       },
     };
   };
 
   const buildPlanetHover = (gateNum: number): MandalaOuterHl => {
+    const color = pickRandomGlowColor();
     const cid = GATE_BY_NUMBER[gateNum]?.centerId;
     return {
       radialGates: [gateNum],
       zodiacIdx: null,
       quadrantId: null,
+      color,
       bodygraphHl: {
         gates: [gateNum],
         centers: cid ? [cid] : [],
+        color,
         highlightGateCircles: [gateNum],
       },
     };
   };
 
   const buildZodiacHover = (zIdx: number): MandalaOuterHl => {
+    const color = pickRandomGlowColor();
     const gates = ZODIAC_GATES_MAP[zIdx] || [];
     const centers = Array.from(
       new Set(gates.map((gn) => GATE_BY_NUMBER[gn]?.centerId).filter(Boolean) as CenterId[])
@@ -348,11 +364,13 @@ export function BasicMandala2DChart({
       radialGates: gates,
       zodiacIdx: zIdx,
       quadrantId: null,
-      bodygraphHl: { gates, centers },
+      color,
+      bodygraphHl: { gates, centers, color },
     };
   };
 
   const buildQuadrantHover = (qid: QuadrantId): MandalaOuterHl => {
+    const color = pickRandomGlowColor();
     const gates = QUADRANT_GATES_MAP[qid] || [];
     const centers = Array.from(
       new Set(gates.map((gn) => GATE_BY_NUMBER[gn]?.centerId).filter(Boolean) as CenterId[])
@@ -361,12 +379,13 @@ export function BasicMandala2DChart({
       radialGates: gates,
       zodiacIdx: null,
       quadrantId: qid,
-      bodygraphHl: { gates, centers },
+      color,
+      bodygraphHl: { gates, centers, color },
     };
   };
 
   const activeRadialGateSet = useMemo(() => {
-    // 選中整個星座或象限時，只以該單位單一外框描邊，不再對內部 5～16 個閘門各自畫放射細框以免眼花
+    // 選中整個星座或象限時，只以該單位單一放射扇區外框描邊，不再對內部 5～16 個閘門各自畫放射細框以免眼花
     if (outerHl.zodiacIdx !== null || outerHl.quadrantId !== null) return new Set<number>();
     if (outerHl.radialGates.length > 0) return new Set(outerHl.radialGates);
     if (coreHl) return new Set(coreHl.linkedGates ?? coreHl.gates);
@@ -374,6 +393,7 @@ export function BasicMandala2DChart({
     return new Set<number>();
   }, [outerHl.zodiacIdx, outerHl.quadrantId, outerHl.radialGates, coreHl, forcedHighlight]);
 
+  const activeHlColor = outerHl.color || coreHl?.color || forcedHighlight?.color || hlColorDefault;
   const radialGateColors = coreHl?.gateColors ?? forcedHighlight?.gateColors;
 
   return (
@@ -427,35 +447,61 @@ export function BasicMandala2DChart({
           );
         })}
 
-        {/* 1.5 中央白色漸層實心圓：將放射填色自然藏入中央圓底下，襯托人體圖 */}
-        <circle cx={CX} cy={CY} r={245} fill="url(#wb-mandala-center-fade)" />
-
-        {/* 1.8 放射狀高亮光束層（僅強調選中閘門的放射扇區，不牽連整個星座或象限） */}
+        {/* 1.2 放射狀高亮光束層（置於中央白色漸層圓圈「底下」，讓所有放射粗邊自然隱沒藏入中央暖白光暈） */}
         {activeRadialGateSet.size > 0 &&
           MANDALA_GATES.map((gate) => {
             if (!activeRadialGateSet.has(gate.gate)) return null;
             const a0 = gate.angleRad - SECTOR_RAD / 2;
             const a1 = gate.angleRad + SECTOR_RAD / 2;
-            const c = radialGateColors?.[gate.gate] || hlColorDefault;
+            const c = radialGateColors?.[gate.gate] || activeHlColor;
             return (
               <g key={`hl-rad-${gate.gate}`} style={{ pointerEvents: 'none' }}>
                 <path
-                  d={describeArcWedge(R_INNER_RING, R_LINE_BAND_OUTER, a0, a1)}
-                  fill="rgba(255, 0, 0, 0.11)"
+                  d={describeArcWedge(0, R_QUAD_OUTER, a0, a1)}
+                  fill="rgba(255, 196, 140, 0.08)"
                   stroke={c}
-                  strokeWidth={2.4}
-                  strokeLinejoin="round"
-                />
-                <path
-                  d={describeArcWedge(R_QUAD_OUTER, 492, a0, a1)}
-                  fill="rgba(255, 0, 0, 0.08)"
-                  stroke={c}
-                  strokeWidth={2.0}
+                  strokeWidth={3.0}
                   strokeLinejoin="round"
                 />
               </g>
             );
           })}
+
+        {/* 1.3 星座／象限單一單位放射扇區粗描邊（同樣置於中央白色漸層圓底下，兩側放射邊線自然隱沒進中央白圓） */}
+        {outerHl.zodiacIdx !== null && (() => {
+          const i = outerHl.zodiacIdx;
+          const startRad = wheelIndexToSvgRad(i * (64 / 12) - 5 / 6);
+          const endRad = wheelIndexToSvgRad((i + 1) * (64 / 12) - 5 / 6);
+          return (
+            <path
+              d={describeArcWedge(0, R_QUAD_OUTER, endRad, startRad)}
+              fill="rgba(255, 196, 140, 0.08)"
+              stroke={activeHlColor}
+              strokeWidth={3.6}
+              strokeLinejoin="round"
+              style={{ pointerEvents: 'none' }}
+            />
+          );
+        })()}
+        {outerHl.quadrantId !== null && (() => {
+          const qm = QUADRANT_RING_META.find((q) => q.id === outerHl.quadrantId);
+          if (!qm) return null;
+          const endRad = wheelIndexToSvgRad(qm.startWheelFloat);
+          const startRad = wheelIndexToSvgRad(qm.startWheelFloat + 16);
+          return (
+            <path
+              d={describeArcWedge(0, R_QUAD_OUTER, startRad, endRad)}
+              fill="rgba(255, 196, 140, 0.08)"
+              stroke={activeHlColor}
+              strokeWidth={3.6}
+              strokeLinejoin="round"
+              style={{ pointerEvents: 'none' }}
+            />
+          );
+        })()}
+
+        {/* 1.5 中央白色漸層實心圓：將所有放射填色與放射粗描邊自然藏入中央圓底下，襯托人體圖 */}
+        <circle cx={CX} cy={CY} r={245} fill="url(#wb-mandala-center-fade)" />
 
         {/* 2. 內圈 64 條輕量放射格線 */}
         {MANDALA_GATES.map((gate) => {
@@ -537,9 +583,7 @@ export function BasicMandala2DChart({
             >
               <path
                 d={describeArcWedge(R_ZODIAC_INNER, R_GATE_INNER, endRad, startRad)}
-                fill={isZodiacHl ? 'rgba(255, 0, 0, 0.12)' : 'transparent'}
-                stroke={isZodiacHl ? hlColorDefault : 'none'}
-                strokeWidth={isZodiacHl ? 2.6 : 0}
+                fill={isZodiacHl ? 'rgba(255, 196, 140, 0.14)' : 'transparent'}
               />
               <line x1={lx1} y1={ly1} x2={lx2} y2={ly2} stroke={strokeColor} strokeWidth={1.2} />
               <g transform={`translate(${tx}, ${ty}) rotate(${deg})`}>
@@ -594,9 +638,7 @@ export function BasicMandala2DChart({
             >
               <path
                 d={describeArcWedge(R_QUAD_INNER, R_QUAD_OUTER, startRad, endRad)}
-                fill={isQuadHl ? 'rgba(255, 0, 0, 0.10)' : qm.fill}
-                stroke={isQuadHl ? hlColorDefault : 'none'}
-                strokeWidth={isQuadHl ? 2.8 : 0}
+                fill={isQuadHl ? 'rgba(255, 196, 140, 0.18)' : qm.fill}
               />
               <line x1={lx1} y1={ly1} x2={lx2} y2={ly2} stroke={strokeColor} strokeWidth={1.35} />
               <text
@@ -677,7 +719,7 @@ export function BasicMandala2DChart({
                     cy={0}
                     r={10}
                     fill={isPlanetHl ? 'rgba(255, 250, 245, 0.85)' : 'transparent'}
-                    stroke={isPlanetHl ? radialGateColors?.[gate.gate] || hlColorDefault : 'none'}
+                    stroke={isPlanetHl ? radialGateColors?.[gate.gate] || activeHlColor : 'none'}
                     strokeWidth={isPlanetHl ? 1.5 : 0}
                   />
                   <path

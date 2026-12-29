@@ -1534,6 +1534,64 @@ input[type='radio'] {
   border-top: 1px solid rgba(245, 232, 214, 0.1);
 }
 
+/* 齒輪展開後的圖層分類面板（特殊電路／通道類型／閘門主題） */
+.wb-layer-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 4px 12px;
+  border-bottom: 1px solid rgba(245, 232, 214, 0.16);
+}
+
+.wb-layer-group {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.wb-layer-group__label {
+  flex: 0 0 58px;
+  font-size: 11.5px;
+  line-height: 24px;
+  color: var(--muted);
+  letter-spacing: 0.04em;
+  user-select: none;
+}
+
+.wb-layer-chips {
+  flex: 1 1 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.wb-layer-chip {
+  appearance: none;
+  border: 1px solid rgba(245, 232, 214, 0.24);
+  background: transparent;
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: color 0.16s ease, border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.wb-layer-chip:hover {
+  color: var(--cream);
+  border-color: rgba(245, 232, 214, 0.52);
+  background: rgba(245, 232, 214, 0.08);
+}
+
+.wb-layer-chip--active {
+  color: var(--cream);
+  font-weight: 600;
+  border-color: var(--cream);
+  background: rgba(245, 232, 214, 0.16);
+}
+
 .wb-toolbar__hint {
   width: 100%;
   padding-right: 34px;

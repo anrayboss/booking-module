@@ -15,10 +15,13 @@ import { BodyGraph2DChart, BodyGraphHighlight, ChannelCardMode, ChartElementClic
 import { BasicMandala2DChart } from './BasicMandala2DChart';
 import { GATE_BY_NUMBER } from '../data/mandalaData';
 import {
-  getSpecialCircuitHighlight,
-  SPECIAL_CIRCUIT_META,
+  getLayerPresetHighlight,
+  LAYER_PRESETS,
+  LayerPresetCategory,
+  LayerPresetId,
   SpecialCircuitId,
 } from '../data/channelCircuits';
+import { pickRandomGlowColor } from '../utils/glowPalette';
 import { PlanetGlyphIcon } from './PlanetGlyph';
 import {
   GatePlanetContextItem,
@@ -105,10 +108,8 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
   const [showLilith, setShowLilith] = useState(false);
   const [toolbarOpen, setToolbarOpen] = useState(false);
   const [channelCardMode, setChannelCardMode] = useState<ChannelCardMode>('channel');
-  const [activeSpecialCircuit, setActiveSpecialCircuit] = useState<SpecialCircuitId | null>(null);
-  const [hoverSpecialCircuit, setHoverSpecialCircuit] = useState<SpecialCircuitId | null>(null);
-  const [activeCrossHl, setActiveCrossHl] = useState(false);
-  const [hoverCrossHl, setHoverCrossHl] = useState(false);
+  const [activeLayerPreset, setActiveLayerPreset] = useState<{ id: LayerPresetId; color: string } | null>(null);
+  const [hoverLayerPreset, setHoverLayerPreset] = useState<{ id: LayerPresetId; color: string } | null>(null);
   const [planetHoverHl, setPlanetHoverHl] = useState<BodyGraphHighlight | null>(null);
   const [chartHoverHl, setChartHoverHl] = useState<BodyGraphHighlight | null>(null);
   const planetLongPressTimerRef = useRef<number | null>(null);
@@ -118,43 +119,32 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
   const [calcErr, setCalcErr] = useState('');
   const [ephem, setEphem] = useState<Ephemeris30Result | null>(null);
 
-  const toolbarPresetHl = useMemo<BodyGraphHighlight | null>(() => {
-    // 優先顯示正在 hover 的按鈕預覽；否則顯示目前鎖定的「人生主題」或特殊電路
-    if (hoverCrossHl && ephem) {
-      const gates = Array.from(
-        new Set([
-          ephem.personality.Sun.gate,
-          ephem.personality.Earth.gate,
-          ephem.design.Sun.gate,
-          ephem.design.Earth.gate,
-        ])
-      );
-      const centers = Array.from(
-        new Set(gates.map((gn) => GATE_BY_NUMBER[gn]?.centerId).filter((c): c is NonNullable<typeof c> => Boolean(c)))
-      );
-      return { gates, centers, highlightGateCircles: gates, linkedGates: gates };
-    }
-    const spId = hoverSpecialCircuit || activeSpecialCircuit;
-    if (spId) {
-      const sp = getSpecialCircuitHighlight(spId);
-      return { gates: sp.gates, centers: sp.centers, linkedGates: sp.gates };
-    }
-    if (activeCrossHl && ephem) {
-      const gates = Array.from(
-        new Set([
-          ephem.personality.Sun.gate,
-          ephem.personality.Earth.gate,
-          ephem.design.Sun.gate,
-          ephem.design.Earth.gate,
-        ])
-      );
-      const centers = Array.from(
-        new Set(gates.map((gn) => GATE_BY_NUMBER[gn]?.centerId).filter((c): c is NonNullable<typeof c> => Boolean(c)))
-      );
-      return { gates, centers, highlightGateCircles: gates, linkedGates: gates };
-    }
+  const activeSpecialCircuit: SpecialCircuitId | null = useMemo(() => {
+    const id = activeLayerPreset?.id;
+    if (id === 'mystical' || id === 'material' || id === 'creative') return id;
     return null;
-  }, [hoverCrossHl, activeCrossHl, hoverSpecialCircuit, activeSpecialCircuit, ephem]);
+  }, [activeLayerPreset]);
+
+  const toolbarPresetHl = useMemo<BodyGraphHighlight | null>(() => {
+    const current = hoverLayerPreset || activeLayerPreset;
+    if (!current) return null;
+    const crossGates = ephem
+      ? [
+          ephem.personality.Sun.gate,
+          ephem.personality.Earth.gate,
+          ephem.design.Sun.gate,
+          ephem.design.Earth.gate,
+        ]
+      : [];
+    const data = getLayerPresetHighlight(current.id, crossGates);
+    return {
+      gates: data.gates,
+      centers: data.centers,
+      color: current.color,
+      highlightGateCircles: data.highlightGateCircles,
+      linkedGates: data.gates,
+    };
+  }, [hoverLayerPreset, activeLayerPreset, ephem]);
 
   const highlightedPlanetGates = useMemo(() => {
     const active = planetHoverHl || chartHoverHl || toolbarPresetHl;
@@ -162,12 +152,14 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
   }, [planetHoverHl, chartHoverHl, toolbarPresetHl]);
 
   const highlightedPlanetGateColors = (planetHoverHl || chartHoverHl || toolbarPresetHl)?.gateColors;
+  const highlightedPlanetFallbackColor = (planetHoverHl || chartHoverHl || toolbarPresetHl)?.color;
 
   const makePlanetHighlight = (gateNum: number): BodyGraphHighlight => {
     const cid = GATE_BY_NUMBER[gateNum]?.centerId;
     return {
       gates: [gateNum],
       centers: cid ? [cid] : [],
+      color: pickRandomGlowColor(),
       highlightGateCircles: [gateNum],
       linkedGates: [gateNum],
     };
@@ -897,7 +889,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                     const fixSym = fixingSymbol(getPlanetLineFixing(k, a.gate, a.line));
                     const isMutedNode = !showNodes && (k === 'North Node' || k === 'South Node');
                     const isHl = highlightedPlanetGates.has(a.gate);
-                    const hlColor = highlightedPlanetGateColors?.[a.gate];
+                    const hlColor = highlightedPlanetGateColors?.[a.gate] || highlightedPlanetFallbackColor;
                     return (
                       <div
                         key={`d-${k}`}
@@ -993,7 +985,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                     const fixSym = fixingSymbol(getPlanetLineFixing(k, a.gate, a.line));
                     const isMutedNode = !showNodes && (k === 'North Node' || k === 'South Node');
                     const isHl = highlightedPlanetGates.has(a.gate);
-                    const hlColor = highlightedPlanetGateColors?.[a.gate];
+                    const hlColor = highlightedPlanetGateColors?.[a.gate] || highlightedPlanetFallbackColor;
                     return (
                       <div
                         key={`p-${k}`}
@@ -1069,15 +1061,15 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
             </div>
           </div>
 
-          {/* 跑圖下方控制列：素奶油色齒輪固定最左不動，收起顯示置中提示文字，展開雙排均分顯示按鈕 */}
+          {/* 跑圖下方圖層與控制列：齒輪作為圖層總開關固定最左，收起顯示提示，展開顯示星體／模式與分組圖層 */}
           <div className={`wb-toolbar ${toolbarOpen ? 'wb-toolbar--open' : ''}`}>
             <button
               type="button"
               className={`wb-toolbar__btn wb-toolbar__gear ${toolbarOpen ? 'wb-toolbar__btn--active' : ''}`}
               onClick={() => setToolbarOpen((v) => !v)}
               aria-expanded={toolbarOpen}
-              aria-label="展開或收合跑圖工具列"
-              title="點擊展開／收合星體與通道卡片模式設定"
+              aria-label="展開或收合圖層面板"
+              title="點擊展開／收合跑圖圖層開關"
             >
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <circle cx="12" cy="12" r="3.2" />
@@ -1087,109 +1079,115 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
 
             <div className="wb-toolbar__slot">
               {toolbarOpen ? (
-                <>
-                  <div className="wb-toolbar__row">
-                    <button
-                      type="button"
-                      className={`wb-toolbar__btn ${showNodes ? 'wb-toolbar__btn--active' : 'wb-toolbar__btn--dim'}`}
-                      onClick={() => setShowNodes((v) => !v)}
-                      title="切換北交點（與南交點連動，即時重算跑圖屬性）"
-                    >
-                      <PlanetGlyphIcon body="North Node" size={14} strokeWidth={1.5} />
-                    </button>
-                    <button
-                      type="button"
-                      className={`wb-toolbar__btn ${showNodes ? 'wb-toolbar__btn--active' : 'wb-toolbar__btn--dim'}`}
-                      onClick={() => setShowNodes((v) => !v)}
-                      title="切換南交點（與北交點連動，即時重算跑圖屬性）"
-                    >
-                      <PlanetGlyphIcon body="South Node" size={14} strokeWidth={1.5} />
-                    </button>
-                    <button
-                      type="button"
-                      className={`wb-toolbar__btn ${showChiron ? 'wb-toolbar__btn--active' : 'wb-toolbar__btn--dim'}`}
-                      onClick={() => setShowChiron((v) => !v)}
-                      title="切換凱龍（計入人體圖與曼陀羅，即時重算跑圖屬性）"
-                    >
-                      <PlanetGlyphIcon body="Chiron" size={14} strokeWidth={1.5} />
-                    </button>
-                    <button
-                      type="button"
-                      className={`wb-toolbar__btn ${showLilith ? 'wb-toolbar__btn--active' : 'wb-toolbar__btn--dim'}`}
-                      onClick={() => setShowLilith((v) => !v)}
-                      title="切換莉莉絲（僅顯示符號與 6 爻，不計入人體圖）"
-                    >
-                      <PlanetGlyphIcon body="Lilith" size={14} strokeWidth={1.5} />
-                    </button>
+                <div className="wb-toolbar__row">
+                  <button
+                    type="button"
+                    className={`wb-toolbar__btn ${showNodes ? 'wb-toolbar__btn--active' : 'wb-toolbar__btn--dim'}`}
+                    onClick={() => setShowNodes((v) => !v)}
+                    title="切換北交點（與南交點連動，即時重算跑圖屬性）"
+                  >
+                    <PlanetGlyphIcon body="North Node" size={14} strokeWidth={1.5} />
+                  </button>
+                  <button
+                    type="button"
+                    className={`wb-toolbar__btn ${showNodes ? 'wb-toolbar__btn--active' : 'wb-toolbar__btn--dim'}`}
+                    onClick={() => setShowNodes((v) => !v)}
+                    title="切換南交點（與北交點連動，即時重算跑圖屬性）"
+                  >
+                    <PlanetGlyphIcon body="South Node" size={14} strokeWidth={1.5} />
+                  </button>
+                  <button
+                    type="button"
+                    className={`wb-toolbar__btn ${showChiron ? 'wb-toolbar__btn--active' : 'wb-toolbar__btn--dim'}`}
+                    onClick={() => setShowChiron((v) => !v)}
+                    title="切換凱龍（計入人體圖與曼陀羅，即時重算跑圖屬性）"
+                  >
+                    <PlanetGlyphIcon body="Chiron" size={14} strokeWidth={1.5} />
+                  </button>
+                  <button
+                    type="button"
+                    className={`wb-toolbar__btn ${showLilith ? 'wb-toolbar__btn--active' : 'wb-toolbar__btn--dim'}`}
+                    onClick={() => setShowLilith((v) => !v)}
+                    title="切換莉莉絲（僅顯示符號與 6 爻，不計入人體圖）"
+                  >
+                    <PlanetGlyphIcon body="Lilith" size={14} strokeWidth={1.5} />
+                  </button>
 
-                    {(
-                      [
-                        { id: 'channel', label: '通道' },
-                        { id: 'subcircuit', label: '電路' },
-                        { id: 'circuit', label: '迴路' },
-                      ] as const
-                    ).map((m) => (
-                      <button
-                        key={m.id}
-                        type="button"
-                        className={`wb-toolbar__btn ${
-                          !activeSpecialCircuit && !activeCrossHl && channelCardMode === m.id
-                            ? 'wb-toolbar__btn--active'
-                            : 'wb-toolbar__btn--dim'
-                        }`}
-                        onClick={() => {
-                          setActiveSpecialCircuit(null);
-                          setActiveCrossHl(false);
-                          setChannelCardMode(m.id);
-                        }}
-                        title={`切換通道高亮與點擊展開「${m.label}」卡片`}
-                      >
-                        {m.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="wb-toolbar__row wb-toolbar__row--special">
+                  {(
+                    [
+                      { id: 'channel', label: '通道' },
+                      { id: 'subcircuit', label: '電路' },
+                      { id: 'circuit', label: '迴路' },
+                    ] as const
+                  ).map((m) => (
                     <button
+                      key={m.id}
                       type="button"
-                      className={`wb-toolbar__btn ${activeCrossHl ? 'wb-toolbar__btn--active' : 'wb-toolbar__btn--dim'}`}
-                      onMouseEnter={() => setHoverCrossHl(true)}
-                      onMouseLeave={() => setHoverCrossHl(false)}
+                      className={`wb-toolbar__btn ${
+                        !activeLayerPreset && channelCardMode === m.id
+                          ? 'wb-toolbar__btn--active'
+                          : 'wb-toolbar__btn--dim'
+                      }`}
                       onClick={() => {
-                        setActiveSpecialCircuit(null);
-                        setActiveCrossHl((v) => !v);
+                        setActiveLayerPreset(null);
+                        setChannelCardMode(m.id);
                       }}
-                      title="預覽或鎖定高亮人生主題（意識／無意識太陽與地球四個閘門）"
+                      title={`切換通道高亮與點擊展開「${m.label}」卡片`}
                     >
-                      人生主題
+                      {m.label}
                     </button>
-                    {(['mystical', 'material', 'creative'] as const).map((spId) => {
-                      const meta = SPECIAL_CIRCUIT_META[spId];
-                      const isOn = activeSpecialCircuit === spId;
-                      return (
-                        <button
-                          key={spId}
-                          type="button"
-                          className={`wb-toolbar__btn ${isOn ? 'wb-toolbar__btn--active' : 'wb-toolbar__btn--dim'}`}
-                          onMouseEnter={() => setHoverSpecialCircuit(spId)}
-                          onMouseLeave={() => setHoverSpecialCircuit(null)}
-                          onClick={() => {
-                            setActiveCrossHl(false);
-                            setActiveSpecialCircuit((cur) => (cur === spId ? null : spId));
-                          }}
-                          title={`預覽或鎖定高亮「${meta.notionTitle}」（鎖定後點擊通道可展開對應資訊卡）`}
-                        >
-                          {meta.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </>
+                  ))}
+                </div>
               ) : (
                 <span className="wb-toolbar__hint">點擊/長按圖表有驚喜哦</span>
               )}
             </div>
           </div>
+
+          {toolbarOpen && (
+            <div className="wb-layer-drawer">
+              {(
+                [
+                  { key: 'special' as LayerPresetCategory, title: '特殊電路' },
+                  { key: 'channelType' as LayerPresetCategory, title: '通道類型' },
+                  { key: 'gateTheme' as LayerPresetCategory, title: '閘門主題' },
+                ] as const
+              ).map((grp) => {
+                const items = LAYER_PRESETS.filter((p) => p.category === grp.key);
+                return (
+                  <div key={grp.key} className="wb-layer-group">
+                    <span className="wb-layer-group__label">{grp.title}</span>
+                    <div className="wb-layer-chips">
+                      {items.map((item) => {
+                        const isOn = activeLayerPreset?.id === item.id;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            className={`wb-layer-chip ${isOn ? 'wb-layer-chip--active' : ''}`}
+                            onMouseEnter={() =>
+                              setHoverLayerPreset({ id: item.id, color: pickRandomGlowColor() })
+                            }
+                            onMouseLeave={() => setHoverLayerPreset(null)}
+                            onClick={() =>
+                              setActiveLayerPreset((cur) =>
+                                cur?.id === item.id
+                                  ? null
+                                  : { id: item.id, color: hoverLayerPreset?.color || pickRandomGlowColor() }
+                              )
+                            }
+                            title={item.description}
+                          >
+                            {item.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
 
           {/* 英文原名人類設計屬性摘要（點擊值可展開 2D 聚光霧化 Notion 資訊卡） */}
           <ul className="confirm-summary__list wb-props-list">

@@ -1,4 +1,4 @@
-import { CenterId, CHANNELS } from './mandalaData';
+import { CenterId, CHANNELS, GATE_BY_NUMBER } from './mandalaData';
 
 export type CircuitGroupName = '個體迴路' | '集體迴路' | '家族迴路' | '特殊';
 export type SubCircuitName =
@@ -309,4 +309,155 @@ export function buildChannelDrawerItems(gateNum: number): DrawerMenuItem[] {
       highlightCenters: [...ch.centers],
     },
   ];
+}
+
+export type LayerPresetCategory = 'special' | 'channelType' | 'gateTheme';
+
+export type LayerPresetId =
+  | 'incarnation-cross'
+  | 'mystical'
+  | 'material'
+  | 'creative'
+  | 'generative'
+  | 'manifested'
+  | 'projected'
+  | 'gates-of-love'
+  | 'role-gates'
+  | 'melancholy-gates'
+  | 'gk-wisdom'
+  | 'gk-love'
+  | 'gk-power'
+  | 'root-cravings';
+
+export interface LayerPresetDef {
+  id: LayerPresetId;
+  category: LayerPresetCategory;
+  label: string;
+  description: string;
+  specialCircuitId?: SpecialCircuitId;
+  gates?: number[];
+  /** 若為 true，只強調閘門圓圈（不連帶高亮整個能量中心），適合跨多中心的閘門分組 */
+  circleFocus?: boolean;
+}
+
+const MANIFESTED_CHANNEL_KEYS = new Set(['21-45', '45-21', '12-22', '22-12', '35-36', '36-35']);
+
+function collectChannelsGatesAndCenters(predicate: (ch: (typeof CHANNELS)[number]) => boolean) {
+  const gates = new Set<number>();
+  const centers = new Set<CenterId>();
+  for (const ch of CHANNELS) {
+    if (!predicate(ch)) continue;
+    gates.add(ch.gates[0]);
+    gates.add(ch.gates[1]);
+    centers.add(ch.centers[0]);
+    centers.add(ch.centers[1]);
+  }
+  return { gates: Array.from(gates), centers: Array.from(centers) };
+}
+
+export const LAYER_PRESETS: ReadonlyArray<LayerPresetDef> = [
+  // 1. 核心與特殊電路
+  { id: 'incarnation-cross', category: 'special', label: '人生主題', description: '意識與無意識太陽／地球四個閘門' },
+  { id: 'mystical', category: 'special', label: '神秘電路', description: '19-49、37-40、25-51、10-20', specialCircuitId: 'mystical' },
+  { id: 'material', category: 'special', label: '物質電路', description: '32-54、26-44、21-45', specialCircuitId: 'material' },
+  { id: 'creative', category: 'special', label: '創意通道', description: '1-8、6-59、10-57、16-48、25-51、35-36、26-44', specialCircuitId: 'creative' },
+
+  // 2. 通道能量類型
+  { id: 'generative', category: 'channelType', label: '產生型', description: '所有連接薦骨中心的產生型通道' },
+  { id: 'manifested', category: 'channelType', label: '顯化型', description: '21-45、12-22、35-36 三條顯化型通道' },
+  { id: 'projected', category: 'channelType', label: '投射型', description: '其餘全部投射型通道' },
+
+  // 3. 進階閘門主題分組
+  {
+    id: 'gates-of-love',
+    category: 'gateTheme',
+    label: '愛的十個閘門',
+    description: '超越之愛 10/15/25/46 ＋ 世俗之愛 10/28/40/41/44/55/58',
+    gates: [10, 15, 25, 46, 28, 40, 41, 44, 55, 58],
+    circleFocus: true,
+  },
+  {
+    id: 'role-gates',
+    category: 'gateTheme',
+    label: '8 角色閘門',
+    description: '10/7/13/1（G 中心）＋ 59/27/6/50（人生角色原型）',
+    gates: [10, 7, 13, 1, 59, 27, 6, 50],
+    circleFocus: true,
+  },
+  {
+    id: 'melancholy-gates',
+    category: 'gateTheme',
+    label: '個體憂鬱',
+    description: '個體迴路全體 22 個閘門（突變前的化學憂鬱）',
+    gates: [1, 2, 3, 8, 10, 12, 14, 20, 22, 23, 24, 25, 28, 34, 38, 39, 43, 51, 55, 57, 60, 61],
+    circleFocus: true,
+  },
+  {
+    id: 'gk-wisdom',
+    category: 'gateTheme',
+    label: '三原力·智慧',
+    description: 'Gene Keys Wisdom (Truth) 21 個閘門',
+    gates: [4, 11, 12, 17, 18, 20, 23, 24, 26, 31, 32, 33, 35, 43, 47, 56, 57, 61, 62, 63, 64],
+    circleFocus: true,
+  },
+  {
+    id: 'gk-love',
+    category: 'gateTheme',
+    label: '三原力·愛',
+    description: 'Gene Keys Love 21 個閘門',
+    gates: [2, 6, 7, 8, 10, 13, 15, 19, 22, 25, 27, 30, 36, 37, 41, 44, 46, 48, 49, 55, 58],
+    circleFocus: true,
+  },
+  {
+    id: 'gk-power',
+    category: 'gateTheme',
+    label: '三原力·力量',
+    description: 'Gene Keys Power (Energy) 22 個閘門',
+    gates: [1, 3, 5, 9, 14, 16, 21, 28, 29, 34, 38, 39, 40, 42, 45, 50, 51, 52, 53, 54, 59, 60],
+    circleFocus: true,
+  },
+  {
+    id: 'root-cravings',
+    category: 'gateTheme',
+    label: '根部飲食壓力',
+    description: '53 脂肪、60 碳水、52 蛋白、19 紅肉、58 鹽、41 糖',
+    gates: [53, 60, 52, 19, 58, 41],
+    circleFocus: true,
+  },
+];
+
+export function getLayerPresetHighlight(
+  id: LayerPresetId,
+  incarnationCrossGates?: number[]
+): { gates: number[]; centers: CenterId[]; highlightGateCircles?: number[] } {
+  if (id === 'incarnation-cross') {
+    const gates = Array.from(new Set(incarnationCrossGates || []));
+    const centers = Array.from(
+      new Set(gates.map((gn) => GATE_BY_NUMBER[gn]?.centerId).filter((c): c is CenterId => Boolean(c)))
+    );
+    return { gates, centers, highlightGateCircles: gates };
+  }
+  if (id === 'mystical' || id === 'material' || id === 'creative') {
+    const sp = getSpecialCircuitHighlight(id);
+    return { gates: sp.gates, centers: sp.centers };
+  }
+  if (id === 'generative') {
+    return collectChannelsGatesAndCenters((ch) => ch.centers.includes('sacral'));
+  }
+  if (id === 'manifested') {
+    return collectChannelsGatesAndCenters((ch) => MANIFESTED_CHANNEL_KEYS.has(`${ch.gates[0]}-${ch.gates[1]}`));
+  }
+  if (id === 'projected') {
+    return collectChannelsGatesAndCenters(
+      (ch) => !ch.centers.includes('sacral') && !MANIFESTED_CHANNEL_KEYS.has(`${ch.gates[0]}-${ch.gates[1]}`)
+    );
+  }
+  const def = LAYER_PRESETS.find((p) => p.id === id);
+  const gates = def?.gates || [];
+  const centers = def?.circleFocus
+    ? []
+    : Array.from(
+        new Set(gates.map((gn) => GATE_BY_NUMBER[gn]?.centerId).filter((c): c is CenterId => Boolean(c)))
+      );
+  return { gates, centers, highlightGateCircles: gates };
 }

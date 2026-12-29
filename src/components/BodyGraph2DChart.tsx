@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { CenterId, CHANNELS, GATE_BY_NUMBER } from '../data/mandalaData';
 import { buildChannelDrawerItems, getSpecialCircuitHighlight, SpecialCircuitId } from '../data/channelCircuits';
 import { DerivedBodygraphProps } from '../engine/hdCalculator';
+import { pickRandomGlowColor, shuffleGlowColors } from '../utils/glowPalette';
 
 export type ChannelCardMode = 'channel' | 'subcircuit' | 'circuit';
 
@@ -71,24 +72,6 @@ const INTEGRATION_GATE_CENTER: Record<number, CenterId> = {
 };
 
 const HIGHLIGHT_DEFAULT_COLOR = 'var(--wb-glow-inner, rgb(255, 0, 0))';
-const INTEGRATION_RANDOM_COLORS = [
-  'var(--wb-glow-inner, rgb(255, 0, 0))',
-  'var(--wb-glow-blue, #0075ff)',
-  'var(--wb-glow-green, #49d07b)',
-] as const;
-
-function shuffleThreeColors(): [string, string, string] {
-  const arr: [string, string, string] = [
-    INTEGRATION_RANDOM_COLORS[0],
-    INTEGRATION_RANDOM_COLORS[1],
-    INTEGRATION_RANDOM_COLORS[2],
-  ];
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [arr[i], arr[j]] = [arr[j], arr[i]];
-  }
-  return arr;
-}
 
 const CENTER_DISPLAY_NAMES: Record<CenterId, string> = {
   head: 'Head 頂輪中心',
@@ -109,6 +92,8 @@ const SVG_ID_TO_CENTER_ID: Record<string, CenterId> = Object.fromEntries(
 export interface BodyGraphHighlight {
   gates: number[];
   centers: CenterId[];
+  /** 此次高亮套用的主描邊色（由動態色池隨機抽選，確保人體圖／星體列／曼陀羅同色同步） */
+  color?: string;
   gateColors?: Record<number, string>;
   centerColors?: Partial<Record<CenterId, string>>;
   highlightGateCircles?: number[];
@@ -346,7 +331,7 @@ export function BodyGraph2DChart({
     const hlGates = new Set(effectiveHighlight.gates);
     const hlCenters = new Set(effectiveHighlight.centers);
     const hlCircles = new Set(effectiveHighlight.highlightGateCircles || []);
-    const strokeColor = HIGHLIGHT_DEFAULT_COLOR;
+    const strokeColor = effectiveHighlight.color || HIGHLIGHT_DEFAULT_COLOR;
 
     // 移除舊的高亮描邊圖層
     const prevLayer = root.querySelector('#wb-highlight-layer');
@@ -438,9 +423,11 @@ export function BodyGraph2DChart({
     item: ChartElementClick;
     highlightGates: number[];
     highlightCenters: CenterId[];
+    color?: string;
     gateColors?: Record<number, string>;
     centerColors?: Partial<Record<CenterId, string>>;
   } | null => {
+    const randColor = pickRandomGlowColor();
     if (activeSpecialCircuit) {
       const sp = getSpecialCircuitHighlight(activeSpecialCircuit);
       if (sp.gates.includes(g)) {
@@ -452,6 +439,7 @@ export function BodyGraph2DChart({
           },
           highlightGates: sp.gates,
           highlightCenters: sp.centers,
+          color: randColor,
         };
       }
     }
@@ -462,6 +450,7 @@ export function BodyGraph2DChart({
         item: { category: grp.category, value: grp.value, displayValue: grp.displayValue },
         highlightGates: grp.highlightGates,
         highlightCenters: grp.highlightCenters,
+        color: randColor,
       };
     }
     if (channelCardMode === 'subcircuit' && drawerItems[1]) {
@@ -470,6 +459,7 @@ export function BodyGraph2DChart({
         item: { category: sub.category, value: sub.value, displayValue: sub.displayValue },
         highlightGates: sub.highlightGates,
         highlightCenters: sub.highlightCenters,
+        color: randColor,
       };
     }
     const targetCh =
@@ -477,9 +467,9 @@ export function BodyGraph2DChart({
       CHANNELS.find((ch) => ch.gates[0] === g || ch.gates[1] === g);
     if (targetCh) {
       const chCode = `${targetCh.gates[0]}-${targetCh.gates[1]}`;
-      // 整合四閘門（10 / 20 / 34 / 57）在「通道」模式一次連出 3 條通道：紅／藍／綠每次隨機配色描邊（含相連中心）
+      // 整合四閘門（10 / 20 / 34 / 57）在「通道」模式一次連出 3 條通道：每次自色池隨機洗牌三色描邊（含相連中心）
       if (INTEGRATION_GATE_CENTER[g]) {
-        const [c0, c1, c2] = shuffleThreeColors();
+        const [c0, c1, c2] = shuffleGlowColors(3);
         const others = [10, 20, 34, 57].filter((n) => n !== g);
         const gateColors: Record<number, string> = {
           [g]: c0,
@@ -502,6 +492,7 @@ export function BodyGraph2DChart({
           },
           highlightGates: [10, 20, 34, 57],
           highlightCenters: ['g', 'throat', 'sacral', 'spleen'],
+          color: c0,
           gateColors,
           centerColors,
         };
@@ -515,6 +506,7 @@ export function BodyGraph2DChart({
         },
         highlightGates: [...targetCh.gates],
         highlightCenters: [...targetCh.centers],
+        color: randColor,
       };
     }
     return null;
@@ -537,6 +529,7 @@ export function BodyGraph2DChart({
           hl: {
             gates: [g],
             centers: cid ? [cid] : [],
+            color: pickRandomGlowColor(),
             highlightGateCircles: [g],
             linkedGates: [g],
           },
@@ -553,6 +546,7 @@ export function BodyGraph2DChart({
           hl: {
             gates: resolved.highlightGates,
             centers: resolved.highlightCenters,
+            color: resolved.color,
             gateColors: resolved.gateColors,
             centerColors: resolved.centerColors,
             linkedGates: resolved.highlightGates,
@@ -570,6 +564,7 @@ export function BodyGraph2DChart({
           hl: {
             gates: [],
             centers: [cid],
+            color: pickRandomGlowColor(),
             highlightGateCircles: centerActiveGates,
             linkedGates: centerActiveGates,
           },
