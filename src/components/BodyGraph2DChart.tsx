@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { CenterId, CHANNELS, GATE_BY_NUMBER } from '../data/mandalaData';
+import { buildChannelDrawerItems } from '../data/channelCircuits';
 import { DerivedBodygraphProps } from '../engine/hdCalculator';
+
+export type ChannelCardMode = 'channel' | 'subcircuit' | 'circuit';
 
 const COVERING_GATES = new Set([15, 5, 2, 14, 46, 29]);
 
@@ -80,6 +83,7 @@ export function BodyGraph2DChart({
   derived,
   showArrows = true,
   showArrowValues = true,
+  channelCardMode = 'channel',
   className = '',
   svgRef,
   onElementClick,
@@ -87,12 +91,17 @@ export function BodyGraph2DChart({
   derived: DerivedBodygraphProps;
   showArrows?: boolean;
   showArrowValues?: boolean;
+  channelCardMode?: ChannelCardMode;
   className?: string;
   svgRef?: React.MutableRefObject<SVGSVGElement | null>;
   onElementClick?: (item: ChartElementClick) => void;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [svgMarkup, setSvgMarkup] = useState<string>(cachedSvgMarkup || '');
+  const [hoverHighlightGates, setHoverHighlightGates] = useState<number[]>([]);
+  const hoverTimerRef = useRef<number | null>(null);
+  const longPressTimerRef = useRef<number | null>(null);
+  const longPressFiredRef = useRef(false);
 
   useEffect(() => {
     if (svgMarkup) return;
@@ -269,8 +278,130 @@ export function BodyGraph2DChart({
     });
   }, [svgMarkup, derived, showArrows, showArrowValues, svgRef]);
 
+  // Hover／長按通道時依目前模式（通道／電路／迴路）給予金色微光高亮回饋
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container || !svgMarkup) return;
+    const root = container.querySelector('svg');
+    if (!root) return;
+    const hlSet = new Set(hoverHighlightGates);
+    for (let i = 1; i <= 64; i++) {
+      const elD = root.querySelector<SVGElement>(`#gate-${i}-design`);
+      const elP = root.querySelector<SVGElement>(`#gate-${i}-personality`);
+      const active = hlSet.has(i);
+      const filterVal = active ? 'drop-shadow(0 0 3px rgba(255, 169, 70, 0.95))' : '';
+      if (elD) elD.style.filter = filterVal;
+      if (elP) elP.style.filter = filterVal;
+    }
+  }, [svgMarkup, hoverHighlightGates]);
+
+  const resolveChannelClickForGate = (g: number): { item: ChartElementClick; highlightGates: number[] } | null => {
+    const drawerItems = buildChannelDrawerItems(g);
+    if (channelCardMode === 'circuit' && drawerItems[0]) {
+      const grp = drawerItems[0];
+      return {
+        item: { category: grp.category, value: grp.value, displayValue: grp.displayValue },
+        highlightGates: grp.highlightGates,
+      };
+    }
+    if (channelCardMode === 'subcircuit' && drawerItems[1]) {
+      const sub = drawerItems[1];
+      return {
+        item: { category: sub.category, value: sub.value, displayValue: sub.displayValue },
+        highlightGates: sub.highlightGates,
+      };
+    }
+    const targetCh =
+      derived.activeChannels.find((ch) => ch.gates[0] === g || ch.gates[1] === g) ||
+      CHANNELS.find((ch) => ch.gates[0] === g || ch.gates[1] === g);
+    if (targetCh) {
+      const chCode = `${targetCh.gates[0]}-${targetCh.gates[1]}`;
+      return {
+        item: {
+          category: 'Channel',
+          value: chCode,
+          displayValue: `Channel ${chCode}`,
+          siblingChannels: INTEGRATION_BY_GATE[g],
+        },
+        highlightGates: [...targetCh.gates],
+      };
+    }
+    return null;
+  };
+
+  const findGatePathFromTarget = (target: EventTarget | null, stopEl: HTMLElement): number | null => {
+    let node = target as Element | null;
+    while (node && node !== stopEl) {
+      const m = (node.id || '').match(/^gate-(\d+)-(?:design|personality)$/);
+      if (m) return Number(m[1]);
+      node = node.parentElement;
+    }
+    return null;
+  };
+
+  const handleSvgMouseOver = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!onElementClick) return;
+    const g = findGatePathFromTarget(e.target, e.currentTarget);
+    if (g === null) {
+      if (hoverTimerRef.current !== null) {
+        window.clearTimeout(hoverTimerRef.current);
+        hoverTimerRef.current = null;
+      }
+      if (hoverHighlightGates.length > 0) setHoverHighlightGates([]);
+      return;
+    }
+    const resolved = resolveChannelClickForGate(g);
+    if (!resolved) return;
+    setHoverHighlightGates(resolved.highlightGates);
+    if (hoverTimerRef.current !== null) window.clearTimeout(hoverTimerRef.current);
+    // 桌機持續 hover 通道 650ms 自動依選中模式（通道／電路／迴路）跳出對應卡片
+    hoverTimerRef.current = window.setTimeout(() => {
+      hoverTimerRef.current = null;
+      onElementClick(resolved.item);
+    }, 650);
+  };
+
+  const handleSvgMouseLeave = () => {
+    if (hoverTimerRef.current !== null) {
+      window.clearTimeout(hoverTimerRef.current);
+      hoverTimerRef.current = null;
+    }
+    if (hoverHighlightGates.length > 0) setHoverHighlightGates([]);
+  };
+
+  const handleSvgPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!onElementClick) return;
+    const g = findGatePathFromTarget(e.target, e.currentTarget);
+    if (g === null) return;
+    const resolved = resolveChannelClickForGate(g);
+    if (!resolved) return;
+    longPressFiredRef.current = false;
+    setHoverHighlightGates(resolved.highlightGates);
+    if (longPressTimerRef.current !== null) window.clearTimeout(longPressTimerRef.current);
+    longPressTimerRef.current = window.setTimeout(() => {
+      longPressFiredRef.current = true;
+      longPressTimerRef.current = null;
+      onElementClick(resolved.item);
+    }, 450);
+  };
+
+  const clearLongPress = () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
+
   const handleSvgClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!onElementClick) return;
+    if (hoverTimerRef.current !== null) {
+      window.clearTimeout(hoverTimerRef.current);
+      hoverTimerRef.current = null;
+    }
+    if (longPressFiredRef.current) {
+      longPressFiredRef.current = false;
+      return;
+    }
     let node = e.target as Element | null;
     while (node && node !== e.currentTarget) {
       const id = node.id || '';
@@ -292,22 +423,13 @@ export function BodyGraph2DChart({
         onElementClick({ category: 'Gate', value: `Gate ${g}`, displayValue: `Gate ${g}（${g} 號閘門）` });
         return;
       }
-      // 3. 點擊通道線（#gate-N-design / #gate-N-personality）：一律開啟對應 Channel 卡片
-      // 若為整合通道閘門（10/20/34/57），只帶出從該閘門出去的 3 條整合通道供頁籤切換
+      // 3. 點擊通道線（#gate-N-design / #gate-N-personality）：依選中模式（通道／電路／迴路）開啟對應卡片
       const gatePathMatch = id.match(/^gate-(\d+)-(?:design|personality)$/);
       if (gatePathMatch) {
         const g = Number(gatePathMatch[1]);
-        const targetCh =
-          derived.activeChannels.find((ch) => ch.gates[0] === g || ch.gates[1] === g) ||
-          CHANNELS.find((ch) => ch.gates[0] === g || ch.gates[1] === g);
-        if (targetCh) {
-          const chCode = `${targetCh.gates[0]}-${targetCh.gates[1]}`;
-          onElementClick({
-            category: 'Channel',
-            value: chCode,
-            displayValue: `Channel ${chCode}`,
-            siblingChannels: INTEGRATION_BY_GATE[g],
-          });
+        const resolved = resolveChannelClickForGate(g);
+        if (resolved) {
+          onElementClick(resolved.item);
         } else {
           onElementClick({ category: 'Gate', value: `Gate ${g}`, displayValue: `Gate ${g}（${g} 號閘門）` });
         }
@@ -329,6 +451,11 @@ export function BodyGraph2DChart({
       ref={containerRef}
       className={`wb-bodygraph-2d ${onElementClick ? 'wb-bodygraph-2d--interactive' : ''} ${className}`}
       onClick={handleSvgClick}
+      onMouseOver={handleSvgMouseOver}
+      onMouseLeave={handleSvgMouseLeave}
+      onPointerDown={handleSvgPointerDown}
+      onPointerUp={clearLongPress}
+      onPointerCancel={clearLongPress}
       dangerouslySetInnerHTML={{ __html: svgMarkup }}
     />
   );

@@ -125,8 +125,10 @@ export function BasicMandala2DChart({
   derived,
   design,
   personality,
+  showNodes = true,
   showChiron = false,
   showLilith = false,
+  channelCardMode = 'channel',
   mandalaSvgRef,
   coreSvgRef,
   onElementClick,
@@ -134,8 +136,10 @@ export function BasicMandala2DChart({
   derived: DerivedBodygraphProps;
   design: Record<CelestialBodyKey, PlanetaryActivation>;
   personality: Record<CelestialBodyKey, PlanetaryActivation>;
+  showNodes?: boolean;
   showChiron?: boolean;
   showLilith?: boolean;
+  channelCardMode?: 'channel' | 'subcircuit' | 'circuit';
   mandalaSvgRef?: React.MutableRefObject<SVGSVGElement | null>;
   coreSvgRef?: React.MutableRefObject<SVGSVGElement | null>;
   onElementClick?: (item: ChartElementClick) => void;
@@ -150,7 +154,7 @@ export function BasicMandala2DChart({
     const lineMap = new Map<string, { d: boolean; p: boolean }>();
     const byGate = new Map<number, Array<{ body: CelestialBodyKey; sym: string; side: 'd' | 'p' }>>();
     const bodies = getMandalaPlanetList({
-      nodes: true,
+      nodes: showNodes,
       chiron: showChiron,
       lilith: showLilith,
       angles: false,
@@ -180,7 +184,7 @@ export function BasicMandala2DChart({
       }
     }
     return { activeLineMap: lineMap, gatePlanetsMap: byGate };
-  }, [design, personality, showChiron, showLilith]);
+  }, [design, personality, showNodes, showChiron, showLilith]);
 
   // 凱龍已計入 derived.activeGates 故同步放射填滿；莉莉絲不計入 activeGates，只秀符號與 6 爻色塊
   const activeGateSet = useMemo(() => new Set(derived.activeGates), [derived.activeGates]);
@@ -513,6 +517,7 @@ export function BasicMandala2DChart({
           derived={derived}
           showArrows={false}
           showArrowValues={false}
+          channelCardMode={channelCardMode}
           svgRef={coreSvgRef}
           onElementClick={onElementClick}
         />

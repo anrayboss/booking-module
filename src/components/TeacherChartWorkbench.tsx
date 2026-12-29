@@ -11,7 +11,7 @@ import {
   DerivedBodygraphProps,
   PLANET_ORDER_CORE,
 } from '../engine/hdCalculator';
-import { BodyGraph2DChart, ChartElementClick } from './BodyGraph2DChart';
+import { BodyGraph2DChart, ChannelCardMode, ChartElementClick } from './BodyGraph2DChart';
 import { BasicMandala2DChart } from './BasicMandala2DChart';
 import { PlanetGlyphIcon } from './PlanetGlyph';
 import {
@@ -94,8 +94,11 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
   const geoInit = useMemo(() => resolveCityGeo(booking.birthInfo.birthCity), [booking.birthInfo.birthCity]);
   const [ianaTz, setIanaTz] = useState<string>(geoInit.record.tz);
   const [tab, setTab] = useState<ChartTab>('bodygraph');
+  const [showNodes, setShowNodes] = useState(true);
   const [showChiron, setShowChiron] = useState(false);
   const [showLilith, setShowLilith] = useState(false);
+  const [toolbarOpen, setToolbarOpen] = useState(false);
+  const [channelCardMode, setChannelCardMode] = useState<ChannelCardMode>('channel');
   const [loading, setLoading] = useState(true);
   const [calcErr, setCalcErr] = useState('');
   const [ephem, setEphem] = useState<Ephemeris30Result | null>(null);
@@ -195,16 +198,16 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
     };
   }, [utcInfo.utcDate, geoInit.record.lat, geoInit.record.lng]);
 
-  // 凱龍開啟時計入人體圖定義與曼陀羅放射填色；莉莉絲不計入人體圖
+  // 套用元宇宙切換邏輯：南北交與凱龍開關即時動態重算跑圖與屬性；莉莉絲不計入人體圖定義
   const derived = useMemo(() => {
     if (!ephem) return null;
     return analyzeBodygraph(ephem.design, ephem.personality, 1, {
-      nodes: true,
+      nodes: showNodes,
       chiron: showChiron,
       lilith: false,
       angles: false,
     });
-  }, [ephem, showChiron]);
+  }, [ephem, showNodes, showChiron]);
 
   // 跑圖完成後自動向 Notion 讀取 Profile 的「人類設計 Lifestyle」一句話描述
   useEffect(() => {
@@ -835,8 +838,9 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                   {PLANET_ORDER_CORE.map((k) => {
                     const a = ephem.design[k];
                     const fixSym = fixingSymbol(getPlanetLineFixing(k, a.gate, a.line));
+                    const isMutedNode = !showNodes && (k === 'North Node' || k === 'South Node');
                     return (
-                      <div key={`d-${k}`} className="wb-planet-row">
+                      <div key={`d-${k}`} className={`wb-planet-row ${isMutedNode ? 'wb-planet-row--muted' : ''}`}>
                         <button
                           type="button"
                           className="wb-planet-sym wb-planet-hit"
@@ -905,12 +909,13 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                   </button>
                 </div>
 
-                {/* 中央：2D 本命人體圖（含放大 1.5x 四箭頭＋CTB 數值，點擊元素開滿版資訊卡） */}
+                {/* 中央：2D 本命人體圖（含放大 1.5x 四箭頭＋CTB 數值，點擊／長按／hover 依選中模式開卡） */}
                 <div className="wb-bodygraph-center">
                   <BodyGraph2DChart
                     derived={derived}
                     showArrows
                     showArrowValues
+                    channelCardMode={channelCardMode}
                     svgRef={bodygraphSvgRef}
                     onElementClick={openFullscreenChartCard}
                   />
@@ -935,8 +940,9 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                   {PLANET_ORDER_CORE.map((k) => {
                     const a = ephem.personality[k];
                     const fixSym = fixingSymbol(getPlanetLineFixing(k, a.gate, a.line));
+                    const isMutedNode = !showNodes && (k === 'North Node' || k === 'South Node');
                     return (
-                      <div key={`p-${k}`} className="wb-planet-row">
+                      <div key={`p-${k}`} className={`wb-planet-row ${isMutedNode ? 'wb-planet-row--muted' : ''}`}>
                         <span className="wb-planet-fix" aria-hidden={!fixSym}>
                           {fixSym}
                         </span>
@@ -1012,8 +1018,10 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                 derived={derived}
                 design={ephem.design}
                 personality={ephem.personality}
+                showNodes={showNodes}
                 showChiron={showChiron}
                 showLilith={showLilith}
+                channelCardMode={channelCardMode}
                 mandalaSvgRef={mandalaSvgRef}
                 coreSvgRef={mandalaCoreSvgRef}
                 onElementClick={openFullscreenChartCard}
@@ -1040,6 +1048,80 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                 </button>
               </div>
             </div>
+          </div>
+
+          {/* 跑圖下方控制列：素奶油色齒輪展開／收合星體切換（☊ ☋ ⚷ ⚸）與通道／電路／迴路單選，整行均分寬度 */}
+          <div className={`wb-toolbar ${toolbarOpen ? 'wb-toolbar--open' : ''}`}>
+            <button
+              type="button"
+              className={`wb-toolbar__btn wb-toolbar__gear ${toolbarOpen ? 'wb-toolbar__btn--active' : ''}`}
+              onClick={() => setToolbarOpen((v) => !v)}
+              aria-expanded={toolbarOpen}
+              aria-label="展開或收合跑圖工具列"
+              title="點擊展開／收合星體與通道卡片模式設定"
+            >
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="3.2" />
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+              </svg>
+            </button>
+
+            {toolbarOpen && (
+              <>
+                <button
+                  type="button"
+                  className={`wb-toolbar__btn ${showNodes ? 'wb-toolbar__btn--active' : 'wb-toolbar__btn--dim'}`}
+                  onClick={() => setShowNodes((v) => !v)}
+                  title="切換北交點（與南交點連動，即時重算跑圖屬性）"
+                >
+                  <PlanetGlyphIcon body="North Node" size={14} strokeWidth={1.5} />
+                </button>
+                <button
+                  type="button"
+                  className={`wb-toolbar__btn ${showNodes ? 'wb-toolbar__btn--active' : 'wb-toolbar__btn--dim'}`}
+                  onClick={() => setShowNodes((v) => !v)}
+                  title="切換南交點（與北交點連動，即時重算跑圖屬性）"
+                >
+                  <PlanetGlyphIcon body="South Node" size={14} strokeWidth={1.5} />
+                </button>
+                <button
+                  type="button"
+                  className={`wb-toolbar__btn ${showChiron ? 'wb-toolbar__btn--active' : 'wb-toolbar__btn--dim'}`}
+                  onClick={() => setShowChiron((v) => !v)}
+                  title="切換凱龍（計入人體圖與曼陀羅，即時重算跑圖屬性）"
+                >
+                  <PlanetGlyphIcon body="Chiron" size={14} strokeWidth={1.5} />
+                </button>
+                <button
+                  type="button"
+                  className={`wb-toolbar__btn ${showLilith ? 'wb-toolbar__btn--active' : 'wb-toolbar__btn--dim'}`}
+                  onClick={() => setShowLilith((v) => !v)}
+                  title="切換莉莉絲（僅顯示符號與 6 爻，不計入人體圖）"
+                >
+                  <PlanetGlyphIcon body="Lilith" size={14} strokeWidth={1.5} />
+                </button>
+
+                {(
+                  [
+                    { id: 'channel', label: '通道' },
+                    { id: 'subcircuit', label: '電路' },
+                    { id: 'circuit', label: '迴路' },
+                  ] as const
+                ).map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    className={`wb-toolbar__btn ${
+                      channelCardMode === m.id ? 'wb-toolbar__btn--active' : 'wb-toolbar__btn--dim'
+                    }`}
+                    onClick={() => setChannelCardMode(m.id)}
+                    title={`切換長按／Hover／點擊通道時顯示「${m.label}」卡片`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </>
+            )}
           </div>
 
           {/* 英文原名人類設計屬性摘要（點擊值可展開 2D 聚光霧化 Notion 資訊卡） */}

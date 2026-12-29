@@ -1266,6 +1266,11 @@ input[type='radio'] {
   align-items: center;
   column-gap: 2px;
   line-height: 1.35;
+  transition: opacity 0.18s ease;
+}
+
+.wb-planet-row--muted {
+  opacity: 0.28;
 }
 
 .wb-planet-col--design .wb-planet-row {
@@ -1481,7 +1486,81 @@ input[type='radio'] {
 }
 
 .wb-props-list {
-  margin-top: 14px !important;
+  margin-top: 8px !important;
+}
+
+/* 跑圖下方控制列：素奶油色齒輪＋頁尾橫幅同款按鈕，整行均分寬度 */
+.wb-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  margin-top: 8px;
+  padding: 2px 0;
+  border-bottom: 1px solid rgba(245, 232, 214, 0.16);
+}
+
+.wb-toolbar--open {
+  justify-content: space-between;
+}
+
+.wb-toolbar__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 4px;
+  border: none;
+  background: transparent;
+  color: var(--cream);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  line-height: 1.2;
+  cursor: pointer;
+  position: relative;
+  transition: color 0.18s ease, opacity 0.18s ease, transform 0.2s ease;
+}
+
+.wb-toolbar--open .wb-toolbar__btn {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.wb-toolbar__gear {
+  color: var(--cream);
+  padding: 8px 6px;
+}
+
+.wb-toolbar--open .wb-toolbar__gear svg {
+  transform: rotate(45deg);
+  transition: transform 0.22s ease;
+}
+
+.wb-toolbar__btn--dim {
+  color: var(--muted);
+  opacity: 0.4;
+}
+
+.wb-toolbar__btn--dim:hover {
+  opacity: 0.78;
+}
+
+.wb-toolbar__btn--active {
+  color: var(--cream);
+  font-weight: 600;
+  opacity: 1;
+}
+
+.wb-toolbar__btn--active:not(.wb-toolbar__gear)::after {
+  content: '';
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 16px;
+  height: 1.5px;
+  border-radius: 999px;
+  background: var(--cream);
 }
 
 /* 虛線凱龍／莉莉絲獨立切換按鈕（本命圖兩側採同三欄 Grid 並外擴邊框，確保符號與數字和上方 13 星體零偏移對齊） */
