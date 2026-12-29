@@ -46,7 +46,8 @@ export interface ChartElementClick {
     | 'Incarnation Cross'
     | 'Concept'
     | 'Quadrant'
-    | 'AminoAcid';
+    | 'AminoAcid'
+    | 'GKSphere';
   value: string;
   displayValue: string;
   siblingChannels?: string[];
@@ -75,37 +76,23 @@ const SVG_ID_TO_CENTER_ID: Record<string, CenterId> = Object.fromEntries(
   Object.entries(CENTER_ID_TO_SVG_ID).map(([k, v]) => [v, k as CenterId])
 ) as Record<string, CenterId>;
 
-export interface BodyGraphHighlight {
-  gates: number[];
-  centers: CenterId[];
-}
-
 export function BodyGraph2DChart({
   derived,
   showArrows = true,
   showArrowValues = true,
   className = '',
   svgRef,
-  highlight = null,
   onElementClick,
-  onChannelLongPress,
-  onBackgroundClick,
 }: {
   derived: DerivedBodygraphProps;
   showArrows?: boolean;
   showArrowValues?: boolean;
   className?: string;
   svgRef?: React.MutableRefObject<SVGSVGElement | null>;
-  highlight?: BodyGraphHighlight | null;
   onElementClick?: (item: ChartElementClick) => void;
-  onChannelLongPress?: (gateNum: number) => void;
-  onBackgroundClick?: () => void;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [svgMarkup, setSvgMarkup] = useState<string>(cachedSvgMarkup || '');
-  const pressTimerRef = useRef<number | null>(null);
-  const longPressFiredRef = useRef(false);
-  const pressStartPosRef = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
     if (svgMarkup) return;
@@ -280,102 +267,9 @@ export function BodyGraph2DChart({
         textColor.style.visibility = showArrowValues ? 'visible' : 'hidden';
       }
     });
-    // 5. 2D 聚光高亮特效（長按通道管線啟動時：目標通道與中心 100% 鮮明＋微光，其餘淡化至 0.16）
-    const hlGateSet = highlight ? new Set(highlight.gates) : null;
-    const hlCenterSet = highlight ? new Set(highlight.centers) : null;
-
-    Object.entries(CENTER_ID_TO_SVG_ID).forEach(([cid, svgId]) => {
-      const el = root.querySelector<SVGElement>(`#${svgId}`);
-      if (!el) return;
-      el.style.transition = 'opacity 0.22s ease, filter 0.22s ease';
-      if (!hlCenterSet) {
-        el.style.opacity = '1';
-        el.style.filter = '';
-      } else if (hlCenterSet.has(cid as CenterId)) {
-        el.style.opacity = '1';
-        el.style.filter = 'drop-shadow(0 0 3px rgba(255, 169, 70, 0.55))';
-      } else {
-        el.style.opacity = '0.16';
-        el.style.filter = '';
-      }
-    });
-
-    for (let i = 1; i <= 64; i++) {
-      const isTarget = !hlGateSet || hlGateSet.has(i);
-      const elD = root.querySelector<SVGElement>(`#gate-${i}-design`);
-      const elP = root.querySelector<SVGElement>(`#gate-${i}-personality`);
-      const elCircle = root.querySelector<SVGElement>(`#gate-circle-${i}`);
-      const elText = root.querySelector<SVGElement>(`#gate-text-${i}`);
-      [elD, elP].forEach((el) => {
-        if (!el) return;
-        el.style.transition = 'opacity 0.22s ease, filter 0.22s ease';
-        el.style.opacity = isTarget ? '1' : '0.14';
-        el.style.filter = hlGateSet && isTarget ? 'drop-shadow(0 0 2.5px rgba(255, 169, 70, 0.72))' : '';
-      });
-      if (elCircle && elCircle.style.opacity !== '0') {
-        elCircle.style.transition = 'opacity 0.22s ease';
-        elCircle.style.opacity = isTarget ? '1' : '0.16';
-      }
-      if (elText) {
-        elText.style.transition = 'opacity 0.22s ease';
-        elText.style.opacity = isTarget ? '1' : '0.18';
-      }
-    }
-
-    if (showArrows) {
-      root.querySelectorAll<SVGElement>('[id^="arrow-"], [id^="text-"][id$="-color"]').forEach((el) => {
-        if (el.style.visibility === 'hidden') return;
-        el.style.transition = 'opacity 0.22s ease';
-        el.style.opacity = hlGateSet ? '0.2' : '1';
-      });
-    }
-  }, [svgMarkup, derived, showArrows, showArrowValues, svgRef, highlight]);
-
-  const findGatePathFromTarget = (target: EventTarget | null, boundary: EventTarget): number | null => {
-    let node = target as Element | null;
-    while (node && node !== boundary) {
-      const m = (node.id || '').match(/^gate-(\d+)-(?:design|personality)$/);
-      if (m) return Number(m[1]);
-      node = node.parentElement;
-    }
-    return null;
-  };
-
-  const clearPressTimer = () => {
-    if (pressTimerRef.current !== null) {
-      window.clearTimeout(pressTimerRef.current);
-      pressTimerRef.current = null;
-    }
-    pressStartPosRef.current = null;
-  };
-
-  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!onChannelLongPress) return;
-    const gateNum = findGatePathFromTarget(e.target, e.currentTarget);
-    if (!gateNum) return;
-    longPressFiredRef.current = false;
-    pressStartPosRef.current = { x: e.clientX, y: e.clientY };
-    clearPressTimer();
-    pressTimerRef.current = window.setTimeout(() => {
-      longPressFiredRef.current = true;
-      onChannelLongPress(gateNum);
-    }, 360);
-  };
-
-  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!pressStartPosRef.current) return;
-    const dx = e.clientX - pressStartPosRef.current.x;
-    const dy = e.clientY - pressStartPosRef.current.y;
-    if (Math.hypot(dx, dy) > 8) clearPressTimer();
-  };
+  }, [svgMarkup, derived, showArrows, showArrowValues, svgRef]);
 
   const handleSvgClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (longPressFiredRef.current) {
-      longPressFiredRef.current = false;
-      e.preventDefault();
-      e.stopPropagation();
-      return;
-    }
     if (!onElementClick) return;
     let node = e.target as Element | null;
     while (node && node !== e.currentTarget) {
@@ -428,26 +322,12 @@ export function BodyGraph2DChart({
       }
       node = node.parentElement;
     }
-    // 點擊圖表空白處可清除聚光模式
-    if (highlight && onBackgroundClick) {
-      onBackgroundClick();
-    }
   };
 
   return (
     <div
       ref={containerRef}
       className={`wb-bodygraph-2d ${onElementClick ? 'wb-bodygraph-2d--interactive' : ''} ${className}`}
-      onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={clearPressTimer}
-      onPointerCancel={clearPressTimer}
-      onPointerLeave={clearPressTimer}
-      onContextMenu={(e) => {
-        if (onChannelLongPress && findGatePathFromTarget(e.target, e.currentTarget)) {
-          e.preventDefault();
-        }
-      }}
       onClick={handleSvgClick}
       dangerouslySetInnerHTML={{ __html: svgMarkup }}
     />

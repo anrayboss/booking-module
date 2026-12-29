@@ -31,6 +31,7 @@ const CATEGORY_DB_MAP: Record<string, string> = {
   Circuit: '444ae6b5-9702-8171-b2fe-e7dbf5a67224',
   Quadrant: '445ae6b5-9702-8119-9a60-ec73026aaa8b',
   AminoAcid: '12fae6b5-9702-8078-a6fc-c76bd342bf0e',
+  GKSphere: '1a6ae6b5-9702-8023-bdf6-ef1c47cc936c',
 };
 
 /** 22 種胺基酸／終止密碼子的淺顯易懂白話解說（生理角色＋能量主題） */
@@ -246,6 +247,8 @@ type RelationRef = {
   id: string;
   title: string;
   targetCategory?: string;
+  badge?: string;
+  tone?: 'design' | 'personality';
 };
 
 type CardPropertyItem = {
@@ -270,7 +273,7 @@ const HIDDEN_PROP_PATTERNS = [
   /^更新時間$/,
 ];
 
-const STACKED_PROP_KEYS = new Set(['Gift', 'Shadow', 'Shiddi']);
+const STACKED_PROP_KEYS = new Set(['Gift', 'Shadow', 'Shiddi', '通道技能(參考64keys)']);
 
 const RELATION_TARGET_CATEGORY: Record<string, string> = {
   通道: 'Channel',
@@ -280,6 +283,7 @@ const RELATION_TARGET_CATEGORY: Record<string, string> = {
   黑太陽: 'Gate',
   人生主題: 'Incarnation Cross',
   胺基酸: 'AminoAcid',
+  'GK 球體': 'GKSphere',
 };
 
 const GATE_GROUPS: Array<{ name: string; keys: string[] }> = [
@@ -351,12 +355,17 @@ function formatPropertyValue(prop: Record<string, unknown>): string {
   return '';
 }
 
+type ResolvedRelationMeta = {
+  title: string;
+  perspective?: string;
+};
+
 async function resolveRelationTitles(
   ids: string[],
   notionKey: string
-): Promise<Map<string, string>> {
+): Promise<Map<string, ResolvedRelationMeta>> {
   const unique = Array.from(new Set(ids)).slice(0, 24);
-  const titleMap = new Map<string, string>();
+  const titleMap = new Map<string, ResolvedRelationMeta>();
   await Promise.all(
     unique.map(async (id) => {
       try {
@@ -366,7 +375,8 @@ async function resolveRelationTitles(
         if (!res.ok) return;
         const page = (await res.json()) as Record<string, unknown>;
         const title = getPageTitle(page).trim();
-        if (title) titleMap.set(id, title);
+        const perspective = getPageTextProperty(page, '視角').trim();
+        if (title) titleMap.set(id, { title, perspective });
       } catch {
         // 單筆失敗不影響整體回傳
       }
@@ -393,7 +403,9 @@ async function extractPageProperties(
     }
   }
   const relTitleMap =
-    relIdsToFetch.length > 0 ? await resolveRelationTitles(relIdsToFetch, notionKey) : new Map<string, string>();
+    relIdsToFetch.length > 0
+      ? await resolveRelationTitles(relIdsToFetch, notionKey)
+      : new Map<string, ResolvedRelationMeta>();
 
   const buildItem = (key: string, prop: Record<string, unknown>, group: string): CardPropertyItem | null => {
     const propType = String(prop?.type || '');
@@ -415,8 +427,20 @@ async function extractPageProperties(
       const relations: RelationRef[] = arr
         .map((r) => {
           const id = r?.id || '';
-          const title = relTitleMap.get(id) || '';
-          return id && title ? { id, title, targetCategory } : null;
+          const meta = relTitleMap.get(id);
+          if (!id || !meta?.title) return null;
+          let badge: string | undefined;
+          let tone: 'design' | 'personality' | undefined;
+          if (key === 'GK 球體' && meta.perspective) {
+            if (meta.perspective.includes('無意識') || meta.perspective.includes('紅')) {
+              badge = '無意識';
+              tone = 'design';
+            } else if (meta.perspective.includes('意識') || meta.perspective.includes('黑')) {
+              badge = '意識';
+              tone = 'personality';
+            }
+          }
+          return { id, title: meta.title, targetCategory, badge, tone };
         })
         .filter((x): x is RelationRef => Boolean(x));
       return {
@@ -482,13 +506,25 @@ async function extractPageProperties(
       };
     }
 
+    // 密碼子環欄位（Gate 內的 rollup「密碼子環」或 AminoAcid 內的「Ring of ... 之環」）轉為可跳轉至胺基酸／密碼子環卡片
+    if (key === '密碼子環' && val) {
+      return {
+        key,
+        propType: 'relation',
+        value: val,
+        group,
+        editable: false,
+        relations: [{ id: `codon-ring-${val}`, title: val, targetCategory: 'AminoAcid' }],
+      };
+    }
+
     return {
       key,
       propType,
       value: val,
       group,
       editable: EDITABLE_TYPES.has(propType),
-      stacked: category === 'Gate' && STACKED_PROP_KEYS.has(key),
+      stacked: STACKED_PROP_KEYS.has(key),
     };
   };
 
@@ -795,12 +831,33 @@ function matchBestPage(
     }
 
     if (category === 'Gate' && targetGateNum) {
-      // 檢查標題開頭或非數字邊界出現精準閘門編號
-      const exactNumRegex = new RegExp(`(^|[^0-9])${targetGateNum}([^0-9]|$)`);
+      // 支援前導零（如 "01 Self-Expression"～"09 Focus"）與非數字邊界精準比對
+      const exactNumRegex = new RegExp(`(^|[^0-9])0?${targetGateNum}([^0-9]|$)`);
       if (exactNumRegex.test(title.trim())) {
         const startsWithNum = new RegExp(`^(gate\\s*)?0?${targetGateNum}([^0-9]|$)`, 'i').test(title.trim());
         const score = startsWithNum ? 120 : 90;
         if (!best || score > best.score) best = { page, score };
+      }
+      continue;
+    }
+
+    if (category === 'AminoAcid') {
+      const ringProp = getPageTextProperty(page, 'Ring of ... 之環');
+      const normRing = normalize(ringProp);
+      let aScore = 0;
+      for (let i = 0; i < normTokens.length; i++) {
+        const tk = normTokens[i];
+        if (!tk) continue;
+        if (normTitle === tk || (normRing && normRing === tk)) {
+          aScore = Math.max(aScore, 110);
+        } else if (normTitle.includes(tk) || tk.includes(normTitle)) {
+          aScore = Math.max(aScore, 80);
+        } else if (normRing && (normRing.includes(tk) || tk.includes(normRing))) {
+          aScore = Math.max(aScore, 95);
+        }
+      }
+      if (aScore > 0 && (!best || aScore > best.score)) {
+        best = { page, score: aScore };
       }
       continue;
     }

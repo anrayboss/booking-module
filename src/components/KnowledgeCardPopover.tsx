@@ -18,6 +18,8 @@ export interface RelationRef {
   id: string;
   title: string;
   targetCategory?: string;
+  badge?: string;
+  tone?: 'design' | 'personality';
 }
 
 export interface CardPropertyItem {
@@ -315,6 +317,12 @@ export function KnowledgeCardPopover({
     return target.displayValue || target.value;
   })();
 
+  const gateNumForDreamArc = useMemo(() => {
+    if (target.category !== 'Gate') return null;
+    const m = (target.value || headingTitle).match(/(\d+)/);
+    return m ? Number(m[1]) : null;
+  }, [target.category, target.value, headingTitle]);
+
   const activeIntegrationCode =
     target.category === 'Channel'
       ? detectIntegrationChannelCode(target.value, headingTitle)
@@ -450,15 +458,19 @@ export function KnowledgeCardPopover({
                     <button
                       key={rel.id}
                       type="button"
-                      className="wb-rel-chip wb-rel-chip--link"
+                      className={`wb-rel-chip wb-rel-chip--link ${
+                        rel.tone ? `wb-rel-chip--${rel.tone}` : ''
+                      }`}
                       onClick={() => onNavigateRelation(rel.targetCategory!, rel.title)}
                       title={`點擊跳轉檢視「${rel.title}」`}
                     >
-                      {rel.title}
+                      {rel.badge && <span className="wb-rel-chip__badge">{rel.badge}</span>}
+                      <span>{rel.title}</span>
                     </button>
                   ) : (
                     <span key={rel.id} className="wb-rel-chip">
-                      {rel.title}
+                      {rel.badge && <span className="wb-rel-chip__badge">{rel.badge}</span>}
+                      <span>{rel.title}</span>
                     </span>
                   )
                 )}
@@ -736,9 +748,32 @@ export function KnowledgeCardPopover({
                           </span>
                         </button>
                         {isOpen && (
-                          <dl className="wb-card-props__list wb-card-props__list--group">
-                            {items.map((p) => renderPropRow(p, groupName, items))}
-                          </dl>
+                          <div className="wb-card-props__group-body">
+                            {groupName === 'Dream Arc' && gateNumForDreamArc && (
+                              <div className="wb-dream-arc-box">
+                                <img
+                                  className="wb-dream-arc-img"
+                                  src={`https://images.genekeys.com/wp-content/uploads/2023/08/Dream-Arc-LL_${String(gateNumForDreamArc).padStart(5, '0')}.jpg`}
+                                  alt={`Gene Key ${gateNumForDreamArc} Dream Arc`}
+                                  loading="lazy"
+                                  onError={(e) => {
+                                    (e.currentTarget as HTMLImageElement).style.display = 'none';
+                                  }}
+                                />
+                                <a
+                                  className="wb-dream-arc-credit"
+                                  href={`https://genekeys.com/gene-key-${gateNumForDreamArc}/`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                >
+                                  Source: Gene Keys (genekeys.com/gene-key-{gateNumForDreamArc}/)
+                                </a>
+                              </div>
+                            )}
+                            <dl className="wb-card-props__list wb-card-props__list--group">
+                              {items.map((p) => renderPropRow(p, groupName, items))}
+                            </dl>
+                          </div>
                         )}
                       </div>
                     );
