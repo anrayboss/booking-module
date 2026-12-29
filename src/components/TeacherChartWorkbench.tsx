@@ -1050,7 +1050,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
             </div>
           </div>
 
-          {/* 跑圖下方控制列：素奶油色齒輪展開／收合星體切換（☊ ☋ ⚷ ⚸）與通道／電路／迴路單選，整行均分寬度 */}
+          {/* 跑圖下方控制列：素奶油色齒輪固定最左不動，收起顯示置中提示文字，展開均分顯示按鈕 */}
           <div className={`wb-toolbar ${toolbarOpen ? 'wb-toolbar--open' : ''}`}>
             <button
               type="button"
@@ -1066,62 +1066,66 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
               </svg>
             </button>
 
-            {toolbarOpen && (
-              <>
-                <button
-                  type="button"
-                  className={`wb-toolbar__btn ${showNodes ? 'wb-toolbar__btn--active' : 'wb-toolbar__btn--dim'}`}
-                  onClick={() => setShowNodes((v) => !v)}
-                  title="切換北交點（與南交點連動，即時重算跑圖屬性）"
-                >
-                  <PlanetGlyphIcon body="North Node" size={14} strokeWidth={1.5} />
-                </button>
-                <button
-                  type="button"
-                  className={`wb-toolbar__btn ${showNodes ? 'wb-toolbar__btn--active' : 'wb-toolbar__btn--dim'}`}
-                  onClick={() => setShowNodes((v) => !v)}
-                  title="切換南交點（與北交點連動，即時重算跑圖屬性）"
-                >
-                  <PlanetGlyphIcon body="South Node" size={14} strokeWidth={1.5} />
-                </button>
-                <button
-                  type="button"
-                  className={`wb-toolbar__btn ${showChiron ? 'wb-toolbar__btn--active' : 'wb-toolbar__btn--dim'}`}
-                  onClick={() => setShowChiron((v) => !v)}
-                  title="切換凱龍（計入人體圖與曼陀羅，即時重算跑圖屬性）"
-                >
-                  <PlanetGlyphIcon body="Chiron" size={14} strokeWidth={1.5} />
-                </button>
-                <button
-                  type="button"
-                  className={`wb-toolbar__btn ${showLilith ? 'wb-toolbar__btn--active' : 'wb-toolbar__btn--dim'}`}
-                  onClick={() => setShowLilith((v) => !v)}
-                  title="切換莉莉絲（僅顯示符號與 6 爻，不計入人體圖）"
-                >
-                  <PlanetGlyphIcon body="Lilith" size={14} strokeWidth={1.5} />
-                </button>
-
-                {(
-                  [
-                    { id: 'channel', label: '通道' },
-                    { id: 'subcircuit', label: '電路' },
-                    { id: 'circuit', label: '迴路' },
-                  ] as const
-                ).map((m) => (
+            <div className="wb-toolbar__slot">
+              {toolbarOpen ? (
+                <>
                   <button
-                    key={m.id}
                     type="button"
-                    className={`wb-toolbar__btn ${
-                      channelCardMode === m.id ? 'wb-toolbar__btn--active' : 'wb-toolbar__btn--dim'
-                    }`}
-                    onClick={() => setChannelCardMode(m.id)}
-                    title={`切換長按／Hover／點擊通道時顯示「${m.label}」卡片`}
+                    className={`wb-toolbar__btn ${showNodes ? 'wb-toolbar__btn--active' : 'wb-toolbar__btn--dim'}`}
+                    onClick={() => setShowNodes((v) => !v)}
+                    title="切換北交點（與南交點連動，即時重算跑圖屬性）"
                   >
-                    {m.label}
+                    <PlanetGlyphIcon body="North Node" size={14} strokeWidth={1.5} />
                   </button>
-                ))}
-              </>
-            )}
+                  <button
+                    type="button"
+                    className={`wb-toolbar__btn ${showNodes ? 'wb-toolbar__btn--active' : 'wb-toolbar__btn--dim'}`}
+                    onClick={() => setShowNodes((v) => !v)}
+                    title="切換南交點（與北交點連動，即時重算跑圖屬性）"
+                  >
+                    <PlanetGlyphIcon body="South Node" size={14} strokeWidth={1.5} />
+                  </button>
+                  <button
+                    type="button"
+                    className={`wb-toolbar__btn ${showChiron ? 'wb-toolbar__btn--active' : 'wb-toolbar__btn--dim'}`}
+                    onClick={() => setShowChiron((v) => !v)}
+                    title="切換凱龍（計入人體圖與曼陀羅，即時重算跑圖屬性）"
+                  >
+                    <PlanetGlyphIcon body="Chiron" size={14} strokeWidth={1.5} />
+                  </button>
+                  <button
+                    type="button"
+                    className={`wb-toolbar__btn ${showLilith ? 'wb-toolbar__btn--active' : 'wb-toolbar__btn--dim'}`}
+                    onClick={() => setShowLilith((v) => !v)}
+                    title="切換莉莉絲（僅顯示符號與 6 爻，不計入人體圖）"
+                  >
+                    <PlanetGlyphIcon body="Lilith" size={14} strokeWidth={1.5} />
+                  </button>
+
+                  {(
+                    [
+                      { id: 'channel', label: '通道' },
+                      { id: 'subcircuit', label: '電路' },
+                      { id: 'circuit', label: '迴路' },
+                    ] as const
+                  ).map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      className={`wb-toolbar__btn ${
+                        channelCardMode === m.id ? 'wb-toolbar__btn--active' : 'wb-toolbar__btn--dim'
+                      }`}
+                      onClick={() => setChannelCardMode(m.id)}
+                      title={`切換通道高亮與點擊展開「${m.label}」卡片`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </>
+              ) : (
+                <span className="wb-toolbar__hint">點擊/長按圖表有驚喜哦</span>
+              )}
+            </div>
           </div>
 
           {/* 英文原名人類設計屬性摘要（點擊值可展開 2D 聚光霧化 Notion 資訊卡） */}

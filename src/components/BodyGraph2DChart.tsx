@@ -98,10 +98,12 @@ export function BodyGraph2DChart({
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [svgMarkup, setSvgMarkup] = useState<string>(cachedSvgMarkup || '');
-  const [hoverHighlightGates, setHoverHighlightGates] = useState<number[]>([]);
-  const hoverTimerRef = useRef<number | null>(null);
+  const [hoverHighlight, setHoverHighlight] = useState<{ gates: number[]; centers: CenterId[] }>({
+    gates: [],
+    centers: [],
+  });
   const longPressTimerRef = useRef<number | null>(null);
-  const longPressFiredRef = useRef(false);
+  const longPressPreviewedRef = useRef(false);
 
   useEffect(() => {
     if (svgMarkup) return;
@@ -278,30 +280,46 @@ export function BodyGraph2DChart({
     });
   }, [svgMarkup, derived, showArrows, showArrowValues, svgRef]);
 
-  // Hover／長按通道時依目前模式（通道／電路／迴路）給予金色微光高亮回饋
+  // Hover／長按通道時，僅以金色發光特效強調選中範圍（通道／電路／迴路），不自動開卡；點擊才展開資訊卡
   useEffect(() => {
     const container = containerRef.current;
     if (!container || !svgMarkup) return;
     const root = container.querySelector('svg');
     if (!root) return;
-    const hlSet = new Set(hoverHighlightGates);
+    const hlGates = new Set(hoverHighlight.gates);
+    const hlCenters = new Set(hoverHighlight.centers);
+    const glowFilter =
+      'drop-shadow(0 0 3px rgba(255, 196, 98, 1)) drop-shadow(0 0 7px rgba(255, 152, 48, 0.9))';
+
     for (let i = 1; i <= 64; i++) {
       const elD = root.querySelector<SVGElement>(`#gate-${i}-design`);
       const elP = root.querySelector<SVGElement>(`#gate-${i}-personality`);
-      const active = hlSet.has(i);
-      const filterVal = active ? 'drop-shadow(0 0 3px rgba(255, 169, 70, 0.95))' : '';
+      const active = hlGates.has(i);
+      const filterVal = active ? glowFilter : '';
       if (elD) elD.style.filter = filterVal;
       if (elP) elP.style.filter = filterVal;
     }
-  }, [svgMarkup, hoverHighlightGates]);
 
-  const resolveChannelClickForGate = (g: number): { item: ChartElementClick; highlightGates: number[] } | null => {
+    (Object.entries(CENTER_ID_TO_SVG_ID) as Array<[CenterId, string]>).forEach(([cid, svgId]) => {
+      const el = root.querySelector<SVGElement>(`#${svgId}`);
+      if (el) {
+        el.style.filter = hlCenters.has(cid)
+          ? 'drop-shadow(0 0 5px rgba(255, 169, 70, 0.78))'
+          : '';
+      }
+    });
+  }, [svgMarkup, hoverHighlight]);
+
+  const resolveChannelClickForGate = (
+    g: number
+  ): { item: ChartElementClick; highlightGates: number[]; highlightCenters: CenterId[] } | null => {
     const drawerItems = buildChannelDrawerItems(g);
     if (channelCardMode === 'circuit' && drawerItems[0]) {
       const grp = drawerItems[0];
       return {
         item: { category: grp.category, value: grp.value, displayValue: grp.displayValue },
         highlightGates: grp.highlightGates,
+        highlightCenters: grp.highlightCenters,
       };
     }
     if (channelCardMode === 'subcircuit' && drawerItems[1]) {
@@ -309,6 +327,7 @@ export function BodyGraph2DChart({
       return {
         item: { category: sub.category, value: sub.value, displayValue: sub.displayValue },
         highlightGates: sub.highlightGates,
+        highlightCenters: sub.highlightCenters,
       };
     }
     const targetCh =
@@ -324,6 +343,7 @@ export function BodyGraph2DChart({
           siblingChannels: INTEGRATION_BY_GATE[g],
         },
         highlightGates: [...targetCh.gates],
+        highlightCenters: [...targetCh.centers],
       };
     }
     return null;
@@ -343,30 +363,16 @@ export function BodyGraph2DChart({
     if (!onElementClick) return;
     const g = findGatePathFromTarget(e.target, e.currentTarget);
     if (g === null) {
-      if (hoverTimerRef.current !== null) {
-        window.clearTimeout(hoverTimerRef.current);
-        hoverTimerRef.current = null;
-      }
-      if (hoverHighlightGates.length > 0) setHoverHighlightGates([]);
+      if (hoverHighlight.gates.length > 0) setHoverHighlight({ gates: [], centers: [] });
       return;
     }
     const resolved = resolveChannelClickForGate(g);
     if (!resolved) return;
-    setHoverHighlightGates(resolved.highlightGates);
-    if (hoverTimerRef.current !== null) window.clearTimeout(hoverTimerRef.current);
-    // 桌機持續 hover 通道 650ms 自動依選中模式（通道／電路／迴路）跳出對應卡片
-    hoverTimerRef.current = window.setTimeout(() => {
-      hoverTimerRef.current = null;
-      onElementClick(resolved.item);
-    }, 650);
+    setHoverHighlight({ gates: resolved.highlightGates, centers: resolved.highlightCenters });
   };
 
   const handleSvgMouseLeave = () => {
-    if (hoverTimerRef.current !== null) {
-      window.clearTimeout(hoverTimerRef.current);
-      hoverTimerRef.current = null;
-    }
-    if (hoverHighlightGates.length > 0) setHoverHighlightGates([]);
+    if (hoverHighlight.gates.length > 0) setHoverHighlight({ gates: [], centers: [] });
   };
 
   const handleSvgPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -375,14 +381,14 @@ export function BodyGraph2DChart({
     if (g === null) return;
     const resolved = resolveChannelClickForGate(g);
     if (!resolved) return;
-    longPressFiredRef.current = false;
-    setHoverHighlightGates(resolved.highlightGates);
+    longPressPreviewedRef.current = false;
     if (longPressTimerRef.current !== null) window.clearTimeout(longPressTimerRef.current);
+    // 長按通道 260ms：僅開啟金色發光強調特效預覽範圍，不展開資訊卡
     longPressTimerRef.current = window.setTimeout(() => {
-      longPressFiredRef.current = true;
+      longPressPreviewedRef.current = true;
       longPressTimerRef.current = null;
-      onElementClick(resolved.item);
-    }, 450);
+      setHoverHighlight({ gates: resolved.highlightGates, centers: resolved.highlightCenters });
+    }, 260);
   };
 
   const clearLongPress = () => {
@@ -390,16 +396,15 @@ export function BodyGraph2DChart({
       window.clearTimeout(longPressTimerRef.current);
       longPressTimerRef.current = null;
     }
+    if (longPressPreviewedRef.current) {
+      setHoverHighlight({ gates: [], centers: [] });
+    }
   };
 
   const handleSvgClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!onElementClick) return;
-    if (hoverTimerRef.current !== null) {
-      window.clearTimeout(hoverTimerRef.current);
-      hoverTimerRef.current = null;
-    }
-    if (longPressFiredRef.current) {
-      longPressFiredRef.current = false;
+    if (longPressPreviewedRef.current) {
+      longPressPreviewedRef.current = false;
       return;
     }
     let node = e.target as Element | null;
