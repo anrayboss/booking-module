@@ -326,8 +326,7 @@ export type LayerPresetId =
   | 'melancholy-gates'
   | 'gk-wisdom'
   | 'gk-love'
-  | 'gk-power'
-  | 'root-cravings';
+  | 'gk-power';
 
 export interface LayerPresetDef {
   id: LayerPresetId;
@@ -414,14 +413,6 @@ export const LAYER_PRESETS: ReadonlyArray<LayerPresetDef> = [
     label: '三原力·力量',
     description: 'Gene Keys Power (Energy) 22 個閘門',
     gates: [1, 3, 5, 9, 14, 16, 21, 28, 29, 34, 38, 39, 40, 42, 45, 50, 51, 52, 53, 54, 59, 60],
-    circleFocus: true,
-  },
-  {
-    id: 'root-cravings',
-    category: 'gateTheme',
-    label: '根部飲食壓力',
-    description: '53 脂肪、60 碳水、52 蛋白、19 紅肉、58 鹽、41 糖',
-    gates: [53, 60, 52, 19, 58, 41],
     circleFocus: true,
   },
 ];

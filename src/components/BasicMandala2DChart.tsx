@@ -147,7 +147,8 @@ function describeArcWedge(rInner: number, rOuter: number, startRad: number, endR
   const [x2, y2] = polar(rOuter, endRad);
   const [x3, y3] = polar(rInner, endRad);
   const [x4, y4] = polar(rInner, startRad);
-  return `M ${x1} ${y1} A ${rOuter} ${rOuter} 0 0 1 ${x2} ${y2} L ${x3} ${y3} A ${rInner} ${rInner} 0 0 0 ${x4} ${y4} Z`;
+  const largeArc = Math.abs(endRad - startRad) > Math.PI ? 1 : 0;
+  return `M ${x1} ${y1} A ${rOuter} ${rOuter} 0 ${largeArc} 1 ${x2} ${y2} L ${x3} ${y3} A ${rInner} ${rInner} 0 ${largeArc} 0 ${x4} ${y4} Z`;
 }
 
 /** 繪製供 <textPath> 使用的圓弧路徑（自動依上下半圓方向翻轉，確保文字永遠正向好讀） */
@@ -174,6 +175,7 @@ export function BasicMandala2DChart({
   showNodes = true,
   showChiron = false,
   showLilith = false,
+  showAngles = false,
   channelCardMode = 'channel',
   activeSpecialCircuit = null,
   forcedHighlight = null,
@@ -187,6 +189,7 @@ export function BasicMandala2DChart({
   showNodes?: boolean;
   showChiron?: boolean;
   showLilith?: boolean;
+  showAngles?: boolean;
   channelCardMode?: 'channel' | 'subcircuit' | 'circuit';
   activeSpecialCircuit?: SpecialCircuitId | null;
   forcedHighlight?: BodyGraphHighlight | null;
@@ -207,7 +210,7 @@ export function BasicMandala2DChart({
       nodes: showNodes,
       chiron: showChiron,
       lilith: showLilith,
-      angles: false,
+      angles: showAngles,
     });
 
     for (const body of bodies) {
@@ -234,7 +237,7 @@ export function BasicMandala2DChart({
       }
     }
     return { activeLineMap: lineMap, gatePlanetsMap: byGate };
-  }, [design, personality, showNodes, showChiron, showLilith]);
+  }, [design, personality, showNodes, showChiron, showLilith, showAngles]);
 
   // 凱龍已計入 derived.activeGates 故同步放射填滿；莉莉絲不計入 activeGates，只秀符號與 6 爻色塊
   const activeGateSet = useMemo(() => new Set(derived.activeGates), [derived.activeGates]);
@@ -396,6 +399,38 @@ export function BasicMandala2DChart({
   const activeHlColor = outerHl.color || coreHl?.color || forcedHighlight?.color || hlColorDefault;
   const radialGateColors = coreHl?.gateColors ?? forcedHighlight?.gateColors;
 
+  // 將 64 閘門圓環上「相鄰且同色」的高亮閘門自動合併為單一連續扇區（含首尾 63↔0 跨界合併），避免多餘分隔線
+  const mergedRadialRuns = useMemo(() => {
+    if (activeRadialGateSet.size === 0) return [];
+    const byWheel = new Array<string | null>(64).fill(null);
+    for (const gate of MANDALA_GATES) {
+      if (activeRadialGateSet.has(gate.gate)) {
+        byWheel[gate.wheelIndex] = radialGateColors?.[gate.gate] || activeHlColor;
+      }
+    }
+    const runs: Array<{ startIdx: number; len: number; color: string }> = [];
+    let i = 0;
+    while (i < 64) {
+      const c = byWheel[i];
+      if (!c) {
+        i++;
+        continue;
+      }
+      const start = i;
+      while (i < 64 && byWheel[i] === c) i++;
+      runs.push({ startIdx: start, len: i - start, color: c });
+    }
+    // 若第 0 格與第 63 格皆高亮且同色（非全滿 64 格），將首尾區段合併為單一跨界扇區
+    if (runs.length > 1 && runs[0].startIdx === 0) {
+      const last = runs[runs.length - 1];
+      if (last.startIdx + last.len === 64 && last.color === runs[0].color) {
+        last.len += runs[0].len;
+        runs.shift();
+      }
+    }
+    return runs;
+  }, [activeRadialGateSet, radialGateColors, activeHlColor]);
+
   return (
     <div className="wb-mandala-wrap">
       <svg
@@ -447,25 +482,36 @@ export function BasicMandala2DChart({
           );
         })}
 
-        {/* 1.2 放射狀高亮光束層（置於中央白色漸層圓圈「底下」，讓所有放射粗邊自然隱沒藏入中央暖白光暈） */}
-        {activeRadialGateSet.size > 0 &&
-          MANDALA_GATES.map((gate) => {
-            if (!activeRadialGateSet.has(gate.gate)) return null;
-            const a0 = gate.angleRad - SECTOR_RAD / 2;
-            const a1 = gate.angleRad + SECTOR_RAD / 2;
-            const c = radialGateColors?.[gate.gate] || activeHlColor;
+        {/* 1.2 放射狀高亮光束層（相鄰同色閘門自動合併為單一扇區，置於中央白色漸層圓底下自然隱沒） */}
+        {mergedRadialRuns.map((run) => {
+          if (run.len >= 64) {
             return (
-              <g key={`hl-rad-${gate.gate}`} style={{ pointerEvents: 'none' }}>
-                <path
-                  d={describeArcWedge(0, R_QUAD_OUTER, a0, a1)}
-                  fill="rgba(255, 196, 140, 0.08)"
-                  stroke={c}
-                  strokeWidth={3.0}
-                  strokeLinejoin="round"
-                />
-              </g>
+              <circle
+                key="hl-rad-full"
+                cx={CX}
+                cy={CY}
+                r={R_QUAD_OUTER}
+                fill="rgba(255, 196, 140, 0.08)"
+                stroke={run.color}
+                strokeWidth={3.2}
+                style={{ pointerEvents: 'none' }}
+              />
             );
-          })}
+          }
+          const endRad = wheelIndexToSvgRad(run.startIdx - 0.5);
+          const startRad = wheelIndexToSvgRad(run.startIdx + run.len - 0.5);
+          return (
+            <path
+              key={`hl-rad-${run.startIdx}-${run.len}`}
+              d={describeArcWedge(0, R_QUAD_OUTER, startRad, endRad)}
+              fill="rgba(255, 196, 140, 0.08)"
+              stroke={run.color}
+              strokeWidth={3.0}
+              strokeLinejoin="round"
+              style={{ pointerEvents: 'none' }}
+            />
+          );
+        })}
 
         {/* 1.3 星座／象限單一單位放射扇區粗描邊（同樣置於中央白色漸層圓底下，兩側放射邊線自然隱沒進中央白圓） */}
         {outerHl.zodiacIdx !== null && (() => {
@@ -671,8 +717,22 @@ export function BasicMandala2DChart({
             const angleSup = ANGLE_SUP_MAP[entry.body];
             const fill = entry.side === 'd' ? designColor : personalityColor;
             if (angleSup) {
+              const isAngleHl = activeRadialGateSet.has(gate.gate);
               return (
-                <text key={`ps-${gate.gate}-${entry.side}-${entry.body}-${idx}`} x={px} y={py} textAnchor="middle" dominantBaseline="middle" fontSize={(13 * shrink).toFixed(1)} fontWeight={700} fill={fill}>
+                <text
+                  key={`ps-${gate.gate}-${entry.side}-${entry.body}-${idx}`}
+                  x={px}
+                  y={py}
+                  textAnchor="middle"
+                  dominantBaseline="middle"
+                  fontSize={(13 * shrink).toFixed(1)}
+                  fontWeight={700}
+                  fill={isAngleHl ? radialGateColors?.[gate.gate] || activeHlColor : fill}
+                  style={{ cursor: 'pointer' }}
+                  onMouseEnter={() => setOuterHl(buildPlanetHover(gate.gate))}
+                  onMouseLeave={() => setOuterHl(EMPTY_OUTER_HL)}
+                  {...makeTouchLongPress(() => setOuterHl(buildPlanetHover(gate.gate)))}
+                >
                   {angleSup[0]}
                   <tspan fontSize={(8.5 * shrink).toFixed(1)} dy={(-4 * shrink).toFixed(1)}>
                     {angleSup[1]}

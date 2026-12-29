@@ -8,6 +8,7 @@ import {
 import { computeEphemeris30Direct, Ephemeris30Result } from '../engine/ephemerisCore';
 import {
   analyzeBodygraph,
+  ANGLE_KEYS,
   DerivedBodygraphProps,
   PLANET_ORDER_CORE,
 } from '../engine/hdCalculator';
@@ -106,6 +107,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
   const [showNodes, setShowNodes] = useState(true);
   const [showChiron, setShowChiron] = useState(false);
   const [showLilith, setShowLilith] = useState(false);
+  const [showAngles, setShowAngles] = useState(false);
   const [toolbarOpen, setToolbarOpen] = useState(false);
   const [channelCardMode, setChannelCardMode] = useState<ChannelCardMode>('channel');
   const [activeLayerPreset, setActiveLayerPreset] = useState<{ id: LayerPresetId; color: string } | null>(null);
@@ -243,16 +245,16 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
     };
   }, [utcInfo.utcDate, geoInit.record.lat, geoInit.record.lng]);
 
-  // 套用元宇宙切換邏輯：南北交與凱龍開關即時動態重算跑圖與屬性；莉莉絲不計入人體圖定義
+  // 套用元宇宙切換邏輯：南北交、凱龍與四大尖軸開關即時動態重算跑圖與屬性；莉莉絲不計入人體圖定義
   const derived = useMemo(() => {
     if (!ephem) return null;
     return analyzeBodygraph(ephem.design, ephem.personality, 1, {
       nodes: showNodes,
       chiron: showChiron,
       lilith: false,
-      angles: false,
+      angles: showAngles,
     });
-  }, [ephem, showNodes, showChiron]);
+  }, [ephem, showNodes, showChiron, showAngles]);
 
   // 跑圖完成後自動向 Notion 讀取 Profile 的「人類設計 Lifestyle」一句話描述
   useEffect(() => {
@@ -980,9 +982,11 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                     ...PLANET_ORDER_CORE,
                     ...(showChiron ? (['Chiron'] as const) : []),
                     ...(showLilith ? (['Lilith'] as const) : []),
+                    ...(showAngles ? ANGLE_KEYS : []),
                   ].map((k) => {
                     const a = ephem.personality[k];
-                    const fixSym = fixingSymbol(getPlanetLineFixing(k, a.gate, a.line));
+                    const isAngle = ANGLE_KEYS.includes(k);
+                    const fixSym = isAngle ? '' : fixingSymbol(getPlanetLineFixing(k, a.gate, a.line));
                     const isMutedNode = !showNodes && (k === 'North Node' || k === 'South Node');
                     const isHl = highlightedPlanetGates.has(a.gate);
                     const hlColor = highlightedPlanetGateColors?.[a.gate] || highlightedPlanetFallbackColor;
@@ -1018,24 +1022,30 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                         >
                           {a.gate}.{a.line}
                         </button>
-                        <button
-                          type="button"
-                          className="wb-planet-sym wb-planet-hit"
-                          onClick={() => {
-                            if (planetLongPressFiredRef.current) {
-                              planetLongPressFiredRef.current = false;
-                              return;
-                            }
-                            openFullscreenChartCard({
-                              category: 'Planet',
-                              value: `Personality::${k}`,
-                              displayValue: `意識/個性 · ${k}`,
-                            });
-                          }}
-                          title={`檢視意識星體 ${k} 資訊卡`}
-                        >
-                          <PlanetGlyphIcon body={k} size={13} strokeWidth={1.35} />
-                        </button>
+                        {isAngle ? (
+                          <span className="wb-planet-sym wb-planet-angle-tag" title={`四大尖軸 ${k}`}>
+                            {k}
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            className="wb-planet-sym wb-planet-hit"
+                            onClick={() => {
+                              if (planetLongPressFiredRef.current) {
+                                planetLongPressFiredRef.current = false;
+                                return;
+                              }
+                              openFullscreenChartCard({
+                                category: 'Planet',
+                                value: `Personality::${k}`,
+                                displayValue: `意識/個性 · ${k}`,
+                              });
+                            }}
+                            title={`檢視意識星體 ${k} 資訊卡`}
+                          >
+                            <PlanetGlyphIcon body={k} size={13} strokeWidth={1.35} />
+                          </button>
+                        )}
                       </div>
                     );
                   })}
@@ -1051,6 +1061,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                 showNodes={showNodes}
                 showChiron={showChiron}
                 showLilith={showLilith}
+                showAngles={showAngles}
                 channelCardMode={channelCardMode}
                 activeSpecialCircuit={activeSpecialCircuit}
                 forcedHighlight={toolbarPresetHl}
@@ -1061,7 +1072,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
             </div>
           </div>
 
-          {/* 跑圖下方圖層與控制列：齒輪作為圖層總開關固定最左，收起顯示提示，展開顯示星體／模式與分組圖層 */}
+          {/* 跑圖下方圖層總開關列：齒輪固定最左不動，置中顯示提示語，點擊展開下方完整五組圖層 */}
           <div className={`wb-toolbar ${toolbarOpen ? 'wb-toolbar--open' : ''}`}>
             <button
               type="button"
@@ -1078,41 +1089,63 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
             </button>
 
             <div className="wb-toolbar__slot">
-              {toolbarOpen ? (
-                <div className="wb-toolbar__row">
+              <span className="wb-toolbar__hint">點擊/長按圖表有驚喜哦</span>
+            </div>
+          </div>
+
+          {toolbarOpen && (
+            <div className="wb-layer-drawer">
+              {/* 第 1 組：星體切換（南北交／凱龍／莉莉絲／四大尖軸） */}
+              <div className="wb-layer-group">
+                <span className="wb-layer-group__label">星體切換</span>
+                <div className="wb-layer-chips">
                   <button
                     type="button"
-                    className={`wb-toolbar__btn ${showNodes ? 'wb-toolbar__btn--active' : 'wb-toolbar__btn--dim'}`}
+                    className={`wb-layer-chip wb-layer-chip--glyph ${showNodes ? 'wb-layer-chip--active' : ''}`}
                     onClick={() => setShowNodes((v) => !v)}
                     title="切換北交點（與南交點連動，即時重算跑圖屬性）"
                   >
-                    <PlanetGlyphIcon body="North Node" size={14} strokeWidth={1.5} />
+                    <PlanetGlyphIcon body="North Node" size={13} strokeWidth={1.5} />
                   </button>
                   <button
                     type="button"
-                    className={`wb-toolbar__btn ${showNodes ? 'wb-toolbar__btn--active' : 'wb-toolbar__btn--dim'}`}
+                    className={`wb-layer-chip wb-layer-chip--glyph ${showNodes ? 'wb-layer-chip--active' : ''}`}
                     onClick={() => setShowNodes((v) => !v)}
                     title="切換南交點（與北交點連動，即時重算跑圖屬性）"
                   >
-                    <PlanetGlyphIcon body="South Node" size={14} strokeWidth={1.5} />
+                    <PlanetGlyphIcon body="South Node" size={13} strokeWidth={1.5} />
                   </button>
                   <button
                     type="button"
-                    className={`wb-toolbar__btn ${showChiron ? 'wb-toolbar__btn--active' : 'wb-toolbar__btn--dim'}`}
+                    className={`wb-layer-chip wb-layer-chip--glyph ${showChiron ? 'wb-layer-chip--active' : ''}`}
                     onClick={() => setShowChiron((v) => !v)}
                     title="切換凱龍（計入人體圖與曼陀羅，即時重算跑圖屬性）"
                   >
-                    <PlanetGlyphIcon body="Chiron" size={14} strokeWidth={1.5} />
+                    <PlanetGlyphIcon body="Chiron" size={13} strokeWidth={1.5} />
                   </button>
                   <button
                     type="button"
-                    className={`wb-toolbar__btn ${showLilith ? 'wb-toolbar__btn--active' : 'wb-toolbar__btn--dim'}`}
+                    className={`wb-layer-chip wb-layer-chip--glyph ${showLilith ? 'wb-layer-chip--active' : ''}`}
                     onClick={() => setShowLilith((v) => !v)}
                     title="切換莉莉絲（僅顯示符號與 6 爻，不計入人體圖）"
                   >
-                    <PlanetGlyphIcon body="Lilith" size={14} strokeWidth={1.5} />
+                    <PlanetGlyphIcon body="Lilith" size={13} strokeWidth={1.5} />
                   </button>
+                  <button
+                    type="button"
+                    className={`wb-layer-chip ${showAngles ? 'wb-layer-chip--active' : ''}`}
+                    onClick={() => setShowAngles((v) => !v)}
+                    title="切換四大尖軸（ASC / DSC / MC / IC，即時重算跑圖屬性）"
+                  >
+                    四大尖軸
+                  </button>
+                </div>
+              </div>
 
+              {/* 第 2 組：通道卡片模式（通道／電路／迴路） */}
+              <div className="wb-layer-group">
+                <span className="wb-layer-group__label">通道卡片</span>
+                <div className="wb-layer-chips">
                   {(
                     [
                       { id: 'channel', label: '通道' },
@@ -1123,10 +1156,8 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                     <button
                       key={m.id}
                       type="button"
-                      className={`wb-toolbar__btn ${
-                        !activeLayerPreset && channelCardMode === m.id
-                          ? 'wb-toolbar__btn--active'
-                          : 'wb-toolbar__btn--dim'
+                      className={`wb-layer-chip ${
+                        !activeLayerPreset && channelCardMode === m.id ? 'wb-layer-chip--active' : ''
                       }`}
                       onClick={() => {
                         setActiveLayerPreset(null);
@@ -1138,14 +1169,9 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                     </button>
                   ))}
                 </div>
-              ) : (
-                <span className="wb-toolbar__hint">點擊/長按圖表有驚喜哦</span>
-              )}
-            </div>
-          </div>
+              </div>
 
-          {toolbarOpen && (
-            <div className="wb-layer-drawer">
+              {/* 第 3～5 組：特殊電路／通道類型／閘門主題 */}
               {(
                 [
                   { key: 'special' as LayerPresetCategory, title: '特殊電路' },

@@ -36,6 +36,7 @@
   --wb-glow-center: rgba(255, 0, 0, 1);
   --wb-glow-blue: #0075ff;
   --wb-glow-green: #49d07b;
+  --wb-glow-purple: #9f00ff;
 }
 
 * {
@@ -1567,6 +1568,9 @@ input[type='radio'] {
 
 .wb-layer-chip {
   appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border: 1px solid rgba(245, 232, 214, 0.24);
   background: transparent;
   color: var(--muted);
@@ -1577,6 +1581,17 @@ input[type='radio'] {
   line-height: 1.4;
   cursor: pointer;
   transition: color 0.16s ease, border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.wb-layer-chip--glyph {
+  min-width: 30px;
+  padding: 4px 8px;
+}
+
+.wb-planet-angle-tag {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
 }
 
 .wb-layer-chip:hover {
