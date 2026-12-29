@@ -1956,6 +1956,23 @@ input[type='radio'] {
   color: #8c3f16;
 }
 
+.wb-card-source-credit {
+  margin-top: 10px;
+  font-size: 12px;
+  text-align: right;
+}
+
+.wb-card-source-credit a {
+  color: rgba(36, 20, 11, 0.56);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  word-break: break-all;
+}
+
+.wb-card-source-credit a:hover {
+  color: #8c3f16;
+}
+
 .wb-prop-val-btn {
   appearance: none;
   border: none;

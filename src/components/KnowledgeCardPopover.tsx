@@ -323,6 +323,22 @@ export function KnowledgeCardPopover({
     return m ? Number(m[1]) : null;
   }, [target.category, target.value, headingTitle]);
 
+  const cardSourceCredit = useMemo(() => {
+    if (target.category === 'Incarnation Cross') {
+      return {
+        label: 'Source: Love Your Human Design (loveyourhumandesign.com/incarnation-crosses/)',
+        url: 'https://loveyourhumandesign.com/incarnation-crosses/',
+      };
+    }
+    if (target.category === 'Variables' && /P[LR]{2}\s*D[LR]{2}/i.test(target.value)) {
+      return {
+        label: 'Source: HD Study Notes (medium.com/hd-studynotes/subpage/hd16arrows)',
+        url: 'https://medium.com/hd-studynotes/subpage/hd16arrows',
+      };
+    }
+    return null;
+  }, [target.category, target.value]);
+
   const activeIntegrationCode =
     target.category === 'Channel'
       ? detectIntegrationChannelCode(target.value, headingTitle)
@@ -805,6 +821,14 @@ export function KnowledgeCardPopover({
               {data!.content.split(/\n{2,}/).map((para, idx) => (
                 <p key={idx}>{para}</p>
               ))}
+            </div>
+          )}
+
+          {cardSourceCredit && (
+            <div className="wb-card-source-credit">
+              <a href={cardSourceCredit.url} target="_blank" rel="noopener noreferrer">
+                {cardSourceCredit.label}
+              </a>
             </div>
           )}
 
