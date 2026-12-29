@@ -34,6 +34,8 @@
   --wb-glow-inner: rgb(255, 0, 0);
   --wb-glow-outer: rgba(255, 0, 0, 0.9);
   --wb-glow-center: rgba(255, 0, 0, 1);
+  --wb-glow-blue: #0075ff;
+  --wb-glow-green: #49d07b;
 }
 
 * {

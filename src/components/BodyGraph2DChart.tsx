@@ -63,6 +63,33 @@ const INTEGRATION_BY_GATE: Record<number, string[]> = {
   57: ['10-57', '20-57', '34-57'],
 };
 
+const INTEGRATION_GATE_CENTER: Record<number, CenterId> = {
+  10: 'g',
+  20: 'throat',
+  34: 'sacral',
+  57: 'spleen',
+};
+
+const HIGHLIGHT_DEFAULT_COLOR = 'var(--wb-glow-inner, rgb(255, 0, 0))';
+const INTEGRATION_RANDOM_COLORS = [
+  'var(--wb-glow-inner, rgb(255, 0, 0))',
+  'var(--wb-glow-blue, #0075ff)',
+  'var(--wb-glow-green, #49d07b)',
+] as const;
+
+function shuffleThreeColors(): [string, string, string] {
+  const arr: [string, string, string] = [
+    INTEGRATION_RANDOM_COLORS[0],
+    INTEGRATION_RANDOM_COLORS[1],
+    INTEGRATION_RANDOM_COLORS[2],
+  ];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
 const CENTER_DISPLAY_NAMES: Record<CenterId, string> = {
   head: 'Head 頂輪中心',
   ajna: 'Ajna 邏輯中心',
@@ -98,10 +125,16 @@ export function BodyGraph2DChart({
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [svgMarkup, setSvgMarkup] = useState<string>(cachedSvgMarkup || '');
-  const [hoverHighlight, setHoverHighlight] = useState<{ gates: number[]; centers: CenterId[] }>({
+  const [hoverHighlight, setHoverHighlight] = useState<{
+    gates: number[];
+    centers: CenterId[];
+    gateColors?: Record<number, string>;
+    centerColors?: Partial<Record<CenterId, string>>;
+  }>({
     gates: [],
     centers: [],
   });
+  const lastHoverGateRef = useRef<number | null>(null);
   const longPressTimerRef = useRef<number | null>(null);
   const longPressPreviewedRef = useRef(false);
 
@@ -294,7 +327,7 @@ export function BodyGraph2DChart({
     if (!root) return;
     const hlGates = new Set(hoverHighlight.gates);
     const hlCenters = new Set(hoverHighlight.centers);
-    const strokeColor = 'var(--wb-glow-inner, rgb(255, 0, 0))';
+    const strokeColor = HIGHLIGHT_DEFAULT_COLOR;
 
     // 移除舊的高亮描邊圖層
     const prevLayer = root.querySelector('#wb-highlight-layer');
@@ -315,6 +348,7 @@ export function BodyGraph2DChart({
       hlGates.forEach((gateNum) => {
         const st = derived.gateStatus[gateNum];
         const isDefined = Boolean(st?.d || st?.p);
+        const gateStroke = hoverHighlight.gateColors?.[gateNum] || strokeColor;
         (['design', 'personality'] as const).forEach((side) => {
           const orig = root.querySelector<SVGElement>(`#gate-${gateNum}-${side}`);
           if (!orig) return;
@@ -322,7 +356,7 @@ export function BodyGraph2DChart({
           const outlineClone = orig.cloneNode(true) as SVGElement;
           outlineClone.removeAttribute('id');
           outlineClone.style.fill = 'none';
-          outlineClone.style.stroke = strokeColor;
+          outlineClone.style.stroke = gateStroke;
           outlineClone.style.strokeWidth = '3.4';
           outlineClone.style.strokeLinejoin = 'round';
           outlineClone.style.strokeLinecap = 'round';
@@ -351,7 +385,7 @@ export function BodyGraph2DChart({
       if (!el) return;
       el.style.filter = '';
       if (hlCenters.has(cid)) {
-        el.style.stroke = strokeColor;
+        el.style.stroke = hoverHighlight.centerColors?.[cid] || strokeColor;
         el.style.strokeWidth = '2.2';
         el.style.strokeLinejoin = 'round';
       } else {
@@ -364,7 +398,13 @@ export function BodyGraph2DChart({
 
   const resolveChannelClickForGate = (
     g: number
-  ): { item: ChartElementClick; highlightGates: number[]; highlightCenters: CenterId[] } | null => {
+  ): {
+    item: ChartElementClick;
+    highlightGates: number[];
+    highlightCenters: CenterId[];
+    gateColors?: Record<number, string>;
+    centerColors?: Partial<Record<CenterId, string>>;
+  } | null => {
     const drawerItems = buildChannelDrawerItems(g);
     if (channelCardMode === 'circuit' && drawerItems[0]) {
       const grp = drawerItems[0];
@@ -387,6 +427,35 @@ export function BodyGraph2DChart({
       CHANNELS.find((ch) => ch.gates[0] === g || ch.gates[1] === g);
     if (targetCh) {
       const chCode = `${targetCh.gates[0]}-${targetCh.gates[1]}`;
+      // 整合四閘門（10 / 20 / 34 / 57）在「通道」模式一次連出 3 條通道：紅／藍／綠每次隨機配色描邊（含相連中心）
+      if (INTEGRATION_GATE_CENTER[g]) {
+        const [c0, c1, c2] = shuffleThreeColors();
+        const others = [10, 20, 34, 57].filter((n) => n !== g);
+        const gateColors: Record<number, string> = {
+          [g]: c0,
+          [others[0]]: c0,
+          [others[1]]: c1,
+          [others[2]]: c2,
+        };
+        const centerColors: Partial<Record<CenterId, string>> = {
+          [INTEGRATION_GATE_CENTER[g]]: c0,
+          [INTEGRATION_GATE_CENTER[others[0]]]: c0,
+          [INTEGRATION_GATE_CENTER[others[1]]]: c1,
+          [INTEGRATION_GATE_CENTER[others[2]]]: c2,
+        };
+        return {
+          item: {
+            category: 'Channel',
+            value: chCode,
+            displayValue: `Channel ${chCode}`,
+            siblingChannels: INTEGRATION_BY_GATE[g],
+          },
+          highlightGates: [10, 20, 34, 57],
+          highlightCenters: ['g', 'throat', 'sacral', 'spleen'],
+          gateColors,
+          centerColors,
+        };
+      }
       return {
         item: {
           category: 'Channel',
@@ -415,15 +484,24 @@ export function BodyGraph2DChart({
     if (!onElementClick) return;
     const g = findGatePathFromTarget(e.target, e.currentTarget);
     if (g === null) {
+      lastHoverGateRef.current = null;
       if (hoverHighlight.gates.length > 0) setHoverHighlight({ gates: [], centers: [] });
       return;
     }
+    if (lastHoverGateRef.current === g) return;
+    lastHoverGateRef.current = g;
     const resolved = resolveChannelClickForGate(g);
     if (!resolved) return;
-    setHoverHighlight({ gates: resolved.highlightGates, centers: resolved.highlightCenters });
+    setHoverHighlight({
+      gates: resolved.highlightGates,
+      centers: resolved.highlightCenters,
+      gateColors: resolved.gateColors,
+      centerColors: resolved.centerColors,
+    });
   };
 
   const handleSvgMouseLeave = () => {
+    lastHoverGateRef.current = null;
     if (hoverHighlight.gates.length > 0) setHoverHighlight({ gates: [], centers: [] });
   };
 
@@ -435,11 +513,16 @@ export function BodyGraph2DChart({
     if (!resolved) return;
     longPressPreviewedRef.current = false;
     if (longPressTimerRef.current !== null) window.clearTimeout(longPressTimerRef.current);
-    // 長按通道 260ms：僅開啟金色發光強調特效預覽範圍，不展開資訊卡
+    // 長按通道 260ms：僅開啟實心粗描邊強調特效預覽範圍，不展開資訊卡
     longPressTimerRef.current = window.setTimeout(() => {
       longPressPreviewedRef.current = true;
       longPressTimerRef.current = null;
-      setHoverHighlight({ gates: resolved.highlightGates, centers: resolved.highlightCenters });
+      setHoverHighlight({
+        gates: resolved.highlightGates,
+        centers: resolved.highlightCenters,
+        gateColors: resolved.gateColors,
+        centerColors: resolved.centerColors,
+      });
     }, 260);
   };
 
