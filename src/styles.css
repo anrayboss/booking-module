@@ -1439,6 +1439,80 @@ input[type='radio'] {
   cursor: pointer;
 }
 
+.wb-bodygraph-2d svg [id^="center-"],
+.wb-bodygraph-2d svg [id^="gate-"] {
+  transition: opacity 0.16s ease, filter 0.16s ease;
+}
+
+/* 通道填色色塊彈出式奶油色圓角矩形抽屜選單（3 層一般通道 / 5 層整合通道） */
+.wb-channel-drawer-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 880;
+  background: transparent;
+  touch-action: none;
+}
+
+.wb-channel-drawer {
+  position: fixed;
+  z-index: 890;
+  width: 136px;
+  padding: 5px;
+  border-radius: 14px;
+  background: #f6efe3;
+  border: 1.5px solid rgba(58, 19, 6, 0.24);
+  box-shadow: 0 14px 36px rgba(19, 5, 2, 0.42), 0 2px 8px rgba(0, 0, 0, 0.16);
+  display: flex;
+  flex-direction: column;
+  animation: wbDrawerPop 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+  user-select: none;
+}
+
+.wb-channel-drawer__item {
+  position: relative;
+  appearance: none;
+  border: 1.5px solid transparent;
+  border-bottom: 1px solid rgba(58, 19, 6, 0.18);
+  background: transparent;
+  color: #2c1409;
+  font-family: 'Noto Serif TC', 'Cormorant Garamond', Georgia, serif;
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-align: center;
+  padding: 9px 10px;
+  cursor: pointer;
+  border-radius: 8px;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background 0.16s ease,
+    border-color 0.16s ease, box-shadow 0.16s ease, color 0.16s ease;
+}
+
+.wb-channel-drawer__item:last-child {
+  border-bottom-color: transparent;
+}
+
+/* 游標／手指滑動選中時浮起放大＋暖金發光邊框（呼應全站 hover 手感） */
+.wb-channel-drawer__item--active {
+  z-index: 2;
+  transform: scale(1.07);
+  background: #fff9ef;
+  color: #7c3511;
+  border-color: #e69d38;
+  border-bottom-color: #e69d38;
+  box-shadow: 0 6px 18px rgba(164, 73, 24, 0.28), 0 0 14px rgba(255, 190, 120, 0.62);
+}
+
+@keyframes wbDrawerPop {
+  from {
+    opacity: 0;
+    transform: scale(0.94) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
 .wb-bodygraph-center {
   width: 100%;
   display: flex;

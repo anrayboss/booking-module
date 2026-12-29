@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
-import { CenterId, CHANNELS, GATE_BY_NUMBER } from '../data/mandalaData';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { CenterId, GATE_BY_NUMBER } from '../data/mandalaData';
+import { buildChannelDrawerItems, DrawerMenuItem } from '../data/channelCircuits';
 import { DerivedBodygraphProps } from '../engine/hdCalculator';
 
 const COVERING_GATES = new Set([15, 5, 2, 14, 46, 29]);
@@ -53,13 +55,6 @@ export interface ChartElementClick {
   siblingChannels?: string[];
 }
 
-const INTEGRATION_BY_GATE: Record<number, string[]> = {
-  10: ['10-20', '10-34', '10-57'],
-  20: ['10-20', '20-34', '20-57'],
-  34: ['10-34', '20-34', '34-57'],
-  57: ['10-57', '20-57', '34-57'],
-};
-
 const CENTER_DISPLAY_NAMES: Record<CenterId, string> = {
   head: 'Head 頂輪中心',
   ajna: 'Ajna 邏輯中心',
@@ -75,6 +70,13 @@ const CENTER_DISPLAY_NAMES: Record<CenterId, string> = {
 const SVG_ID_TO_CENTER_ID: Record<string, CenterId> = Object.fromEntries(
   Object.entries(CENTER_ID_TO_SVG_ID).map(([k, v]) => [v, k as CenterId])
 ) as Record<string, CenterId>;
+
+interface ChannelDrawerState {
+  left: number;
+  top: number;
+  items: DrawerMenuItem[];
+  activeIdx: number;
+}
 
 export function BodyGraph2DChart({
   derived,
@@ -92,7 +94,17 @@ export function BodyGraph2DChart({
   onElementClick?: (item: ChartElementClick) => void;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const drawerRef = useRef<HTMLDivElement>(null);
   const [svgMarkup, setSvgMarkup] = useState<string>(cachedSvgMarkup || '');
+  const [drawer, setDrawer] = useState<ChannelDrawerState | null>(null);
+
+  // 追蹤按住上下滑動（Press & Scrub）手勢狀態
+  const scrubbingRef = useRef(false);
+  const scrubStartYRef = useRef(0);
+  const scrubMovedRef = useRef(false);
+  const suppressNextClickRef = useRef(false);
+  const drawerStateRef = useRef<ChannelDrawerState | null>(null);
+  drawerStateRef.current = drawer;
 
   useEffect(() => {
     if (svgMarkup) return;
@@ -107,6 +119,9 @@ export function BodyGraph2DChart({
     };
   }, [svgMarkup]);
 
+  const activeHighlightItem = drawer ? drawer.items[drawer.activeIdx] || null : null;
+
+  // 繪製本命圖基礎著色 ＋ 抽屜選單即時高亮（無意識色 #ffa946 ＋ 金色發光邊框）
   useEffect(() => {
     const container = containerRef.current;
     if (!container || !svgMarkup) return;
@@ -115,27 +130,47 @@ export function BodyGraph2DChart({
     if (svgRef) svgRef.current = root;
 
     const rootStyles = window.getComputedStyle(document.documentElement);
-    const designColor = '#ffa946'; // 設計側與定義中心同用無意識色 #ffa946
+    const designColor = '#ffa946'; // 無意識色（定義中心與高亮共用）
     const personalityColor = '#1e293b'; // 個性側深墨色
     const undefCenterColor = '#fffaf5';
     const circleDefColor = rootStyles.getPropertyValue('--wb-gate-circle-defined').trim() || '#f9e0be';
     const circleUndefColor = rootStyles.getPropertyValue('--wb-gate-circle-undefined').trim() || '#f2ba79';
+    const goldStroke = '#ffd27d';
+    const goldFilter =
+      'drop-shadow(0 0 2.5px rgba(255, 190, 120, 0.96)) drop-shadow(0 0 6px rgba(255, 148, 56, 0.78))';
+
+    const hlGates = activeHighlightItem ? new Set(activeHighlightItem.highlightGates) : null;
+    const hlCenters = activeHighlightItem ? new Set(activeHighlightItem.highlightCenters) : null;
 
     // 1. 重置九中心與 64 閘門
-    Object.values(CENTER_ID_TO_SVG_ID).forEach((svgId) => {
+    Object.entries(CENTER_ID_TO_SVG_ID).forEach(([cid, svgId]) => {
       const el = root.querySelector<SVGElement>(`#${svgId}`);
-      if (el) {
-        el.style.fill = undefCenterColor;
-        el.style.stroke = '#3a1306';
-      }
+      if (!el) return;
+      el.style.fill = undefCenterColor;
+      el.style.stroke = '#3a1306';
+      el.style.strokeWidth = '';
+      el.style.filter = '';
+      el.style.opacity = hlCenters ? (hlCenters.has(cid as CenterId) ? '1' : '0.32') : '1';
     });
 
     for (let i = 1; i <= 64; i++) {
       const elD = root.querySelector<SVGElement>(`#gate-${i}-design`);
       const elP = root.querySelector<SVGElement>(`#gate-${i}-personality`);
       const baseFill = COVERING_GATES.has(i) ? '#fffaf5' : 'transparent';
-      if (elD) elD.style.fill = baseFill;
-      if (elP) elP.style.fill = baseFill;
+      if (elD) {
+        elD.style.fill = baseFill;
+        elD.style.stroke = '';
+        elD.style.strokeWidth = '';
+        elD.style.filter = '';
+        elD.style.opacity = hlGates ? (hlGates.has(i) ? '1' : '0.24') : '1';
+      }
+      if (elP) {
+        elP.style.fill = baseFill;
+        elP.style.stroke = '';
+        elP.style.strokeWidth = '';
+        elP.style.filter = '';
+        elP.style.opacity = hlGates ? (hlGates.has(i) ? '1' : '0.24') : '1';
+      }
     }
 
     root.querySelectorAll<SVGElement>('[id^="gate-circle-"]').forEach((el) => {
@@ -151,7 +186,7 @@ export function BodyGraph2DChart({
       el.style.visibility = 'hidden';
     });
 
-    // 2. 著色已定義中心（同無意識色 #ff8800）
+    // 2. 著色已定義中心
     const definedSet = new Set(derived.definedCenters);
     derived.definedCenters.forEach((centerId) => {
       const el = root.querySelector<SVGElement>(`#${CENTER_ID_TO_SVG_ID[centerId]}`);
@@ -188,10 +223,43 @@ export function BodyGraph2DChart({
         const centerId = GATE_BY_NUMBER[gateNum]?.centerId;
         if (centerId) {
           elCircle.style.fill = definedSet.has(centerId) ? circleDefColor : circleUndefColor;
-          elCircle.style.opacity = '1';
+          elCircle.style.opacity = hlGates ? (hlGates.has(gateNum) ? '1' : '0.35') : '1';
         }
       }
     });
+
+    // 3.5 套用抽屜選單即時高亮：選中知識點對應通道與經過中心一律填滿無意識色 #ffa946 ＋ 金色發光邊框
+    if (hlGates && hlCenters) {
+      hlGates.forEach((gateNum) => {
+        const elD = root.querySelector<SVGElement>(`#gate-${gateNum}-design`);
+        const elP = root.querySelector<SVGElement>(`#gate-${gateNum}-personality`);
+        if (elD) {
+          elD.style.fill = designColor;
+          elD.style.stroke = goldStroke;
+          elD.style.strokeWidth = '1.15';
+          elD.style.filter = goldFilter;
+          elD.style.opacity = '1';
+        }
+        if (elP) {
+          elP.style.fill = designColor;
+          elP.style.stroke = goldStroke;
+          elP.style.strokeWidth = '1.15';
+          elP.style.filter = goldFilter;
+          elP.style.opacity = '1';
+        }
+      });
+
+      hlCenters.forEach((centerId) => {
+        const el = root.querySelector<SVGElement>(`#${CENTER_ID_TO_SVG_ID[centerId]}`);
+        if (el) {
+          el.style.fill = designColor;
+          el.style.stroke = goldStroke;
+          el.style.strokeWidth = '1.65';
+          el.style.filter = goldFilter;
+          el.style.opacity = '1';
+        }
+      });
+    }
 
     // 4. 四箭頭（放大 1.5 倍，水平維持原位，上排上提至頂輪底～邏輯頂、下排對齊邏輯中下，曼陀羅內隱藏）與 CTB 數值
     if (!showArrows) return;
@@ -231,7 +299,7 @@ export function BodyGraph2DChart({
         arrowLeft.setAttribute('transform', arrowTransform);
         arrowLeft.style.display = v.isLeft ? 'block' : 'none';
         arrowLeft.style.visibility = 'visible';
-        arrowLeft.style.opacity = '1';
+        arrowLeft.style.opacity = hlGates ? '0.32' : '1';
         arrowLeft.querySelectorAll('path').forEach((p) => {
           p.style.fill = arrowFill;
         });
@@ -240,7 +308,7 @@ export function BodyGraph2DChart({
         arrowRight.setAttribute('transform', arrowTransform);
         arrowRight.style.display = v.isLeft ? 'none' : 'block';
         arrowRight.style.visibility = 'visible';
-        arrowRight.style.opacity = '1';
+        arrowRight.style.opacity = hlGates ? '0.32' : '1';
         arrowRight.querySelectorAll('path').forEach((p) => {
           p.style.fill = arrowFill;
         });
@@ -263,14 +331,114 @@ export function BodyGraph2DChart({
         textColor.style.fontWeight = '700';
         textColor.style.fill = arrowFill;
         textColor.textContent = `${v.color}.${v.tone}.${v.base}`;
-        textColor.style.opacity = showArrowValues ? '1' : '0';
+        textColor.style.opacity = showArrowValues ? (hlGates ? '0.32' : '1') : '0';
         textColor.style.visibility = showArrowValues ? 'visible' : 'hidden';
       }
     });
-  }, [svgMarkup, derived, showArrows, showArrowValues, svgRef]);
+  }, [svgMarkup, derived, showArrows, showArrowValues, svgRef, activeHighlightItem]);
+
+  const commitDrawerItem = useCallback(
+    (item: DrawerMenuItem) => {
+      setDrawer(null);
+      if (!onElementClick) return;
+      onElementClick({
+        category: item.category,
+        value: item.value,
+        displayValue: item.displayValue,
+        siblingChannels: item.siblingChannels,
+      });
+    },
+    [onElementClick]
+  );
+
+  // 全域監聽按住上下滑動（Press & Scrub）與 Esc 關閉
+  useEffect(() => {
+    if (!drawer) return;
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (!scrubbingRef.current || !drawerStateRef.current) return;
+      if (Math.abs(e.clientY - scrubStartYRef.current) > 6) {
+        scrubMovedRef.current = true;
+      }
+      const dEl = drawerRef.current;
+      const cur = drawerStateRef.current;
+      if (!dEl || cur.items.length === 0) return;
+      const rect = dEl.getBoundingClientRect();
+      const ratio = (e.clientY - rect.top) / Math.max(1, rect.height);
+      const nextIdx = Math.max(0, Math.min(cur.items.length - 1, Math.floor(ratio * cur.items.length)));
+      if (nextIdx !== cur.activeIdx) {
+        setDrawer((prev) => (prev ? { ...prev, activeIdx: nextIdx } : null));
+      }
+    };
+
+    const onPointerUp = () => {
+      if (!scrubbingRef.current) return;
+      scrubbingRef.current = false;
+      const cur = drawerStateRef.current;
+      if (scrubMovedRef.current && cur) {
+        const picked = cur.items[cur.activeIdx];
+        if (picked) commitDrawerItem(picked);
+      }
+      scrubMovedRef.current = false;
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDrawer(null);
+    };
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [Boolean(drawer), commitDrawerItem]);
+
+  // 點擊／按住通道「填色色塊」（#gate-N-design / #gate-N-personality）即彈出 5 層（整合）或 3 層（一般）奶油色抽屜
+  const handleSvgPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!onElementClick) return;
+    let node = e.target as Element | null;
+    while (node && node !== e.currentTarget) {
+      const id = node.id || '';
+      const gatePathMatch = id.match(/^gate-(\d+)-(?:design|personality)$/);
+      if (gatePathMatch) {
+        const g = Number(gatePathMatch[1]);
+        const items = buildChannelDrawerItems(g);
+        if (items.length === 0) return;
+
+        e.preventDefault();
+        const drawerW = 136;
+        const drawerH = items.length * 42 + 12;
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        // 盡量靠通道外側展開（左半邊放左、右半邊放右，若空間不夠自動翻轉到另一側）
+        let left = e.clientX - drawerW - 22;
+        if (left < 10) left = Math.min(vw - drawerW - 10, e.clientX + 22);
+        const top = Math.max(72, Math.min(vh - drawerH - 14, e.clientY - drawerH / 2));
+
+        // 預設先高亮該條通道（整合通道選第 3 層第一條，一般通道選第 3 層該條通道）
+        const defaultIdx = Math.min(2, items.length - 1);
+        scrubbingRef.current = true;
+        scrubStartYRef.current = e.clientY;
+        scrubMovedRef.current = false;
+        suppressNextClickRef.current = true;
+        setDrawer({ left, top, items, activeIdx: defaultIdx });
+        return;
+      }
+      node = node.parentElement;
+    }
+  };
 
   const handleSvgClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!onElementClick) return;
+    if (suppressNextClickRef.current) {
+      suppressNextClickRef.current = false;
+      return;
+    }
     let node = e.target as Element | null;
     while (node && node !== e.currentTarget) {
       const id = node.id || '';
@@ -292,25 +460,8 @@ export function BodyGraph2DChart({
         onElementClick({ category: 'Gate', value: `Gate ${g}`, displayValue: `Gate ${g}（${g} 號閘門）` });
         return;
       }
-      // 3. 點擊通道線（#gate-N-design / #gate-N-personality）：一律開啟對應 Channel 卡片
-      // 若為整合通道閘門（10/20/34/57），只帶出從該閘門出去的 3 條整合通道供頁籤切換
-      const gatePathMatch = id.match(/^gate-(\d+)-(?:design|personality)$/);
-      if (gatePathMatch) {
-        const g = Number(gatePathMatch[1]);
-        const targetCh =
-          derived.activeChannels.find((ch) => ch.gates[0] === g || ch.gates[1] === g) ||
-          CHANNELS.find((ch) => ch.gates[0] === g || ch.gates[1] === g);
-        if (targetCh) {
-          const chCode = `${targetCh.gates[0]}-${targetCh.gates[1]}`;
-          onElementClick({
-            category: 'Channel',
-            value: chCode,
-            displayValue: `Channel ${chCode}`,
-            siblingChannels: INTEGRATION_BY_GATE[g],
-          });
-        } else {
-          onElementClick({ category: 'Gate', value: `Gate ${g}`, displayValue: `Gate ${g}（${g} 號閘門）` });
-        }
+      // 3. 通道色塊已由 onPointerDown 抽屜處理
+      if (/^gate-(\d+)-(?:design|personality)$/.test(id)) {
         return;
       }
       // 4. 點擊九大中心
@@ -325,11 +476,48 @@ export function BodyGraph2DChart({
   };
 
   return (
-    <div
-      ref={containerRef}
-      className={`wb-bodygraph-2d ${onElementClick ? 'wb-bodygraph-2d--interactive' : ''} ${className}`}
-      onClick={handleSvgClick}
-      dangerouslySetInnerHTML={{ __html: svgMarkup }}
-    />
+    <>
+      <div
+        ref={containerRef}
+        className={`wb-bodygraph-2d ${onElementClick ? 'wb-bodygraph-2d--interactive' : ''} ${className}`}
+        onPointerDown={handleSvgPointerDown}
+        onClick={handleSvgClick}
+        dangerouslySetInnerHTML={{ __html: svgMarkup }}
+      />
+
+      {drawer &&
+        createPortal(
+          <div
+            className="wb-channel-drawer-overlay"
+            onClick={() => setDrawer(null)}
+            onContextMenu={(e) => e.preventDefault()}
+          >
+            <div
+              ref={drawerRef}
+              className="wb-channel-drawer"
+              style={{ left: `${drawer.left}px`, top: `${drawer.top}px` }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              {drawer.items.map((item, idx) => {
+                const isActive = idx === drawer.activeIdx;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`wb-channel-drawer__item ${isActive ? 'wb-channel-drawer__item--active' : ''}`}
+                    onPointerEnter={() =>
+                      setDrawer((prev) => (prev ? { ...prev, activeIdx: idx } : null))
+                    }
+                    onClick={() => commitDrawerItem(item)}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>,
+          document.body
+        )}
+    </>
   );
 }
