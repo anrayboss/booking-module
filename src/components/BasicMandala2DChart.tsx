@@ -484,7 +484,7 @@ export function BasicMandala2DChart({
           );
         })}
 
-        {/* 1.2 放射狀高亮光束層（相鄰同色閘門自動合併為單一扇區，置於中央白色漸層圓底下自然隱沒） */}
+        {/* 1.2 放射狀高亮遮罩層（無粗邊，以 0.1 透明度隨機色遮罩覆蓋選中範圍並隱沒於中央白色漸層圓底下） */}
         {mergedRadialRuns.map((run) => {
           if (run.len >= 64) {
             return (
@@ -493,9 +493,8 @@ export function BasicMandala2DChart({
                 cx={CX}
                 cy={CY}
                 r={R_QUAD_OUTER}
-                fill="rgba(255, 196, 140, 0.08)"
-                stroke={run.color}
-                strokeWidth={3.2}
+                fill={run.color}
+                fillOpacity={0.1}
                 style={{ pointerEvents: 'none' }}
               />
             );
@@ -506,16 +505,14 @@ export function BasicMandala2DChart({
             <path
               key={`hl-rad-${run.startIdx}-${run.len}`}
               d={describeArcWedge(0, R_QUAD_OUTER, startRad, endRad)}
-              fill="rgba(255, 196, 140, 0.08)"
-              stroke={run.color}
-              strokeWidth={3.0}
-              strokeLinejoin="round"
+              fill={run.color}
+              fillOpacity={0.1}
               style={{ pointerEvents: 'none' }}
             />
           );
         })}
 
-        {/* 1.3 星座／象限單一單位放射扇區粗描邊（同樣置於中央白色漸層圓底下，兩側放射邊線自然隱沒進中央白圓） */}
+        {/* 1.3 星座／象限單一單位放射遮罩（無粗邊，0.1 透明度隨機色覆蓋並隱沒進中央白圓） */}
         {outerHl.zodiacIdx !== null && (() => {
           const i = outerHl.zodiacIdx;
           const startRad = wheelIndexToSvgRad(i * (64 / 12) - 5 / 6);
@@ -523,10 +520,8 @@ export function BasicMandala2DChart({
           return (
             <path
               d={describeArcWedge(0, R_QUAD_OUTER, endRad, startRad)}
-              fill="rgba(255, 196, 140, 0.08)"
-              stroke={activeHlColor}
-              strokeWidth={3.6}
-              strokeLinejoin="round"
+              fill={activeHlColor}
+              fillOpacity={0.1}
               style={{ pointerEvents: 'none' }}
             />
           );
@@ -539,10 +534,8 @@ export function BasicMandala2DChart({
           return (
             <path
               d={describeArcWedge(0, R_QUAD_OUTER, startRad, endRad)}
-              fill="rgba(255, 196, 140, 0.08)"
-              stroke={activeHlColor}
-              strokeWidth={3.6}
-              strokeLinejoin="round"
+              fill={activeHlColor}
+              fillOpacity={0.1}
               style={{ pointerEvents: 'none' }}
             />
           );
@@ -619,7 +612,6 @@ export function BasicMandala2DChart({
           const [lx2, ly2] = polar(R_GATE_INNER, startRad);
           const [tx, ty] = polar((R_ZODIAC_INNER + R_GATE_INNER) / 2, midRad);
           const deg = (midRad * 180) / Math.PI + 90;
-          const isZodiacHl = outerHl.zodiacIdx === i;
 
           return (
             <g
@@ -631,7 +623,7 @@ export function BasicMandala2DChart({
             >
               <path
                 d={describeArcWedge(R_ZODIAC_INNER, R_GATE_INNER, endRad, startRad)}
-                fill={isZodiacHl ? 'rgba(255, 196, 140, 0.14)' : 'transparent'}
+                fill="transparent"
               />
               <line x1={lx1} y1={ly1} x2={lx2} y2={ly2} stroke={strokeColor} strokeWidth={1.2} />
               <g transform={`translate(${tx}, ${ty}) rotate(${deg})`}>
@@ -659,7 +651,6 @@ export function BasicMandala2DChart({
           const startRad = wheelIndexToSvgRad(qm.startWheelFloat + 16);
           const [lx1, ly1] = polar(R_QUAD_INNER, endRad);
           const [lx2, ly2] = polar(R_QUAD_OUTER, endRad);
-          const isQuadHl = outerHl.quadrantId === qm.id;
 
           return (
             <g
@@ -686,7 +677,7 @@ export function BasicMandala2DChart({
             >
               <path
                 d={describeArcWedge(R_QUAD_INNER, R_QUAD_OUTER, startRad, endRad)}
-                fill={isQuadHl ? 'rgba(255, 196, 140, 0.18)' : qm.fill}
+                fill={qm.fill}
               />
               <line x1={lx1} y1={ly1} x2={lx2} y2={ly2} stroke={strokeColor} strokeWidth={1.35} />
               <text
@@ -719,7 +710,6 @@ export function BasicMandala2DChart({
             const angleSup = ANGLE_SUP_MAP[entry.body];
             const fill = entry.side === 'd' ? designColor : personalityColor;
             if (angleSup) {
-              const isAngleHl = activeRadialGateSet.has(gate.gate);
               return (
                 <text
                   key={`ps-${gate.gate}-${entry.side}-${entry.body}-${idx}`}
@@ -729,7 +719,7 @@ export function BasicMandala2DChart({
                   dominantBaseline="middle"
                   fontSize={(13 * shrink).toFixed(1)}
                   fontWeight={700}
-                  fill={isAngleHl ? radialGateColors?.[gate.gate] || activeHlColor : fill}
+                  fill={fill}
                   style={{ cursor: 'pointer' }}
                   onMouseEnter={() => setOuterHl(buildPlanetHover(gate.gate))}
                   onMouseLeave={() => setOuterHl(EMPTY_OUTER_HL)}
@@ -765,9 +755,8 @@ export function BasicMandala2DChart({
               onMouseLeave: () => setOuterHl(EMPTY_OUTER_HL),
               ...makeTouchLongPress(() => setOuterHl(buildPlanetHover(gate.gate))),
             };
-            const isPlanetHl = activeRadialGateSet.has(gate.gate);
             if (glyph) {
-              const s = (isPlanetHl ? 1.42 : 1.28) * shrink;
+              const s = 1.28 * shrink;
               return (
                 <g
                   key={`ps-${gate.gate}-${entry.side}-${entry.body}-${idx}`}
@@ -776,14 +765,7 @@ export function BasicMandala2DChart({
                   onClick={handlePlanetClick}
                   {...planetHoverProps}
                 >
-                  <circle
-                    cx={0}
-                    cy={0}
-                    r={10}
-                    fill={isPlanetHl ? 'rgba(255, 250, 245, 0.85)' : 'transparent'}
-                    stroke={isPlanetHl ? radialGateColors?.[gate.gate] || activeHlColor : 'none'}
-                    strokeWidth={isPlanetHl ? 1.5 : 0}
-                  />
+                  <circle cx={0} cy={0} r={10} fill="transparent" />
                   <path
                     d={glyph.d}
                     stroke={fill}

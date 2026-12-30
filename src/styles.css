@@ -1674,8 +1674,9 @@ input[type='radio'] {
 .wb-layer-chips--single-row {
   flex-wrap: nowrap;
   overflow-x: auto;
+  overflow-y: hidden;
   scrollbar-width: thin;
-  padding-bottom: 3px;
+  padding-bottom: 4px;
 }
 
 .wb-layer-chips--single-row .wb-layer-chip {
@@ -2075,6 +2076,7 @@ input[type='radio'] {
 
 .wb-layer-chips {
   flex: 1 1 0;
+  min-width: 0;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;

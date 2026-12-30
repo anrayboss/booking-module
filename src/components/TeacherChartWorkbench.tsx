@@ -439,10 +439,11 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
 
   const ephemReady = Boolean(ephem);
   const day24hScan = useMemo(() => {
-    if (!ephemReady) return null;
+    // 閘門與屬性切換分段限定於 24H（1 日）內展示
+    if (!ephemReady || spanDays > 1) return null;
     return scanTimeWindowTransitions(
       windowStartInfo.utcDate,
-      spanDays,
+      1,
       ianaTz,
       geoInit.record.lat,
       geoInit.record.lng,
@@ -1335,6 +1336,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                       initialMinutes={initialMinutes}
                       spanCount={spanCount}
                       spanUnit={spanUnit}
+                      spanDays={spanDays}
                       scan={day24hScan}
                       onChangeOffsetMinutes={setScrubMinutes}
                       onChangeSpan={(nextCount, nextUnit) => {
@@ -1574,6 +1576,13 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                               className="wb-layer-group__label wb-layer-group__label--drag wb-layer-group__label--toggle"
                               title="單點切換「胺基酸／密碼子環」；長按收合或展開為單行；拖曳調整順序"
                               {...dragProps}
+                              onDragStart={(e) => {
+                                if (aminoLongPressTimerRef.current !== null) {
+                                  window.clearTimeout(aminoLongPressTimerRef.current);
+                                  aminoLongPressTimerRef.current = null;
+                                }
+                                dragProps.onDragStart(e);
+                              }}
                               onPointerDown={() => {
                                 aminoLongPressFiredRef.current = false;
                                 if (aminoLongPressTimerRef.current !== null) {
@@ -1583,7 +1592,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                                   aminoLongPressFiredRef.current = true;
                                   aminoLongPressTimerRef.current = null;
                                   setAminoCodonCollapsed((v) => !v);
-                                }, 400);
+                                }, 380);
                               }}
                               onPointerUp={() => {
                                 if (aminoLongPressTimerRef.current !== null) {
@@ -1597,12 +1606,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                                   aminoLongPressTimerRef.current = null;
                                 }
                               }}
-                              onPointerCancel={() => {
-                                if (aminoLongPressTimerRef.current !== null) {
-                                  window.clearTimeout(aminoLongPressTimerRef.current);
-                                  aminoLongPressTimerRef.current = null;
-                                }
-                              }}
+                              onContextMenu={(e) => e.preventDefault()}
                               onClick={() => {
                                 if (aminoLongPressFiredRef.current) {
                                   aminoLongPressFiredRef.current = false;

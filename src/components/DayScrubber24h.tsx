@@ -57,6 +57,7 @@ export function DayScrubber24h({
   initialMinutes,
   spanCount,
   spanUnit,
+  spanDays,
   scan,
   onChangeOffsetMinutes,
   onChangeSpan,
@@ -68,6 +69,7 @@ export function DayScrubber24h({
   initialMinutes: number;
   spanCount: number;
   spanUnit: TimeSpanUnit;
+  spanDays: number;
   scan: Day24hScanResult | null;
   onChangeOffsetMinutes: (min: number) => void;
   onChangeSpan: (count: number, unit: TimeSpanUnit) => void;
@@ -94,18 +96,20 @@ export function DayScrubber24h({
     return () => window.removeEventListener('pointerdown', onDown);
   }, [unitPickerOpen]);
 
-  const totalMinutes = scan?.totalMinutes || 1440;
+  const totalMinutes = spanDays * 1440;
   const maxMin = totalMinutes - 1;
-  const spanDays = scan?.spanDays || 1;
+  const is24hMode = spanDays === 1;
   const unitMeta = getSpanUnitMeta(spanUnit);
 
   const isCalibrated = offsetMinutes !== initialMinutes;
   const pct = (offsetMinutes / Math.max(1, maxMin)) * 100;
 
   const activeSegment =
-    scan?.segments.find((seg) => offsetMinutes >= seg.startMin && offsetMinutes < seg.endMin) ||
-    scan?.segments[scan.segments.length - 1] ||
-    null;
+    is24hMode && scan
+      ? scan.segments.find((seg) => offsetMinutes >= seg.startMin && offsetMinutes < seg.endMin) ||
+        scan.segments[scan.segments.length - 1] ||
+        null
+      : null;
 
   // 控制球鎖定 1 分鐘刻度
   const clientXToMinute = (clientX: number): number => {
@@ -269,10 +273,12 @@ export function DayScrubber24h({
               ↺ 還原
             </button>
           )}
-          <span className="wb-24h-legend" title="淺奶油細線＝星體跨閘門；暖橘粗線＝核心屬性變動（控制球固定 1 分鐘精度）">
-            <i className="wb-24h-dot wb-24h-dot--gate" />閘門
-            <i className="wb-24h-dot wb-24h-dot--major" />核心
-          </span>
+          {is24hMode && (
+            <span className="wb-24h-legend" title="淺奶油細線＝星體跨閘門；暖橘粗線＝核心屬性變動（控制球固定 1 分鐘精度）">
+              <i className="wb-24h-dot wb-24h-dot--gate" />閘門
+              <i className="wb-24h-dot wb-24h-dot--major" />核心
+            </span>
+          )}
         </div>
 
         <div
@@ -289,29 +295,35 @@ export function DayScrubber24h({
           aria-valuenow={offsetMinutes}
           aria-valuetext={currentClockText}
         >
-          {(scan?.segments || [{ index: 0, startMin: 0, endMin: totalMinutes, startTransition: null, endTransition: null }]).map(
-            (seg) => {
-              const leftPct = (seg.startMin / totalMinutes) * 100;
-              const widthPct = ((seg.endMin - seg.startMin) / totalMinutes) * 100;
-              const isActive = activeSegment ? activeSegment.index === seg.index : true;
-              return (
-                <div
-                  key={`seg-${seg.index}`}
-                  className={`wb-24h-seg ${isActive ? 'wb-24h-seg--active' : ''}`}
-                  style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
-                />
-              );
-            }
-          )}
+          {is24hMode ? (
+            <>
+              {(scan?.segments || [{ index: 0, startMin: 0, endMin: totalMinutes, startTransition: null, endTransition: null }]).map(
+                (seg) => {
+                  const leftPct = (seg.startMin / totalMinutes) * 100;
+                  const widthPct = ((seg.endMin - seg.startMin) / totalMinutes) * 100;
+                  const isActive = activeSegment ? activeSegment.index === seg.index : true;
+                  return (
+                    <div
+                      key={`seg-${seg.index}`}
+                      className={`wb-24h-seg ${isActive ? 'wb-24h-seg--active' : ''}`}
+                      style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
+                    />
+                  );
+                }
+              )}
 
-          {scan?.transitions.map((tr) => (
-            <div
-              key={`tr-${tr.minute}`}
-              className={`wb-24h-tick ${tr.isMajor ? 'wb-24h-tick--major' : ''}`}
-              style={{ left: `${(tr.minute / totalMinutes) * 100}%` }}
-              title={`${tr.timeLabel} ${tr.changes.map((c) => `${c.body} ${c.fromGate}→${c.toGate}`).join('、')}`}
-            />
-          ))}
+              {scan?.transitions.map((tr) => (
+                <div
+                  key={`tr-${tr.minute}`}
+                  className={`wb-24h-tick ${tr.isMajor ? 'wb-24h-tick--major' : ''}`}
+                  style={{ left: `${(tr.minute / totalMinutes) * 100}%` }}
+                  title={`${tr.timeLabel} ${tr.changes.map((c) => `${c.body} ${c.fromGate}→${c.toGate}`).join('、')}`}
+                />
+              ))}
+            </>
+          ) : (
+            <div className="wb-24h-seg wb-24h-seg--active" style={{ left: '0%', width: `${pct}%` }} />
+          )}
 
           <div className={`wb-24h-thumb ${dragging ? 'wb-24h-thumb--drag' : ''}`} style={{ left: `${pct}%` }}>
             {dragging && (
@@ -328,7 +340,7 @@ export function DayScrubber24h({
           ))}
         </div>
 
-        {activeSegment && (
+        {is24hMode && activeSegment && (
           <div className="wb-24h-summary">
             {activeSegment.startTransition ? (
               <TransitionBadge tr={activeSegment.startTransition} align="left" maxMin={maxMin} onJump={onChangeOffsetMinutes} />
