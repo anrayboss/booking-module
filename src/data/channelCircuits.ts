@@ -369,7 +369,7 @@ export const LAYER_PRESETS: ReadonlyArray<LayerPresetDef> = [
   {
     id: 'gates-of-love',
     category: 'gateTheme',
-    label: '愛的十個閘門',
+    label: '愛的閘門',
     description: '超越之愛 10/15/25/46 ＋ 世俗之愛 10/28/40/41/44/55/58',
     gates: [10, 15, 25, 46, 28, 40, 41, 44, 55, 58],
     circleFocus: true,
@@ -377,7 +377,7 @@ export const LAYER_PRESETS: ReadonlyArray<LayerPresetDef> = [
   {
     id: 'role-gates',
     category: 'gateTheme',
-    label: '8 角色閘門',
+    label: '角色閘門',
     description: '10/7/13/1（G 中心）＋ 59/27/6/50（人生角色原型）',
     gates: [10, 7, 13, 1, 59, 27, 6, 50],
     circleFocus: true,
@@ -385,7 +385,7 @@ export const LAYER_PRESETS: ReadonlyArray<LayerPresetDef> = [
   {
     id: 'melancholy-gates',
     category: 'gateTheme',
-    label: '個體憂鬱',
+    label: '憂鬱閘門',
     description: '個體迴路全體 22 個閘門（突變前的化學憂鬱）',
     gates: [1, 2, 3, 8, 10, 12, 14, 20, 22, 23, 24, 25, 28, 34, 38, 39, 43, 51, 55, 57, 60, 61],
     circleFocus: true,
