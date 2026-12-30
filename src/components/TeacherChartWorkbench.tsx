@@ -237,7 +237,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
   const spanDays = useMemo(() => computeSpanTotalDays(spanCount, spanUnit), [spanCount, spanUnit]);
   const isTimeCalibrated = scrubMinutes !== initialMinutes;
   const [channelCardMode, setChannelCardMode] = useState<ChannelCardMode>('channel');
-  const [centerHoverMode, setCenterHoverMode] = useState<CenterHoverMode>('centerOnly');
+  const [centerHoverMode, setCenterHoverMode] = useState<CenterHoverMode>('centerWithGates');
   const [layerGroupOrder, setLayerGroupOrder] = useState<LayerGroupKey[]>(loadLayerGroupOrder);
   const [draggingLayerGroup, setDraggingLayerGroup] = useState<LayerGroupKey | null>(null);
   const [dragOverLayerGroup, setDragOverLayerGroup] = useState<LayerGroupKey | null>(null);
@@ -1181,6 +1181,12 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                     channelCardMode={channelCardMode}
                     centerHoverMode={centerHoverMode}
                     activeSpecialCircuit={activeSpecialCircuit}
+                    arrowSourceGates={{
+                      tl: [ephem.design.Sun.gate, ephem.design.Earth.gate],
+                      bl: [ephem.design['North Node'].gate, ephem.design['South Node'].gate],
+                      tr: [ephem.personality.Sun.gate, ephem.personality.Earth.gate],
+                      br: [ephem.personality['North Node'].gate, ephem.personality['South Node'].gate],
+                    }}
                     svgRef={bodygraphSvgRef}
                     onElementClick={openFullscreenChartCard}
                     externalHighlight={planetHoverHl || toolbarPresetHl}

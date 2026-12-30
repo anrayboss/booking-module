@@ -177,7 +177,7 @@ export function BasicMandala2DChart({
   showLilith = false,
   showAngles = false,
   channelCardMode = 'channel',
-  centerHoverMode = 'centerOnly',
+  centerHoverMode = 'centerWithGates',
   activeSpecialCircuit = null,
   forcedHighlight = null,
   mandalaSvgRef,
@@ -620,6 +620,21 @@ export function BasicMandala2DChart({
               onMouseEnter={() => setOuterHl(buildZodiacHover(i))}
               onMouseLeave={() => setOuterHl(EMPTY_OUTER_HL)}
               {...makeTouchLongPress(() => setOuterHl(buildZodiacHover(i)))}
+              onClick={
+                onElementClick
+                  ? () => {
+                      if (longPressFiredRef.current) {
+                        longPressFiredRef.current = false;
+                        return;
+                      }
+                      onElementClick({
+                        category: 'Zodiac',
+                        value: `${z.name}座`,
+                        displayValue: `${z.name}座`,
+                      });
+                    }
+                  : undefined
+              }
             >
               <path
                 d={describeArcWedge(R_ZODIAC_INNER, R_GATE_INNER, endRad, startRad)}

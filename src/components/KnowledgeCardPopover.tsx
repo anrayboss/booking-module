@@ -864,9 +864,12 @@ export function KnowledgeCardPopover({
 
           {hasContent && (
             <div className="wb-spotlight-prose">
-              {data!.content.split(/\n{2,}/).map((para, idx) => (
-                <p key={idx}>{para}</p>
-              ))}
+              {data!.content
+                .replace(/\\n/g, '\n')
+                .split(/\n{2,}/)
+                .map((para, idx) => (
+                  <p key={idx}>{para}</p>
+                ))}
             </div>
           )}
 

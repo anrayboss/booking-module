@@ -52,7 +52,8 @@ export interface ChartElementClick {
     | 'Concept'
     | 'Quadrant'
     | 'AminoAcid'
-    | 'GKSphere';
+    | 'GKSphere'
+    | 'Zodiac';
   value: string;
   displayValue: string;
   siblingChannels?: string[];
@@ -98,6 +99,8 @@ export interface BodyGraphHighlight {
   gateColors?: Record<number, string>;
   centerColors?: Partial<Record<CenterId, string>>;
   highlightGateCircles?: number[];
+  /** 四箭頭 hover／長按強調位置（tl / bl / tr / br） */
+  arrowPos?: 'tl' | 'bl' | 'tr' | 'br';
   /** 供星體列表／曼陀羅放射狀同步高亮的閘門清單（若省略則預設等同 gates） */
   linkedGates?: number[];
 }
@@ -107,8 +110,9 @@ export function BodyGraph2DChart({
   showArrows = true,
   showArrowValues = true,
   channelCardMode = 'channel',
-  centerHoverMode = 'centerOnly',
+  centerHoverMode = 'centerWithGates',
   activeSpecialCircuit = null,
+  arrowSourceGates,
   className = '',
   svgRef,
   onElementClick,
@@ -121,6 +125,7 @@ export function BodyGraph2DChart({
   channelCardMode?: ChannelCardMode;
   centerHoverMode?: CenterHoverMode;
   activeSpecialCircuit?: SpecialCircuitId | null;
+  arrowSourceGates?: Record<'tl' | 'bl' | 'tr' | 'br', number[]>;
   className?: string;
   svgRef?: React.MutableRefObject<SVGSVGElement | null>;
   onElementClick?: (item: ChartElementClick) => void;
@@ -140,6 +145,7 @@ export function BodyGraph2DChart({
   const effectiveHighlight: BodyGraphHighlight =
     hoverHighlight.gates.length > 0 ||
     hoverHighlight.centers.length > 0 ||
+    Boolean(hoverHighlight.arrowPos) ||
     (hoverHighlight.highlightGateCircles && hoverHighlight.highlightGateCircles.length > 0)
       ? hoverHighlight
       : externalHighlight || { gates: [], centers: [] };
@@ -400,6 +406,18 @@ export function BodyGraph2DChart({
         el.style.strokeLinejoin = '';
       }
     });
+
+    // 3. 四箭頭 hover／長按強調特效
+    (['tl', 'bl', 'tr', 'br'] as const).forEach((pos) => {
+      const active = effectiveHighlight.arrowPos === pos;
+      const filterVal = active ? `drop-shadow(0 0 2.5px ${strokeColor}) drop-shadow(0 0 5px ${strokeColor})` : '';
+      const aL = root.querySelector<SVGElement>(`#arrow-${pos}-left`);
+      const aR = root.querySelector<SVGElement>(`#arrow-${pos}-right`);
+      const tC = root.querySelector<SVGElement>(`#text-${pos}-color`);
+      if (aL) aL.style.filter = filterVal;
+      if (aR) aR.style.filter = filterVal;
+      if (tC) tC.style.filter = filterVal;
+    });
   }, [svgMarkup, effectiveHighlight, derived]);
 
   const resolveChannelClickForGate = (
@@ -504,6 +522,25 @@ export function BodyGraph2DChart({
     let node = target as Element | null;
     while (node && node !== stopEl) {
       const id = node.id || '';
+      // 0. 四箭頭或 CTB 數值：強調該箭頭並連動其來源星體閘門（太陽／地球或南北交點）
+      const arrowMatch = id.match(/^(?:arrow|text)-(tl|bl|tr|br)-/);
+      if (arrowMatch) {
+        const pos = arrowMatch[1] as 'tl' | 'bl' | 'tr' | 'br';
+        const srcGates = Array.from(new Set(arrowSourceGates?.[pos] || []));
+        const srcCenters = Array.from(
+          new Set(srcGates.map((gn) => GATE_BY_NUMBER[gn]?.centerId).filter((c): c is CenterId => Boolean(c)))
+        );
+        return {
+          key: `arrow:${pos}`,
+          hl: {
+            gates: srcGates,
+            centers: srcCenters,
+            color: pickRandomGlowColor(),
+            arrowPos: pos,
+            linkedGates: srcGates,
+          },
+        };
+      }
       // 1. 閘門圓圈／數字：強調該單一閘門（半條管線＋圓圈＋所屬中心）
       const gateCircleMatch = id.match(/^gate-(?:circle|text|label)-(\d+)/);
       if (gateCircleMatch) {
@@ -574,7 +611,7 @@ export function BodyGraph2DChart({
     const hit = resolveHoverTarget(e.target, e.currentTarget);
     if (!hit) {
       lastHoverKeyRef.current = null;
-      if (hoverHighlight.gates.length > 0 || hoverHighlight.centers.length > 0) {
+      if (hoverHighlight.gates.length > 0 || hoverHighlight.centers.length > 0 || hoverHighlight.arrowPos) {
         applyInternalHighlight(null);
       }
       return;
@@ -586,7 +623,7 @@ export function BodyGraph2DChart({
 
   const handleSvgMouseLeave = () => {
     lastHoverKeyRef.current = null;
-    if (hoverHighlight.gates.length > 0 || hoverHighlight.centers.length > 0) {
+    if (hoverHighlight.gates.length > 0 || hoverHighlight.centers.length > 0 || hoverHighlight.arrowPos) {
       applyInternalHighlight(null);
     }
   };
