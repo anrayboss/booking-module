@@ -226,6 +226,14 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
     setScrubMinutes(initialMinutes);
   }, [booking.id, initialMinutes]);
 
+  // 展開老師解讀工作臺時解除頂部 .top-bar 釘選，讓工作臺可滑動隱藏頁首；離開工作臺自動恢復釘選
+  useEffect(() => {
+    document.body.classList.add('wb-workbench-open');
+    return () => {
+      document.body.classList.remove('wb-workbench-open');
+    };
+  }, []);
+
   const spanDays = useMemo(() => computeSpanTotalDays(spanCount, spanUnit), [spanCount, spanUnit]);
   const isTimeCalibrated = scrubMinutes !== initialMinutes;
   const [channelCardMode, setChannelCardMode] = useState<ChannelCardMode>('channel');

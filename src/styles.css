@@ -1599,6 +1599,33 @@ input[type='radio'] {
   cursor: grabbing;
 }
 
+/* 展開老師解讀工作臺時解除頂部頁首釘選，讓頁面可往下滑動隱藏頁首；其他頁面維持 sticky */
+body.wb-workbench-open .top-bar {
+  position: relative;
+}
+
+/* 閘門卡內長文本屬性（Shadow / Gift / Shiddi 與 1~6 爻爻辭）單點摺疊樣式 */
+.wb-card-props__dt--collapsible {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  user-select: none;
+}
+
+.wb-card-props__dt--collapsible:hover {
+  color: #a44918;
+}
+
+.wb-card-props__caret {
+  font-size: 10px;
+  opacity: 0.65;
+}
+
+.wb-card-props__row--collapsed {
+  padding-bottom: 2px;
+}
+
 /* ============================================================================
    齒輪圖層雙 Accordion（時間旅行 ／ 1001 種觀看人類設計的方法）
    ============================================================================ */

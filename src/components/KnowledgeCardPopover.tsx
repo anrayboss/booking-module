@@ -153,6 +153,7 @@ export function KnowledgeCardPopover({
   const [draft, setDraft] = useState('');
   const [showEditor, setShowEditor] = useState(false);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
+  const [collapsedProps, setCollapsedProps] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
   const [saveMsg, setSaveMsg] = useState('');
 
@@ -456,12 +457,19 @@ export function KnowledgeCardPopover({
     const isDragOver = dragOverKey === p.key && draggingProp?.group === groupName;
     const canEdit = p.editable && Boolean(data?.pageId);
 
+    const isCollapsible =
+      target.category === 'Gate' &&
+      (/^(Shadow|Gift|Shiddi|Siddhi)$/i.test(p.key.trim()) ||
+        p.group === '爻辭' ||
+        /^[1-6一二三四五六]爻/.test(p.key.trim()));
+    const isCollapsed = isCollapsible && Boolean(collapsedProps[p.key]);
+
     return (
       <div
         key={p.key}
         className={`wb-card-props__row ${p.stacked ? 'wb-card-props__row--stacked' : ''} ${
-          isDragOver ? 'wb-card-props__row--dragover' : ''
-        }`}
+          isCollapsed ? 'wb-card-props__row--collapsed' : ''
+        } ${isDragOver ? 'wb-card-props__row--dragover' : ''}`}
         onDragOver={(e) => {
           if (draggingProp?.group === groupName) {
             e.preventDefault();
@@ -478,8 +486,13 @@ export function KnowledgeCardPopover({
       >
         <dt
           draggable
-          className="wb-card-props__dt"
-          title="按住拖曳可調整屬性順序"
+          className={`wb-card-props__dt ${isCollapsible ? 'wb-card-props__dt--collapsible' : ''}`}
+          title={isCollapsible ? '單點摺疊／展開內容；按住拖曳可調整順序' : '按住拖曳可調整屬性順序'}
+          onClick={
+            isCollapsible
+              ? () => setCollapsedProps((prev) => ({ ...prev, [p.key]: !prev[p.key] }))
+              : undefined
+          }
           onDragStart={(e) => {
             setDraggingProp({ group: groupName, key: p.key });
             e.dataTransfer.effectAllowed = 'move';
@@ -490,9 +503,15 @@ export function KnowledgeCardPopover({
             setDragOverKey(null);
           }}
         >
-          {p.key}
+          <span>{p.key}</span>
+          {isCollapsible && (
+            <span className="wb-card-props__caret" aria-hidden="true">
+              {isCollapsed ? '▸' : '▾'}
+            </span>
+          )}
         </dt>
 
+        {!isCollapsed && (
         <dd>
           {p.propType === 'relation' ? (
             p.relations && p.relations.length > 0 ? (
@@ -608,6 +627,7 @@ export function KnowledgeCardPopover({
             <span className="wb-prop-empty">（空）</span>
           )}
         </dd>
+        )}
       </div>
     );
   };
