@@ -1600,13 +1600,92 @@ input[type='radio'] {
 }
 
 /* ============================================================================
-   24H 出生時間推演滑桿（分段發光＋星體跨閘門標記）
+   齒輪圖層雙 Accordion（時間旅行 ／ 1001 種觀看人類設計的方法）
    ============================================================================ */
-.wb-layer-group--24h {
-  padding-bottom: 6px;
-  border-bottom: 1px dashed rgba(245, 232, 214, 0.14);
+.wb-acc-section {
+  border: 1px solid rgba(245, 232, 214, 0.16);
+  border-radius: 10px;
+  background: rgba(245, 232, 214, 0.025);
+  overflow: visible;
 }
 
+.wb-acc-header {
+  position: relative;
+  width: 100%;
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--cream);
+  padding: 8px 28px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.wb-acc-header:hover {
+  background: rgba(245, 232, 214, 0.06);
+}
+
+.wb-acc-header--open {
+  border-bottom: 1px solid rgba(245, 232, 214, 0.12);
+}
+
+.wb-acc-title {
+  text-align: center;
+}
+
+.wb-acc-caret {
+  position: absolute;
+  right: 12px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.wb-acc-body {
+  padding: 10px 8px;
+}
+
+.wb-acc-body--groups {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* 胺基酸／密碼子環 標題按鈕（單點切換、長按收合為單行） */
+.wb-layer-group__label--toggle {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-family: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-style: dashed;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.wb-layer-chips--single-row {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding-bottom: 3px;
+}
+
+.wb-layer-chips--single-row .wb-layer-chip {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+/* ============================================================================
+   時間旅行自訂寬度控制（上下箭頭最左 → 數字輸入框 → 單位選擇拉霸）
+   ============================================================================ */
 .wb-24h-wrap {
   display: flex;
   align-items: flex-start;
@@ -1614,51 +1693,133 @@ input[type='radio'] {
   width: 100%;
 }
 
-.wb-24h-left {
-  flex: 0 0 58px;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.wb-24h-title {
-  flex: none;
-  width: 100%;
-}
-
-.wb-24h-step-box {
+.wb-24h-span-ctrl {
+  position: relative;
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
-  width: 56px;
   border: 1px solid rgba(245, 232, 214, 0.28);
-  border-radius: 6px;
+  border-radius: 8px;
   background: rgba(245, 232, 214, 0.06);
-  padding: 2px 4px;
+  height: 32px;
+  margin-top: 14px;
 }
 
-.wb-24h-step-input {
-  width: 34px;
+.wb-24h-spinners {
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid rgba(245, 232, 214, 0.16);
+  height: 100%;
+}
+
+.wb-24h-spin-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--cream);
+  font-size: 7.5px;
+  line-height: 1;
+  width: 18px;
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  opacity: 0.78;
+  transition: background-color 0.12s ease, opacity 0.12s ease;
+}
+
+.wb-24h-spin-btn:hover:not(:disabled) {
+  background: rgba(245, 232, 214, 0.12);
+  opacity: 1;
+}
+
+.wb-24h-spin-btn:disabled {
+  opacity: 0.25;
+  cursor: not-allowed;
+}
+
+.wb-24h-span-input {
+  width: 30px;
+  height: 100%;
   border: none;
   background: transparent;
   color: var(--cream);
   font-family: inherit;
-  font-size: 11.5px;
+  font-size: 12.5px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
-  text-align: right;
-  padding: 0;
+  text-align: center;
+  padding: 0 2px;
   outline: none;
 }
 
-.wb-24h-step-input::-webkit-inner-spin-button,
-.wb-24h-step-input::-webkit-outer-spin-button {
-  opacity: 0.5;
+.wb-24h-unit-btn {
+  appearance: none;
+  border: none;
+  border-left: 1px solid rgba(245, 232, 214, 0.16);
+  background: transparent;
+  color: var(--cream);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  height: 100%;
+  padding: 0 8px;
+  cursor: pointer;
+  transition: background-color 0.14s ease;
 }
 
-.wb-24h-step-unit {
-  font-size: 10.5px;
+.wb-24h-unit-btn:hover,
+.wb-24h-unit-btn--open {
+  background: rgba(255, 190, 120, 0.16);
+}
+
+/* 單位選擇拉霸（滾輪式彈出選單） */
+.wb-24h-wheel-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 40;
+  width: 58px;
+  padding: 4px 0;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #2c0f04 0%, #441a08 50%, #2c0f04 100%);
+  border: 1px solid rgba(245, 232, 214, 0.36);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55), inset 0 0 10px rgba(255, 190, 120, 0.12);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.wb-24h-wheel-highlight {
+  display: none;
+}
+
+.wb-24h-wheel-item {
+  appearance: none;
+  border: none;
+  background: transparent;
   color: var(--muted);
-  margin-left: 2px;
-  user-select: none;
+  font-family: inherit;
+  font-size: 12.5px;
+  padding: 6px 0;
+  text-align: center;
+  cursor: pointer;
+  transition: color 0.12s ease, background-color 0.12s ease, transform 0.12s ease;
+}
+
+.wb-24h-wheel-item:hover {
+  color: var(--cream);
+  background: rgba(245, 232, 214, 0.1);
+}
+
+.wb-24h-wheel-item--active {
+  color: #fffaf5;
+  font-weight: 700;
+  background: rgba(255, 190, 120, 0.22);
+  border-top: 1px solid rgba(255, 190, 120, 0.45);
+  border-bottom: 1px solid rgba(255, 190, 120, 0.45);
 }
 
 .wb-24h-main {

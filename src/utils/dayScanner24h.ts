@@ -1,4 +1,3 @@
-import { resolveLocalDateTimeToUtc } from '../data/cityTimezones';
 import { computeEphemeris30Sync, Ephemeris30Result } from '../engine/ephemerisCore';
 import {
   analyzeBodygraph,
@@ -6,6 +5,36 @@ import {
   DerivedBodygraphProps,
   PLANET_ORDER_CORE,
 } from '../engine/hdCalculator';
+
+export type TimeSpanUnit = 'day' | 'week' | 'month' | 'quarter' | 'year';
+
+export const TIME_SPAN_UNITS: ReadonlyArray<{
+  id: TimeSpanUnit;
+  label: string;
+  days: number;
+  maxCount: number;
+}> = [
+  { id: 'day', label: '日', days: 1, maxCount: 365 },
+  { id: 'week', label: '週', days: 7, maxCount: 52 },
+  { id: 'month', label: '月', days: 30, maxCount: 12 },
+  { id: 'quarter', label: '季', days: 90, maxCount: 4 },
+  { id: 'year', label: '年', days: 365, maxCount: 1 },
+];
+
+export function getSpanUnitMeta(unit: TimeSpanUnit) {
+  return TIME_SPAN_UNITS.find((u) => u.id === unit) || TIME_SPAN_UNITS[0];
+}
+
+export function clampSpanCount(rawCount: number, unit: TimeSpanUnit): number {
+  const meta = getSpanUnitMeta(unit);
+  if (!Number.isFinite(rawCount) || rawCount < 1) return 1;
+  return Math.max(1, Math.min(meta.maxCount, Math.round(rawCount)));
+}
+
+export function computeSpanTotalDays(count: number, unit: TimeSpanUnit): number {
+  const meta = getSpanUnitMeta(unit);
+  return Math.min(365, clampSpanCount(count, unit) * meta.days);
+}
 
 export interface GateTransitionItem {
   side: 'design' | 'personality';
@@ -15,7 +44,7 @@ export interface GateTransitionItem {
 }
 
 export interface Day24hTransition {
-  /** 精確切換分鐘數（0..1439） */
+  /** 相對於視窗起點的精確切換分鐘數（0 .. totalMinutes - 1） */
   minute: number;
   timeLabel: string;
   changes: GateTransitionItem[];
@@ -33,14 +62,16 @@ export interface Day24hSegment {
 }
 
 export interface Day24hScanResult {
+  totalMinutes: number;
+  spanDays: number;
   transitions: Day24hTransition[];
   segments: Day24hSegment[];
 }
 
 export function formatMinutesToHHMM(min: number): string {
-  const clamped = Math.max(0, Math.min(1439, Math.round(min)));
-  const hh = Math.floor(clamped / 60);
-  const mm = clamped % 60;
+  const mod = ((Math.round(min) % 1440) + 1440) % 1440;
+  const hh = Math.floor(mod / 60);
+  const mm = mod % 60;
   return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
 }
 
@@ -53,10 +84,50 @@ export function parseHHMMToMinutes(timeStr?: string): number {
   return hh * 60 + mm;
 }
 
-function getTrackedBodies(toggles: { nodes: boolean; chiron: boolean; lilith: boolean }): CelestialBodyKey[] {
-  const list: CelestialBodyKey[] = PLANET_ORDER_CORE.filter(
-    (b) => toggles.nodes || (b !== 'North Node' && b !== 'South Node')
-  );
+/** 將視窗起點 UTC + 偏移分鐘數，格式化為目標時區的日期／時間字串 */
+export function formatOffsetInTz(
+  windowStartUtc: Date,
+  offsetMinutes: number,
+  ianaTz: string,
+  mode: 'hhmm' | 'mmdd' | 'mmdd_hhmm' | 'full'
+): string {
+  const d = new Date(windowStartUtc.getTime() + Math.round(offsetMinutes) * 60000);
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: ianaTz,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).formatToParts(d);
+    const get = (t: string) => parts.find((p) => p.type === t)?.value || '00';
+    const yyyy = get('year');
+    const mm = get('month');
+    const dd = get('day');
+    const hh = get('hour') === '24' ? '00' : get('hour');
+    const mi = get('minute');
+    if (mode === 'hhmm') return `${hh}:${mi}`;
+    if (mode === 'mmdd') return `${mm}/${dd}`;
+    if (mode === 'mmdd_hhmm') return `${mm}/${dd} ${hh}:${mi}`;
+    return `${yyyy}-${mm}-${dd} ${hh}:${mi}`;
+  } catch {
+    return formatMinutesToHHMM(offsetMinutes);
+  }
+}
+
+function getTrackedBodies(
+  toggles: { nodes: boolean; chiron: boolean; lilith: boolean },
+  spanDays: number
+): CelestialBodyKey[] {
+  // 超過 14 天時排除月亮跨閘門切線（月亮 27 天繞一圈會切出數百條），但拖曳時仍即時計算月亮至 1 分鐘精度
+  const list: CelestialBodyKey[] = PLANET_ORDER_CORE.filter((b) => {
+    if (!toggles.nodes && (b === 'North Node' || b === 'South Node')) return false;
+    if (spanDays > 14 && b === 'Moon') return false;
+    if (spanDays > 90 && (b === 'Mercury' || b === 'Venus')) return false;
+    return true;
+  });
   if (toggles.chiron) list.push('Chiron');
   if (toggles.lilith) list.push('Lilith');
   return list;
@@ -91,19 +162,24 @@ function diffMajorProps(a: DerivedBodygraphProps, b: DerivedBodygraphProps): str
 }
 
 /**
- * 掃描指定出生日期 00:00–23:59（當地時區）所有核心星體跨閘門與核心屬性變動時間點（精確至 1 分鐘）。
- * 依約定不追蹤四大尖軸（ASC/DSC/MC/IC）作為分段切點，避免 24 小時切碎成上百段。
+ * 掃描指定起點與時間寬度（1 日～1 年）內的所有星體跨閘門與核心屬性變動點（精確至 1 分鐘）。
+ * 依約定不追蹤四大尖軸（ASC/DSC/MC/IC）作為分段切點。
  */
-export function scanDay24hTransitions(
-  birthDate: string,
+export function scanTimeWindowTransitions(
+  windowStartUtc: Date,
+  spanDays: number,
   ianaTz: string,
   lat: number,
   lng: number,
   toggles: { nodes: boolean; chiron: boolean; lilith: boolean }
 ): Day24hScanResult | null {
-  const trackedBodies = getTrackedBodies(toggles);
-  const sampleAt = (min: number): { ephem: Ephemeris30Result; derived: DerivedBodygraphProps } | null => {
-    const utc = resolveLocalDateTimeToUtc(birthDate, formatMinutesToHHMM(min), ianaTz).utcDate;
+  const totalMinutes = Math.max(1440, Math.min(365 * 1440, spanDays * 1440));
+  const trackedBodies = getTrackedBodies(toggles, spanDays);
+  const startMs = windowStartUtc.getTime();
+  const labelMode = spanDays === 1 ? 'hhmm' : 'mmdd_hhmm';
+
+  const sampleAt = (offsetMin: number): { ephem: Ephemeris30Result; derived: DerivedBodygraphProps } | null => {
+    const utc = new Date(startMs + offsetMin * 60000);
     const ephem = computeEphemeris30Sync(utc, lat, lng);
     if (!ephem) return null;
     const derived = analyzeBodygraph(ephem.design, ephem.personality, 1, {
@@ -118,10 +194,13 @@ export function scanDay24hTransitions(
   const first = sampleAt(0);
   if (!first) return null;
 
-  const STEP = 10;
+  // 動態調整粗掃描步長，確保 1 天～365 天都能在 50ms 內掃描完畢
+  const coarseStep =
+    spanDays <= 1 ? 10 : spanDays <= 7 ? 30 : spanDays <= 31 ? 120 : spanDays <= 120 ? 360 : 720;
+
   const sampleMins: number[] = [];
-  for (let m = 0; m < 1440; m += STEP) sampleMins.push(m);
-  if (sampleMins[sampleMins.length - 1] !== 1439) sampleMins.push(1439);
+  for (let m = 0; m < totalMinutes; m += coarseStep) sampleMins.push(m);
+  if (sampleMins[sampleMins.length - 1] !== totalMinutes - 1) sampleMins.push(totalMinutes - 1);
 
   const transitions: Day24hTransition[] = [];
   let prevMin = 0;
@@ -136,7 +215,6 @@ export function scanDay24hTransitions(
     const majorDiffs = diffMajorProps(prevSnap.derived, curSnap.derived);
 
     if (gateChanges.length > 0 || majorDiffs.length > 0) {
-      // 二分搜尋收斂至精確分鐘
       let lo = prevMin;
       let hi = curMin;
       let loSnap = prevSnap;
@@ -157,7 +235,6 @@ export function scanDay24hTransitions(
       const exactChanges = diffGateChanges(loSnap.ephem, exactSnap.ephem, trackedBodies);
       const exactMajor = diffMajorProps(loSnap.derived, exactSnap.derived);
 
-      // 若同一分鐘已有切換點則合併，避免重複分隔線
       const prevTr = transitions[transitions.length - 1];
       if (prevTr && prevTr.minute === hi) {
         prevTr.changes.push(...exactChanges);
@@ -166,7 +243,7 @@ export function scanDay24hTransitions(
       } else {
         transitions.push({
           minute: hi,
-          timeLabel: formatMinutesToHHMM(hi),
+          timeLabel: formatOffsetInTz(windowStartUtc, hi, ianaTz, labelMode),
           changes: exactChanges,
           isMajor: exactMajor.length > 0,
           majorDiffs: exactMajor,
@@ -178,7 +255,6 @@ export function scanDay24hTransitions(
     prevSnap = curSnap;
   }
 
-  // 依切換點切出連續區塊 [0..1440]
   const segments: Day24hSegment[] = [];
   let cursor = 0;
   for (let i = 0; i < transitions.length; i++) {
@@ -195,10 +271,10 @@ export function scanDay24hTransitions(
   segments.push({
     index: segments.length,
     startMin: cursor,
-    endMin: 1440,
+    endMin: totalMinutes,
     startTransition: transitions.length > 0 ? transitions[transitions.length - 1] : null,
     endTransition: null,
   });
 
-  return { transitions, segments };
+  return { totalMinutes, spanDays, transitions, segments };
 }
