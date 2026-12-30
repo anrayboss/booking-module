@@ -459,7 +459,7 @@ export function KnowledgeCardPopover({
 
     const isCollapsible =
       target.category === 'Gate' &&
-      (/^(Shadow|Gift|Shiddi|Siddhi)$/i.test(p.key.trim()) ||
+      (/^(Shadow|Gift|Shiddi|Siddhi|陰影|天賦|悉地)$/i.test(p.key.trim()) ||
         p.group === '爻辭' ||
         /^[1-6一二三四五六]爻/.test(p.key.trim()));
     const isCollapsed = isCollapsible && Boolean(collapsedProps[p.key]);
