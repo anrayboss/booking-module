@@ -1690,21 +1690,22 @@ input[type='radio'] {
 
 .wb-24h-span-ctrl {
   position: relative;
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
+  flex: 0 0 42px;
+  width: 42px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
   border: 1px solid rgba(245, 232, 214, 0.28);
   border-radius: 8px;
   background: rgba(245, 232, 214, 0.06);
-  height: 32px;
-  margin-top: 14px;
+  margin-top: 2px;
 }
 
 .wb-24h-spinners {
   display: flex;
-  flex-direction: column;
-  border-right: 1px solid rgba(245, 232, 214, 0.16);
-  height: 100%;
+  flex-direction: row;
+  border-bottom: 1px solid rgba(245, 232, 214, 0.16);
+  height: 18px;
 }
 
 .wb-24h-spin-btn {
@@ -1712,9 +1713,8 @@ input[type='radio'] {
   border: none;
   background: transparent;
   color: var(--cream);
-  font-size: 7.5px;
+  font-size: 8px;
   line-height: 1;
-  width: 18px;
   flex: 1 1 0;
   display: flex;
   align-items: center;
@@ -1723,6 +1723,10 @@ input[type='radio'] {
   cursor: pointer;
   opacity: 0.78;
   transition: background-color 0.12s ease, opacity 0.12s ease;
+}
+
+.wb-24h-spin-btn:first-child {
+  border-right: 1px solid rgba(245, 232, 214, 0.14);
 }
 
 .wb-24h-spin-btn:hover:not(:disabled) {
@@ -1736,13 +1740,13 @@ input[type='radio'] {
 }
 
 .wb-24h-span-input {
-  width: 30px;
-  height: 100%;
+  width: 100%;
+  height: 22px;
   border: none;
   background: transparent;
   color: var(--cream);
   font-family: inherit;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   text-align: center;
@@ -1753,14 +1757,15 @@ input[type='radio'] {
 .wb-24h-unit-btn {
   appearance: none;
   border: none;
-  border-left: 1px solid rgba(245, 232, 214, 0.16);
+  border-top: 1px solid rgba(245, 232, 214, 0.16);
   background: transparent;
   color: var(--cream);
   font-family: inherit;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
-  height: 100%;
-  padding: 0 8px;
+  height: 21px;
+  width: 100%;
+  padding: 0;
   cursor: pointer;
   transition: background-color 0.14s ease;
 }
@@ -1774,9 +1779,9 @@ input[type='radio'] {
 .wb-24h-wheel-popover {
   position: absolute;
   top: calc(100% + 6px);
-  right: 0;
+  left: 0;
   z-index: 40;
-  width: 58px;
+  width: 52px;
   padding: 4px 0;
   border-radius: 10px;
   background: linear-gradient(180deg, #2c0f04 0%, #441a08 50%, #2c0f04 100%);

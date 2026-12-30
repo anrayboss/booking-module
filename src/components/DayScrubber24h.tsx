@@ -170,19 +170,9 @@ export function DayScrubber24h({
 
   return (
     <div className="wb-24h-wrap">
-      {/* 左側自訂時間寬度控制：上下箭頭（最左）→ 數字輸入框 → 單位按鈕（點擊跳出拉霸選擇 日/週/月/季/年） */}
+      {/* 左側垂直時段寬度選擇器（由上而下：◀ ▶ 箭頭 → 數字輸入框 → 單位按鈕拉霸），節省橫向空間給控制軸 */}
       <div className="wb-24h-span-ctrl" ref={wheelBoxRef}>
         <div className="wb-24h-spinners">
-          <button
-            type="button"
-            className="wb-24h-spin-btn"
-            onClick={() => stepCountBy(1)}
-            disabled={spanCount >= unitMeta.maxCount}
-            aria-label="增加時間寬度"
-            title="增加"
-          >
-            ▲
-          </button>
           <button
             type="button"
             className="wb-24h-spin-btn"
@@ -191,7 +181,17 @@ export function DayScrubber24h({
             aria-label="減少時間寬度"
             title="減少"
           >
-            ▼
+            ◀
+          </button>
+          <button
+            type="button"
+            className="wb-24h-spin-btn"
+            onClick={() => stepCountBy(1)}
+            disabled={spanCount >= unitMeta.maxCount}
+            aria-label="增加時間寬度"
+            title="增加"
+          >
+            ▶
           </button>
         </div>
         <input
