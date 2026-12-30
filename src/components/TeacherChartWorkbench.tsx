@@ -16,6 +16,20 @@ import { BodyGraph2DChart, BodyGraphHighlight, CenterHoverMode, ChannelCardMode,
 import { BasicMandala2DChart } from './BasicMandala2DChart';
 import { DayScrubber24h } from './DayScrubber24h';
 import {
+  CompositeSummaryCard,
+  OverlayViewSlice,
+  PartnerInputState,
+  PhaseBControlBar,
+  WorkbenchChartMode,
+} from './PhaseBPanel';
+import { analyzeCompositeCharts } from '../engine/compositeEngine';
+import {
+  computeReturnCycle,
+  RETURN_CYCLE_LIST,
+  ReturnCycleKind,
+  ReturnCycleSolution,
+} from '../engine/returnCycles';
+import {
   computeSpanTotalDays,
   formatMinutesToHHMM,
   formatOffsetInTz,
@@ -198,10 +212,42 @@ function formatVariablesString(derived: DerivedBodygraphProps): string {
   return `${code.display}｜${rest.map((r) => r.display).join(' / ')}`;
 }
 
-export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
+export function TeacherChartWorkbench({
+  booking,
+  allBookings = [],
+}: {
+  booking: BookingRecord;
+  allBookings?: BookingRecord[];
+}) {
   const geoInit = useMemo(() => resolveCityGeo(booking.birthInfo.birthCity), [booking.birthInfo.birthCity]);
   const [ianaTz, setIanaTz] = useState<string>(geoInit.record.tz);
   const [tab, setTab] = useState<ChartTab>('bodygraph');
+
+  // Phase B：本命 ／ 回歸盤（太陽回歸＋三大回歸） ／ 雙人合盤狀態
+  const [chartMode, setChartMode] = useState<WorkbenchChartMode>('natal');
+  const [overlaySlice, setOverlaySlice] = useState<OverlayViewSlice>('overlay');
+  const [returnKind, setReturnKind] = useState<ReturnCycleKind>('solar');
+  const [solarYear, setSolarYear] = useState<number>(() => new Date().getFullYear());
+  const [returnPassIdx, setReturnPassIdx] = useState<number>(0);
+  const [returnSolution, setReturnSolution] = useState<ReturnCycleSolution | null>(null);
+  const [returnLoading, setReturnLoading] = useState(false);
+
+  const [partnerInput, setPartnerInput] = useState<PartnerInputState>({
+    name: '',
+    birthDate: '1992-08-18',
+    birthTime: '12:00',
+    birthCity: '台北',
+    ianaTz: 'Asia/Taipei',
+  });
+  const [partnerEphem, setPartnerEphem] = useState<Ephemeris30Result | null>(null);
+  const [partnerLoading, setPartnerLoading] = useState(false);
+  const [partnerErr, setPartnerErr] = useState('');
+  const [compHoverHl, setCompHoverHl] = useState<BodyGraphHighlight | null>(null);
+
+  const otherBookings = useMemo(
+    () => allBookings.filter((b) => b.id !== booking.id && Boolean(b.birthInfo?.birthDate)),
+    [allBookings, booking.id]
+  );
   const [showNodes, setShowNodes] = useState(true);
   const [showChiron, setShowChiron] = useState(false);
   const [showLilith, setShowLilith] = useState(false);
@@ -486,6 +532,106 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
       angles: showAngles,
     });
   }, [ephem, showNodes, showChiron, showAngles]);
+
+  // B-1：切換至回歸盤模式時自動求解太陽回歸／土歸 30・60・90／天對 42／凱歸 50
+  useEffect(() => {
+    if (chartMode !== 'return' || !ephem) return;
+    let alive = true;
+    setReturnLoading(true);
+    computeReturnCycle(
+      ephem,
+      utcInfo.utcDate,
+      returnKind,
+      solarYear,
+      geoInit.record.lat,
+      geoInit.record.lng,
+      returnPassIdx
+    )
+      .then((sol) => {
+        if (!alive) return;
+        setReturnSolution(sol);
+      })
+      .catch(() => {
+        if (alive) setReturnSolution(null);
+      })
+      .finally(() => {
+        if (alive) setReturnLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [chartMode, ephem, utcInfo.utcDate, returnKind, solarYear, returnPassIdx, geoInit.record.lat, geoInit.record.lng]);
+
+  // B-2：計算雙人合盤對象星曆
+  const computePartnerChart = async (input: PartnerInputState) => {
+    if (!input.birthDate) return;
+    setPartnerLoading(true);
+    setPartnerErr('');
+    try {
+      const pGeo = resolveCityGeo(input.birthCity);
+      const pUtc = resolveLocalDateTimeToUtc(input.birthDate, input.birthTime || '12:00', input.ianaTz).utcDate;
+      const res = await computeEphemeris30Direct(pUtc, pGeo.record.lat, pGeo.record.lng);
+      setPartnerEphem(res);
+      setOverlaySlice('overlay');
+    } catch (err) {
+      setPartnerErr(err instanceof Error ? err.message : '對象星曆計算失敗');
+    } finally {
+      setPartnerLoading(false);
+    }
+  };
+
+  const secondaryEphem: Ephemeris30Result | null =
+    chartMode === 'return'
+      ? returnSolution?.returnEphem || null
+      : chartMode === 'composite'
+      ? partnerEphem
+      : null;
+
+  const secondaryDerived = useMemo(() => {
+    if (!secondaryEphem) return null;
+    return analyzeBodygraph(secondaryEphem.design, secondaryEphem.personality, 1, {
+      nodes: showNodes,
+      chiron: showChiron,
+      lilith: false,
+      angles: showAngles,
+    });
+  }, [secondaryEphem, showNodes, showChiron, showAngles]);
+
+  const secondaryLabel =
+    chartMode === 'return'
+      ? RETURN_CYCLE_LIST.find((r) => r.id === returnKind)?.shortLabel || '回歸盤'
+      : partnerInput.name.trim() || '對象';
+
+  const isOverlayView =
+    (chartMode === 'return' || chartMode === 'composite') &&
+    overlaySlice === 'overlay' &&
+    Boolean(derived && secondaryDerived);
+
+  const activeComposite = useMemo(() => {
+    if (!isOverlayView || !derived || !secondaryDerived) return null;
+    return analyzeCompositeCharts(derived, secondaryDerived, booking.nickname || '本命', secondaryLabel);
+  }, [isOverlayView, derived, secondaryDerived, booking.nickname, secondaryLabel]);
+
+  const displayDerived = useMemo(() => {
+    if (activeComposite) return activeComposite.mergedDerived;
+    if ((chartMode === 'return' || chartMode === 'composite') && overlaySlice === 'secondary' && secondaryDerived) {
+      return secondaryDerived;
+    }
+    return derived;
+  }, [activeComposite, chartMode, overlaySlice, secondaryDerived, derived]);
+
+  const displayEphem = useMemo(() => {
+    if (!ephem) return null;
+    if ((chartMode === 'return' || chartMode === 'composite') && overlaySlice === 'secondary' && secondaryEphem) {
+      return secondaryEphem;
+    }
+    return ephem;
+  }, [ephem, chartMode, overlaySlice, secondaryEphem]);
+
+  const leftColPlanets = isOverlayView ? ephem?.personality : displayEphem?.design;
+  const rightColPlanets = isOverlayView ? secondaryEphem?.personality : displayEphem?.personality;
+  const leftColTitle = isOverlayView ? `${booking.nickname || '本命'} (A)` : '無意識/設計';
+  const rightColTitle = isOverlayView ? `${secondaryLabel} (B)` : '意識/個性';
 
   // 跑圖完成後自動向 Notion 讀取 Profile 的「人類設計 Lifestyle」一句話描述
   useEffect(() => {
@@ -1084,8 +1230,57 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
       {loading && <div className="empty-box">載入 NASA JPL DE442s 星曆並計算中…</div>}
       {calcErr && <div className="alert-error">{calcErr}</div>}
 
-      {!loading && ephem && derived && (
+      {!loading && ephem && derived && displayDerived && displayEphem && leftColPlanets && rightColPlanets && (
         <>
+          {/* Phase B 模式列：本命 ／ 回歸盤（太陽回歸＋三大回歸） ／ 雙人合盤 */}
+          <PhaseBControlBar
+            chartMode={chartMode}
+            onChangeChartMode={(m) => {
+              setChartMode(m);
+              if (m === 'return') {
+                setReturnPassIdx(0);
+                setOverlaySlice('overlay');
+              } else if (m === 'composite') {
+                setOverlaySlice(partnerEphem ? 'overlay' : 'natal');
+              }
+            }}
+            overlaySlice={overlaySlice}
+            onChangeOverlaySlice={setOverlaySlice}
+            returnKind={returnKind}
+            onChangeReturnKind={(k) => {
+              setReturnKind(k);
+              setReturnPassIdx(0);
+            }}
+            solarYear={solarYear}
+            onChangeSolarYear={(y) => {
+              setSolarYear(y);
+              setReturnPassIdx(0);
+            }}
+            returnSolution={returnSolution}
+            returnLoading={returnLoading}
+            onSelectReturnPass={setReturnPassIdx}
+            ianaTz={ianaTz}
+            partnerInput={partnerInput}
+            onChangePartnerInput={setPartnerInput}
+            onComputePartner={() => computePartnerChart(partnerInput)}
+            partnerLoading={partnerLoading}
+            partnerErr={partnerErr}
+            partnerReady={Boolean(partnerEphem)}
+            otherBookings={otherBookings}
+            onPickBookingAsPartner={(b) => {
+              const bGeo = resolveCityGeo(b.birthInfo.birthCity);
+              const next: PartnerInputState = {
+                name: b.nickname,
+                birthDate: b.birthInfo.birthDate,
+                birthTime: b.birthInfo.birthTime || '12:00',
+                birthCity: b.birthInfo.birthCity || '台北',
+                ianaTz: bGeo.record.tz,
+              };
+              setPartnerInput(next);
+              computePartnerChart(next);
+            }}
+          />
+
           {/* 雙視圖切換：2D 本命圖 / 2D 基礎曼陀羅 */}
           <div className="seg-row" style={{ marginBottom: 12 }}>
             <button
@@ -1122,14 +1317,14 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                     }
                     title="點擊檢視「無意識/設計」說明卡片"
                   >
-                    無意識/設計
+                    {leftColTitle}
                   </button>
                   {[
                     ...PLANET_ORDER_CORE,
                     ...(showChiron ? (['Chiron'] as const) : []),
                     ...(showLilith ? (['Lilith'] as const) : []),
                   ].map((k) => {
-                    const a = ephem.design[k];
+                    const a = leftColPlanets[k];
                     const fixSym = fixingSymbol(getPlanetLineFixing(k, a.gate, a.line));
                     const isMutedNode = !showNodes && (k === 'North Node' || k === 'South Node');
                     const isHl = highlightedPlanetGates.has(a.gate);
@@ -1192,21 +1387,25 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                 {/* 中央：2D 本命人體圖（含放大 1.5x 四箭頭＋CTB 數值，與左右星體列表雙向 hover／長按連動） */}
                 <div className="wb-bodygraph-center">
                   <BodyGraph2DChart
-                    derived={derived}
-                    showArrows
-                    showArrowValues
+                    derived={displayDerived}
+                    showArrows={!isOverlayView}
+                    showArrowValues={!isOverlayView}
                     channelCardMode={channelCardMode}
                     centerHoverMode={centerHoverMode}
                     activeSpecialCircuit={activeSpecialCircuit}
-                    arrowSourceGates={{
-                      tl: [ephem.design.Sun.gate, ephem.design.Earth.gate],
-                      bl: [ephem.design['North Node'].gate, ephem.design['South Node'].gate],
-                      tr: [ephem.personality.Sun.gate, ephem.personality.Earth.gate],
-                      br: [ephem.personality['North Node'].gate, ephem.personality['South Node'].gate],
-                    }}
+                    arrowSourceGates={
+                      isOverlayView
+                        ? undefined
+                        : {
+                            tl: [displayEphem.design.Sun.gate, displayEphem.design.Earth.gate],
+                            bl: [displayEphem.design['North Node'].gate, displayEphem.design['South Node'].gate],
+                            tr: [displayEphem.personality.Sun.gate, displayEphem.personality.Earth.gate],
+                            br: [displayEphem.personality['North Node'].gate, displayEphem.personality['South Node'].gate],
+                          }
+                    }
                     svgRef={bodygraphSvgRef}
                     onElementClick={openFullscreenChartCard}
-                    externalHighlight={planetHoverHl || toolbarPresetHl}
+                    externalHighlight={compHoverHl || planetHoverHl || toolbarPresetHl}
                     onHighlightChange={setChartHoverHl}
                   />
                 </div>
@@ -1225,7 +1424,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                     }
                     title="點擊檢視「意識/個性」說明卡片"
                   >
-                    意識/個性
+                    {rightColTitle}
                   </button>
                   {[
                     ...PLANET_ORDER_CORE,
@@ -1233,7 +1432,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                     ...(showLilith ? (['Lilith'] as const) : []),
                     ...(showAngles ? ANGLE_KEYS : []),
                   ].map((k) => {
-                    const a = ephem.personality[k];
+                    const a = rightColPlanets[k];
                     const isAngle = ANGLE_KEYS.includes(k);
                     const fixSym = isAngle ? '' : fixingSymbol(getPlanetLineFixing(k, a.gate, a.line));
                     const isMutedNode = !showNodes && (k === 'North Node' || k === 'South Node');
@@ -1304,9 +1503,9 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
 
             <div className={tab === 'mandala' ? 'wb-pane--show' : 'wb-pane--hidden'}>
               <BasicMandala2DChart
-                derived={derived}
-                design={ephem.design}
-                personality={ephem.personality}
+                derived={displayDerived}
+                design={leftColPlanets}
+                personality={rightColPlanets}
                 showNodes={showNodes}
                 showChiron={showChiron}
                 showLilith={showLilith}
@@ -1314,13 +1513,24 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                 channelCardMode={channelCardMode}
                 centerHoverMode={centerHoverMode}
                 activeSpecialCircuit={activeSpecialCircuit}
-                forcedHighlight={toolbarPresetHl}
+                forcedHighlight={compHoverHl || toolbarPresetHl}
                 mandalaSvgRef={mandalaSvgRef}
                 coreSvgRef={mandalaCoreSvgRef}
                 onElementClick={openFullscreenChartCard}
               />
             </div>
           </div>
+
+          {/* 合盤互動摘要卡（本命＋回歸合盤／雙人合盤顯示：火花／友誼／主導／妥協＋關係主題） */}
+          {activeComposite && (
+            <CompositeSummaryCard
+              analysis={activeComposite}
+              labelA={booking.nickname || '本命'}
+              labelB={secondaryLabel}
+              onHoverHighlight={setCompHoverHl}
+              onOpenChannelCard={openFullscreenChartCard}
+            />
+          )}
 
           {/* 跑圖下方圖層總開關列：齒輪固定最左不動，置中顯示提示語，點擊展開下方完整五組圖層 */}
           <div className={`wb-toolbar ${toolbarOpen ? 'wb-toolbar--open' : ''}`}>

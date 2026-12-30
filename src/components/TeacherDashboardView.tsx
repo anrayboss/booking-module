@@ -365,7 +365,7 @@ export function TeacherDashboardView({
                     >
                       {expandedChartId === b.id ? '收合跑圖工作臺' : '一鍵跑圖'}
                     </button>
-                    {expandedChartId === b.id && <TeacherChartWorkbench booking={b} />}
+                    {expandedChartId === b.id && <TeacherChartWorkbench booking={b} allBookings={bookings} />}
                   </div>
                 )}
 
