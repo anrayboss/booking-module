@@ -342,19 +342,36 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
   const highlightedPlanetGateColors = (planetHoverHl || chartHoverHl || toolbarPresetHl)?.gateColors;
   const highlightedPlanetFallbackColor = (planetHoverHl || chartHoverHl || toolbarPresetHl)?.color;
 
-  const makePlanetHighlight = (gateNum: number): BodyGraphHighlight => {
+  const makePlanetHighlight = (
+    gateNum: number,
+    side?: 'design' | 'personality',
+    bodyKey?: string
+  ): BodyGraphHighlight => {
     const cid = GATE_BY_NUMBER[gateNum]?.centerId;
+    const arrowPositions: Array<'tl' | 'bl' | 'tr' | 'br'> = [];
+    if (side === 'design') {
+      if (bodyKey === 'Sun' || bodyKey === 'Earth') arrowPositions.push('tl');
+      if (bodyKey === 'North Node' || bodyKey === 'South Node') arrowPositions.push('bl');
+    } else if (side === 'personality') {
+      if (bodyKey === 'Sun' || bodyKey === 'Earth') arrowPositions.push('tr');
+      if (bodyKey === 'North Node' || bodyKey === 'South Node') arrowPositions.push('br');
+    }
     return {
       gates: [gateNum],
       centers: cid ? [cid] : [],
       color: pickRandomGlowColor(),
       highlightGateCircles: [gateNum],
+      arrowPositions: arrowPositions.length > 0 ? arrowPositions : undefined,
       linkedGates: [gateNum],
     };
   };
 
-  const makePlanetRowHandlers = (gateNum: number) => ({
-    onMouseEnter: () => setPlanetHoverHl(makePlanetHighlight(gateNum)),
+  const makePlanetRowHandlers = (
+    gateNum: number,
+    side?: 'design' | 'personality',
+    bodyKey?: string
+  ) => ({
+    onMouseEnter: () => setPlanetHoverHl(makePlanetHighlight(gateNum, side, bodyKey)),
     onMouseLeave: () => setPlanetHoverHl(null),
     onPointerDown: (e: React.PointerEvent) => {
       if (e.pointerType !== 'touch') return;
@@ -363,7 +380,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
       planetLongPressTimerRef.current = window.setTimeout(() => {
         planetLongPressFiredRef.current = true;
         planetLongPressTimerRef.current = null;
-        setPlanetHoverHl(makePlanetHighlight(gateNum));
+        setPlanetHoverHl(makePlanetHighlight(gateNum, side, bodyKey));
       }, 260);
     },
     onPointerUp: () => {
@@ -1126,7 +1143,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                             ? { boxShadow: `inset 0 0 0 1.6px ${hlColor}` }
                             : undefined
                         }
-                        {...makePlanetRowHandlers(a.gate)}
+                        {...makePlanetRowHandlers(a.gate, 'design', k)}
                       >
                         <button
                           type="button"
@@ -1231,7 +1248,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                             ? { boxShadow: `inset 0 0 0 1.6px ${hlColor}` }
                             : undefined
                         }
-                        {...makePlanetRowHandlers(a.gate)}
+                        {...makePlanetRowHandlers(a.gate, 'personality', k)}
                       >
                         <span className="wb-planet-fix" aria-hidden={!fixSym}>
                           {fixSym}
@@ -1624,7 +1641,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                               {aminoCodonMode === 'amino' ? '胺基酸' : '密碼子環'}
                             </button>
                             <div className="wb-layer-chips">
-                              {(aminoCodonCollapsed ? AMINO_CODON_CHIPS.slice(0, 3) : AMINO_CODON_CHIPS).map((item) => {
+                              {(aminoCodonCollapsed ? AMINO_CODON_CHIPS.slice(0, 2) : AMINO_CODON_CHIPS).map((item) => {
                                 const isOn = activeAminoCodon?.key === item.key;
                                 return (
                                   <button

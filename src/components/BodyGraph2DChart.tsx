@@ -99,8 +99,8 @@ export interface BodyGraphHighlight {
   gateColors?: Record<number, string>;
   centerColors?: Partial<Record<CenterId, string>>;
   highlightGateCircles?: number[];
-  /** 四箭頭 hover／長按強調位置（tl / bl / tr / br） */
-  arrowPos?: 'tl' | 'bl' | 'tr' | 'br';
+  /** 四箭頭 hover／長按強調位置（支援多箭頭同時套用 0.1 透明度圓角矩形底罩） */
+  arrowPositions?: Array<'tl' | 'bl' | 'tr' | 'br'>;
   /** 供星體列表／曼陀羅放射狀同步高亮的閘門清單（若省略則預設等同 gates） */
   linkedGates?: number[];
 }
@@ -145,7 +145,7 @@ export function BodyGraph2DChart({
   const effectiveHighlight: BodyGraphHighlight =
     hoverHighlight.gates.length > 0 ||
     hoverHighlight.centers.length > 0 ||
-    Boolean(hoverHighlight.arrowPos) ||
+    (hoverHighlight.arrowPositions && hoverHighlight.arrowPositions.length > 0) ||
     (hoverHighlight.highlightGateCircles && hoverHighlight.highlightGateCircles.length > 0)
       ? hoverHighlight
       : externalHighlight || { gates: [], centers: [] };
@@ -407,18 +407,45 @@ export function BodyGraph2DChart({
       }
     });
 
-    // 3. 四箭頭 hover／長按強調特效
-    (['tl', 'bl', 'tr', 'br'] as const).forEach((pos) => {
-      const active = effectiveHighlight.arrowPos === pos;
-      const filterVal = active ? `drop-shadow(0 0 2.5px ${strokeColor}) drop-shadow(0 0 5px ${strokeColor})` : '';
-      const aL = root.querySelector<SVGElement>(`#arrow-${pos}-left`);
-      const aR = root.querySelector<SVGElement>(`#arrow-${pos}-right`);
-      const tC = root.querySelector<SVGElement>(`#text-${pos}-color`);
-      if (aL) aL.style.filter = filterVal;
-      if (aR) aR.style.filter = filterVal;
-      if (tC) tC.style.filter = filterVal;
-    });
-  }, [svgMarkup, effectiveHighlight, derived]);
+    // 3. 四箭頭 hover／長按強調：墊於箭頭與 CTB 數值底下的無邊框圓角矩形 0.1 透明隨機色遮罩（同曼陀羅放射遮罩）
+    const prevArrowMask = root.querySelector('#wb-arrow-mask-layer');
+    if (prevArrowMask) prevArrowMask.remove();
+
+    const activeArrows = effectiveHighlight.arrowPositions || [];
+    if (showArrows && activeArrows.length > 0) {
+      const ARROW_RECT_BOX: Record<'tl' | 'bl' | 'tr' | 'br', { x: number; y: number; w: number; h: number }> = {
+        tl: { x: 9, y: 35, w: 40, h: 31 },
+        bl: { x: 9, y: 72, w: 40, h: 31 },
+        tr: { x: 138, y: 35, w: 40, h: 31 },
+        br: { x: 138, y: 72, w: 40, h: 31 },
+      };
+      const ns = 'http://www.w3.org/2000/svg';
+      const maskLayer = document.createElementNS(ns, 'g');
+      maskLayer.setAttribute('id', 'wb-arrow-mask-layer');
+      maskLayer.style.pointerEvents = 'none';
+
+      activeArrows.forEach((pos) => {
+        const box = ARROW_RECT_BOX[pos];
+        const rect = document.createElementNS(ns, 'rect');
+        rect.setAttribute('x', String(box.x));
+        rect.setAttribute('y', String(box.y));
+        rect.setAttribute('width', String(box.w));
+        rect.setAttribute('height', String(box.h));
+        rect.setAttribute('rx', '6');
+        rect.setAttribute('ry', '6');
+        rect.style.fill = strokeColor;
+        rect.style.fillOpacity = '0.1';
+        maskLayer.appendChild(rect);
+      });
+
+      const arrowGroup = root.querySelector('#arrow');
+      if (arrowGroup && arrowGroup.parentNode) {
+        arrowGroup.parentNode.insertBefore(maskLayer, arrowGroup);
+      } else {
+        root.appendChild(maskLayer);
+      }
+    }
+  }, [svgMarkup, effectiveHighlight, derived, showArrows]);
 
   const resolveChannelClickForGate = (
     g: number
@@ -515,6 +542,13 @@ export function BodyGraph2DChart({
     return null;
   };
 
+  const findArrowsForGate = (gateNum: number): Array<'tl' | 'bl' | 'tr' | 'br'> => {
+    if (!arrowSourceGates) return [];
+    return (['tl', 'bl', 'tr', 'br'] as const).filter((pos) =>
+      arrowSourceGates[pos]?.includes(gateNum)
+    );
+  };
+
   const resolveHoverTarget = (
     target: EventTarget | null,
     stopEl: HTMLElement
@@ -522,7 +556,7 @@ export function BodyGraph2DChart({
     let node = target as Element | null;
     while (node && node !== stopEl) {
       const id = node.id || '';
-      // 0. 四箭頭或 CTB 數值：強調該箭頭並連動其來源星體閘門（太陽／地球或南北交點）
+      // 0. 四箭頭或 CTB 數值：墊入 0.1 透明圓角矩形遮罩並連動其來源星體閘門（太陽／地球或南北交點）
       const arrowMatch = id.match(/^(?:arrow|text)-(tl|bl|tr|br)-/);
       if (arrowMatch) {
         const pos = arrowMatch[1] as 'tl' | 'bl' | 'tr' | 'br';
@@ -536,16 +570,17 @@ export function BodyGraph2DChart({
             gates: srcGates,
             centers: srcCenters,
             color: pickRandomGlowColor(),
-            arrowPos: pos,
+            arrowPositions: [pos],
             linkedGates: srcGates,
           },
         };
       }
-      // 1. 閘門圓圈／數字：強調該單一閘門（半條管線＋圓圈＋所屬中心）
+      // 1. 閘門圓圈／數字：強調該單一閘門（若屬太陽／地球／南北交閘門則同步亮起對應箭頭底罩）
       const gateCircleMatch = id.match(/^gate-(?:circle|text|label)-(\d+)/);
       if (gateCircleMatch) {
         const g = Number(gateCircleMatch[1]);
         const cid = GATE_BY_NUMBER[g]?.centerId;
+        const matchedArrows = findArrowsForGate(g);
         return {
           key: `gate:${g}`,
           hl: {
@@ -553,16 +588,18 @@ export function BodyGraph2DChart({
             centers: cid ? [cid] : [],
             color: pickRandomGlowColor(),
             highlightGateCircles: [g],
+            arrowPositions: matchedArrows.length > 0 ? matchedArrows : undefined,
             linkedGates: [g],
           },
         };
       }
-      // 2. 通道管線：依選中模式（通道／電路／迴路）強調範圍
+      // 2. 通道管線：依選中模式（通道／電路／迴路）強調範圍（若該閘門屬太陽／地球／南北交則同步亮起對應箭頭底罩）
       const gatePathMatch = id.match(/^gate-(\d+)-(?:design|personality)$/);
       if (gatePathMatch) {
         const g = Number(gatePathMatch[1]);
         const resolved = resolveChannelClickForGate(g);
         if (!resolved) return null;
+        const matchedArrows = findArrowsForGate(g);
         return {
           key: `ch:${g}:${channelCardMode}`,
           hl: {
@@ -571,6 +608,7 @@ export function BodyGraph2DChart({
             color: resolved.color,
             gateColors: resolved.gateColors,
             centerColors: resolved.centerColors,
+            arrowPositions: matchedArrows.length > 0 ? matchedArrows : undefined,
             linkedGates: resolved.highlightGates,
           },
         };
@@ -611,7 +649,11 @@ export function BodyGraph2DChart({
     const hit = resolveHoverTarget(e.target, e.currentTarget);
     if (!hit) {
       lastHoverKeyRef.current = null;
-      if (hoverHighlight.gates.length > 0 || hoverHighlight.centers.length > 0 || hoverHighlight.arrowPos) {
+      if (
+        hoverHighlight.gates.length > 0 ||
+        hoverHighlight.centers.length > 0 ||
+        (hoverHighlight.arrowPositions && hoverHighlight.arrowPositions.length > 0)
+      ) {
         applyInternalHighlight(null);
       }
       return;
@@ -623,7 +665,11 @@ export function BodyGraph2DChart({
 
   const handleSvgMouseLeave = () => {
     lastHoverKeyRef.current = null;
-    if (hoverHighlight.gates.length > 0 || hoverHighlight.centers.length > 0 || hoverHighlight.arrowPos) {
+    if (
+      hoverHighlight.gates.length > 0 ||
+      hoverHighlight.centers.length > 0 ||
+      (hoverHighlight.arrowPositions && hoverHighlight.arrowPositions.length > 0)
+    ) {
       applyInternalHighlight(null);
     }
   };
