@@ -1671,17 +1671,11 @@ input[type='radio'] {
   cursor: pointer;
 }
 
-.wb-layer-chips--single-row {
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: thin;
-  padding-bottom: 4px;
-}
-
-.wb-layer-chips--single-row .wb-layer-chip {
-  flex: 0 0 auto;
-  white-space: nowrap;
+.wb-layer-chip--more {
+  padding: 3px 11px;
+  letter-spacing: 0.1em;
+  color: var(--cream);
+  border-style: dashed;
 }
 
 /* ============================================================================

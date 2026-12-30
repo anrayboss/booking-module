@@ -1421,19 +1421,11 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                             <div className="wb-layer-chips">
                               <button
                                 type="button"
-                                className={`wb-layer-chip wb-layer-chip--glyph ${showNodes ? 'wb-layer-chip--active' : ''}`}
+                                className={`wb-layer-chip ${showNodes ? 'wb-layer-chip--active' : ''}`}
                                 onClick={() => setShowNodes((v) => !v)}
-                                title="切換北交點（與南交點連動，即時重算跑圖屬性）"
+                                title="切換南北交點（即時重算跑圖屬性）"
                               >
-                                <PlanetGlyphIcon body="North Node" size={13} strokeWidth={1.5} />
-                              </button>
-                              <button
-                                type="button"
-                                className={`wb-layer-chip wb-layer-chip--glyph ${showNodes ? 'wb-layer-chip--active' : ''}`}
-                                onClick={() => setShowNodes((v) => !v)}
-                                title="切換南交點（與北交點連動，即時重算跑圖屬性）"
-                              >
-                                <PlanetGlyphIcon body="South Node" size={13} strokeWidth={1.5} />
+                                南北交
                               </button>
                               <button
                                 type="button"
@@ -1617,10 +1609,8 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                             >
                               {aminoCodonMode === 'amino' ? '胺基酸' : '密碼子環'}
                             </button>
-                            <div
-                              className={`wb-layer-chips ${aminoCodonCollapsed ? 'wb-layer-chips--single-row' : ''}`}
-                            >
-                              {AMINO_CODON_CHIPS.map((item) => {
+                            <div className="wb-layer-chips">
+                              {(aminoCodonCollapsed ? AMINO_CODON_CHIPS.slice(0, 3) : AMINO_CODON_CHIPS).map((item) => {
                                 const isOn = activeAminoCodon?.key === item.key;
                                 return (
                                   <button
@@ -1653,6 +1643,16 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                                   </button>
                                 );
                               })}
+                              {aminoCodonCollapsed && (
+                                <button
+                                  type="button"
+                                  className="wb-layer-chip wb-layer-chip--more"
+                                  onClick={() => setAminoCodonCollapsed(false)}
+                                  title="點擊展開全部 22 組（長按左側標題可再折疊）"
+                                >
+                                  …
+                                </button>
+                              )}
                             </div>
                           </div>
                         );
