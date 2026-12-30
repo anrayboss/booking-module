@@ -8,6 +8,16 @@
  */
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+const VICTOR_LINE_COMMUNITY_URL = 'https://line.me/ti/g2/hXtIao9XS6xkYSHd9L1V1pbpWVvlMNOhk1E-KQ';
+const MENDY_IG_URL = 'https://www.instagram.com/mendy768686/';
+
+function buildTeacherSocialBlock(teacherId: unknown): string {
+  if (teacherId === 'mendy') {
+    return `<div style="margin-top: 18px; padding: 12px 14px; background: #faf5ef; border: 1px solid #e6d5c5; border-radius: 10px;"><p style="margin: 0 0 8px; font-size: 13.5px; color: #5c3d2e;">想持續關注 Mendy 老師的分享與覺察日常，歡迎追蹤品牌 Instagram：</p><a href="${MENDY_IG_URL}" style="display: inline-block; background: #6b2e5e; color: #fff7eb; text-decoration: none; padding: 8px 16px; border-radius: 999px; font-size: 13px; font-weight: 600;">追蹤 Mendy 老師的 Instagram</a></div>`;
+  }
+  return `<div style="margin-top: 18px; padding: 12px 14px; background: #faf5ef; border: 1px solid #e6d5c5; border-radius: 10px;"><p style="margin: 0 0 8px; font-size: 13.5px; color: #5c3d2e;">歡迎加入 Victor 的人類圖與基因天命 LINE 社群，一起交流日常實驗與靈感：</p><a href="${VICTOR_LINE_COMMUNITY_URL}" style="display: inline-block; background: #06c755; color: #ffffff; text-decoration: none; padding: 8px 16px; border-radius: 999px; font-size: 13px; font-weight: 600;">加入 Victor 的 LINE 社群</a></div>`;
+}
+
 async function sendEmail(to: string, subject: string, html: string) {
   const apiKey = Deno.env.get('RESEND_API_KEY');
   const from = Deno.env.get('RESEND_FROM_EMAIL') || 'onboarding@resend.dev';
@@ -65,18 +75,20 @@ Deno.serve(async () => {
       await supabase.from('bookings').update({ reminded_30m_at: new Date().toISOString() }).eq('id', b.id);
       sentCount++;
     } else if (!b.feedback_0h_sent_at && minSinceEnd >= 0 && minSinceEnd < 1440) {
+      const socialBlock = buildTeacherSocialBlock(b.teacher_id);
       await sendEmail(
         recipient,
         `感謝今日參與！邀請填寫 1 分鐘回饋表單`,
-        `<div style="font-family: 'Noto Sans TC', sans-serif; max-width: 520px; margin: 0 auto; color: #2c1409; line-height: 1.75;"><h3 style="margin: 0 0 10px; color: #a44918;">感謝今日參與</h3><p>嗨 ${b.nickname}，感謝今天來到亞洲身心靈文化祭（攤位 A5-3）！歡迎花 1 分鐘分享你的體驗與想法：</p><p style="margin-top: 16px;"><a href="${appUrl}/?feedback=${b.id}" style="display: inline-block; background: #a44918; color: #fff7eb; text-decoration: none; padding: 9px 18px; border-radius: 999px; font-weight: 600;">前往填寫心得回饋</a></p></div>`
+        `<div style="font-family: 'Noto Sans TC', sans-serif; max-width: 520px; margin: 0 auto; color: #2c1409; line-height: 1.75;"><h3 style="margin: 0 0 10px; color: #a44918;">感謝今日參與</h3><p>嗨 ${b.nickname}，感謝今天來到亞洲身心靈文化祭（攤位 A5-3）！歡迎花 1 分鐘分享你的體驗與想法：</p><p style="margin-top: 16px;"><a href="${appUrl}/?feedback=${b.id}" style="display: inline-block; background: #a44918; color: #fff7eb; text-decoration: none; padding: 9px 18px; border-radius: 999px; font-weight: 600;">前往填寫心得回饋</a></p>${socialBlock}</div>`
       );
       await supabase.from('bookings').update({ feedback_0h_sent_at: new Date().toISOString() }).eq('id', b.id);
       sentCount++;
     } else if (!b.feedback_24h_sent_at && minSinceEnd >= 1440) {
+      const socialBlock = buildTeacherSocialBlock(b.teacher_id);
       await sendEmail(
         recipient,
         `【24H 沉澱回訪】這段時間有什麼新感受嗎？`,
-        `<div style="font-family: 'Noto Sans TC', sans-serif; max-width: 520px; margin: 0 auto; color: #2c1409; line-height: 1.75;"><h3 style="margin: 0 0 10px; color: #a44918;">24H 沉澱回訪</h3><p>嗨 ${b.nickname}，經過一天沉澱後，歡迎把新的體會填寫在回饋表單裡與我們分享：</p><p style="margin-top: 16px;"><a href="${appUrl}/?feedback=${b.id}" style="display: inline-block; background: #a44918; color: #fff7eb; text-decoration: none; padding: 9px 18px; border-radius: 999px; font-weight: 600;">前往填寫心得回饋</a></p></div>`
+        `<div style="font-family: 'Noto Sans TC', sans-serif; max-width: 520px; margin: 0 auto; color: #2c1409; line-height: 1.75;"><h3 style="margin: 0 0 10px; color: #a44918;">24H 沉澱回訪</h3><p>嗨 ${b.nickname}，經過一天沉澱後，歡迎把新的體會填寫在回饋表單裡與我們分享：</p><p style="margin-top: 16px;"><a href="${appUrl}/?feedback=${b.id}" style="display: inline-block; background: #a44918; color: #fff7eb; text-decoration: none; padding: 9px 18px; border-radius: 999px; font-weight: 600;">前往填寫心得回饋</a></p>${socialBlock}</div>`
       );
       await supabase.from('bookings').update({ feedback_24h_sent_at: new Date().toISOString() }).eq('id', b.id);
       sentCount++;

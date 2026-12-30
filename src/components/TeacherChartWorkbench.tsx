@@ -118,8 +118,69 @@ const DEFAULT_PROP_ORDER = [
   'Incarnation Cross',
   'Variables',
   'Zen HD Mode',
+  '星體週期',
 ] as const;
 const PROP_ORDER_STORAGE_KEY = 'hd_wb_props_order_v1';
+
+interface PlanetaryCycleStage {
+  minAge: number;
+  maxAge: number;
+  rangeLabel: string;
+  planetKey: string;
+  agentLabel: string;
+  keywords: string;
+}
+
+/** 對應 Notion「十、星體 Imprinting Agent」DB（7f4ec3b3-0389-4a4e-91d7-1d608ec554a8）：華德福每 7 年生命階段進程 */
+const PLANETARY_CYCLE_STAGES: ReadonlyArray<PlanetaryCycleStage> = [
+  { minAge: 0, maxAge: 7, rangeLabel: '0~7 歲', planetKey: 'Moon', agentLabel: '☾ 月亮', keywords: '內在驅動力' },
+  { minAge: 7, maxAge: 14, rangeLabel: '7~14 歲', planetKey: 'Mercury', agentLabel: '☿ 水星', keywords: '心智、覺察、溝通、想法' },
+  { minAge: 14, maxAge: 21, rangeLabel: '14~21 歲', planetKey: 'Venus', agentLabel: '♀ 金星', keywords: '理解世界的模式、美學、價值觀、社會、關係' },
+  { minAge: 21, maxAge: 28, rangeLabel: '21~28 歲', planetKey: 'Mars', agentLabel: '♂ 火星', keywords: '未成熟的能量、慾望、氣勢' },
+  { minAge: 28, maxAge: 35, rangeLabel: '28~35 歲', planetKey: 'Jupiter', agentLabel: '♃ 木星', keywords: '擴張、機會、保護' },
+  { minAge: 35, maxAge: 42, rangeLabel: '35~42 歲', planetKey: 'Saturn', agentLabel: '♄ 土星', keywords: '校準、紀律' },
+  { minAge: 42, maxAge: 49, rangeLabel: '42~49 歲', planetKey: 'Uranus', agentLabel: '♅ 天王星', keywords: '創新、反常、革命' },
+  { minAge: 49, maxAge: 56, rangeLabel: '49~56 歲', planetKey: 'Neptune', agentLabel: '♆ 海王星', keywords: '神秘、幻想、靈性' },
+  { minAge: 56, maxAge: 63, rangeLabel: '56~63 歲', planetKey: 'Pluto', agentLabel: '♇ 冥王星', keywords: '天真、真實' },
+];
+
+function computeCurrentPlanetaryCycle(birthDate: string): {
+  age: number;
+  planetKey: string | null;
+  agentLabel: string;
+  display: string;
+} | null {
+  if (!birthDate) return null;
+  const m = birthDate.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return null;
+  const by = Number(m[1]);
+  const bm = Number(m[2]);
+  const bd = Number(m[3]);
+  const now = new Date();
+  let age = now.getFullYear() - by;
+  const curMonth = now.getMonth() + 1;
+  const curDay = now.getDate();
+  if (curMonth < bm || (curMonth === bm && curDay < bd)) {
+    age -= 1;
+  }
+  if (age < 0) age = 0;
+
+  const stage = PLANETARY_CYCLE_STAGES.find((s) => age >= s.minAge && age < s.maxAge);
+  if (stage) {
+    return {
+      age,
+      planetKey: stage.planetKey,
+      agentLabel: stage.agentLabel,
+      display: `${stage.agentLabel}（${stage.rangeLabel}｜現年 ${age} 歲）· ${stage.keywords}`,
+    };
+  }
+  return {
+    age,
+    planetKey: 'Pluto',
+    agentLabel: '♇ 冥王星後',
+    display: `63+ 歲（現年 ${age} 歲）· 完整走過 9 大星體週期`,
+  };
+}
 
 function loadPropOrder(): string[] {
   try {
@@ -1521,12 +1582,13 @@ export function TeacherChartWorkbench({
             </div>
           </div>
 
-          {/* 合盤互動摘要卡（本命＋回歸合盤／雙人合盤顯示：火花／友誼／主導／妥協＋關係主題） */}
+          {/* 合盤互動摘要卡（雙人合盤顯示關係主題＋通道互動；本命＋回歸合盤僅顯示通道互動） */}
           {activeComposite && (
             <CompositeSummaryCard
               analysis={activeComposite}
               labelA={booking.nickname || '本命'}
               labelB={secondaryLabel}
+              hideRelationshipTheme={chartMode === 'return'}
               onHoverHighlight={setCompHoverHl}
               onOpenChannelCard={openFullscreenChartCard}
             />
@@ -1958,12 +2020,15 @@ export function TeacherChartWorkbench({
           {/* 英文原名人類設計屬性摘要（點擊標題可拖曳排序並記憶；點擊值展開 2D 聚光霧化 Notion 資訊卡） */}
           <ul className="confirm-summary__list wb-props-list">
             {(() => {
+              const planetaryCycle = computeCurrentPlanetaryCycle(booking.birthInfo.birthDate);
               const propMap: Record<
                 string,
                 {
                   category: string;
                   raw: string;
                   display: string;
+                  planetCardKey?: string | null;
+                  planetCardTitle?: string;
                   multiValues?: Array<{ raw: string; display: string }>;
                 }
               > = {
@@ -1999,6 +2064,17 @@ export function TeacherChartWorkbench({
                   raw: derived.Mode,
                   display: spaceZhEn(derived.Mode),
                 },
+                ...(planetaryCycle
+                  ? {
+                      星體週期: {
+                        category: '星體週期',
+                        raw: planetaryCycle.agentLabel,
+                        display: planetaryCycle.display,
+                        planetCardKey: planetaryCycle.planetKey,
+                        planetCardTitle: `${planetaryCycle.agentLabel}（星體週期）`,
+                      },
+                    }
+                  : {}),
               };
               return propOrder.map((cat) => propMap[cat]).filter(Boolean);
             })().map((item) => {
@@ -2080,14 +2156,22 @@ export function TeacherChartWorkbench({
                   <button
                     type="button"
                     className="wb-prop-trigger"
-                    onClick={(e) =>
+                    onClick={(e) => {
+                      if (item.planetCardKey) {
+                        openFullscreenChartCard({
+                          category: 'Planet',
+                          value: `Personality::${item.planetCardKey}`,
+                          displayValue: item.planetCardTitle || item.display,
+                        });
+                        return;
+                      }
                       openKnowledgeCard(
                         item.category,
                         item.raw,
                         item.display,
                         e.currentTarget
-                      )
-                    }
+                      );
+                    }}
                     title={`點擊檢視「${item.category}」Notion 資訊卡`}
                   >
                     <strong>{item.display}</strong>

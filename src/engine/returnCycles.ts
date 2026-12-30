@@ -19,11 +19,11 @@ export interface ReturnCycleMeta {
 
 export const RETURN_CYCLE_LIST: ReadonlyArray<ReturnCycleMeta> = [
   { id: 'solar', label: '太陽回歸', shortLabel: '太陽回歸', body: 'Sun', offsetDeg: 0 },
-  { id: 'saturn1', label: '土星回歸（~30歲）', shortLabel: '土歸 30', body: 'Saturn', offsetDeg: 0 },
-  { id: 'uranus', label: '天王星對分（~42歲）', shortLabel: '天對 42', body: 'Uranus', offsetDeg: 180 },
-  { id: 'chiron', label: '凱龍回歸（~50歲）', shortLabel: '凱歸 50', body: 'Chiron', offsetDeg: 0 },
-  { id: 'saturn2', label: '土星回歸（~60歲）', shortLabel: '土歸 60', body: 'Saturn', offsetDeg: 0 },
-  { id: 'saturn3', label: '土星回歸（~90歲）', shortLabel: '土歸 90', body: 'Saturn', offsetDeg: 0 },
+  { id: 'saturn1', label: '第一次土星回歸', shortLabel: '一土歸', body: 'Saturn', offsetDeg: 0 },
+  { id: 'uranus', label: '天王星對分', shortLabel: '天王對分', body: 'Uranus', offsetDeg: 180 },
+  { id: 'chiron', label: '凱龍回歸', shortLabel: '凱龍回歸', body: 'Chiron', offsetDeg: 0 },
+  { id: 'saturn2', label: '第二次土星回歸', shortLabel: '二土歸', body: 'Saturn', offsetDeg: 0 },
+  { id: 'saturn3', label: '第三次土星回歸', shortLabel: '三土歸', body: 'Saturn', offsetDeg: 0 },
 ];
 
 export interface ReturnCycleSolution {

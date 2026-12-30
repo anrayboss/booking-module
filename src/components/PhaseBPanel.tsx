@@ -330,26 +330,30 @@ export function CompositeSummaryCard({
   analysis,
   labelA,
   labelB,
+  hideRelationshipTheme = false,
   onHoverHighlight,
   onOpenChannelCard,
 }: {
   analysis: CompositeAnalysisResult;
   labelA: string;
   labelB: string;
+  hideRelationshipTheme?: boolean;
   onHoverHighlight: (hl: BodyGraphHighlight | null) => void;
   onOpenChannelCard: (item: ChartElementClick) => void;
 }) {
   return (
     <div className="wb-comp-card">
-      <div className="wb-comp-head">
-        <div className="wb-comp-theme">
-          <span className="wb-comp-ratio">{analysis.theme.ratio}</span>
-          <strong>{analysis.theme.lifestyleTitle}</strong>
+      {!hideRelationshipTheme && (
+        <div className="wb-comp-head">
+          <div className="wb-comp-theme">
+            <span className="wb-comp-ratio">{analysis.theme.ratio}</span>
+            <strong>{analysis.theme.lifestyleTitle}</strong>
+          </div>
+          <small className="muted">
+            {labelA}（橘）＋ {labelB}（墨）｜市面版：{analysis.theme.marketTitle}（{analysis.theme.enTitle}）
+          </small>
         </div>
-        <small className="muted">
-          {labelA}（橘）＋ {labelB}（墨）｜市面版：{analysis.theme.marketTitle}（{analysis.theme.enTitle}）
-        </small>
-      </div>
+      )}
 
       <div className="wb-comp-groups">
         {KIND_ORDER.map((kind) => {
@@ -383,10 +387,15 @@ export function CompositeSummaryCard({
                         displayValue: `Channel ${ch.code}`,
                       })
                     }
-                    title={ch.ownerNote ? `${ch.code}（${ch.ownerNote}）— 點擊開啟通道卡` : `${ch.code} — 點擊開啟通道卡`}
+                    title={ch.ownerNote ? `${ch.code} ${ch.ownerNote} — 點擊開啟通道卡` : `${ch.code} — 點擊開啟通道卡`}
                   >
                     <span>{ch.code}</span>
-                    {ch.ownerNote && <small className="wb-comp-owner">{ch.ownerNote}</small>}
+                    {ch.ownerNote && (
+                      <>
+                        {' '}
+                        <small className="wb-comp-owner">{ch.ownerNote}</small>
+                      </>
+                    )}
                   </button>
                 ))}
               </div>

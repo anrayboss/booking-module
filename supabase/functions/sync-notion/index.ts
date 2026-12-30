@@ -6,7 +6,8 @@
  * 對應真實欄位：
  * 稱呼(title) / Email(email) / Phone(phone_number) / 預約老師(rich_text) /
  * 預約時段(rich_text) / 預約服務(rich_text) / 收費(number, 僅計實收金額) /
- * 付款方式(select: 線上付款|付現) / 出生時間(date) / 想問的問題(rich_text)
+ * 付款方式(select: 線上付款|付現) / 出生時間(date) / 出生城市(rich_text) /
+ * 報到？(checkbox) / 報到？(代)(checkbox) / 想問的問題(rich_text)
  *
  * 部署指令：npx supabase functions deploy sync-notion --no-verify-jwt
  */
@@ -41,12 +42,8 @@ function buildNotionProperties(b: Record<string, unknown>) {
 
   const notes: string[] = [];
   if (b.question) notes.push(String(b.question));
-  if (b.birth_city) notes.push(`【出生城市】${b.birth_city}`);
   if (b.is_proxy && b.proxy_name) {
     notes.push(`【代報名】${b.proxy_name} / ${b.proxy_phone ?? ''} / ${b.proxy_email ?? ''}`);
-  }
-  if (b.attendance && b.attendance !== 'pending') {
-    notes.push(`【報到】${b.attendance === 'present' ? '已出席' : '缺席'}`);
   }
   if (b.voucher_discount) {
     notes.push(`【實體折抵券】現場退現金 NT$${b.voucher_discount}`);
@@ -55,6 +52,7 @@ function buildNotionProperties(b: Record<string, unknown>) {
     notes.push('【待退款】已線上付款，待市集後統一退款');
   }
 
+  const isPresent = b.attendance === 'present';
   const props: Record<string, unknown> = {
     稱呼: { title: [{ text: { content: String(b.nickname ?? '') } }] },
     預約老師: { rich_text: [{ text: { content: teacherName } }] },
@@ -62,6 +60,11 @@ function buildNotionProperties(b: Record<string, unknown>) {
     預約服務: { rich_text: [{ text: { content: serviceName } }] },
     收費: { number: collected },
     付款方式: { select: { name: b.payment_method === 'online' ? '線上付款' : '付現' } },
+    出生城市: {
+      rich_text: b.birth_city ? [{ text: { content: String(b.birth_city) } }] : [],
+    },
+    '報到？': { checkbox: isPresent },
+    '報到？(代)': { checkbox: Boolean(b.is_proxy && isPresent) },
     想問的問題: { rich_text: [{ text: { content: notes.join('\n').slice(0, 1900) } }] },
   };
 
