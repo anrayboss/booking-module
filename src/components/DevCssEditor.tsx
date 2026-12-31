@@ -120,8 +120,21 @@ function generateCssText(rules: RuleMap): string {
   return css;
 }
 
+const COMPOSITE_THEME_VARS: ReadonlyArray<{
+  cssVar: string;
+  label: string;
+  fallback: string;
+}> = [
+  { cssVar: '--wb-comp-a-color', label: '合盤人物 A 主色', fallback: '#0d9488' },
+  { cssVar: '--wb-comp-b-color', label: '合盤人物 B 主色', fallback: '#7c3aed' },
+  { cssVar: '--wb-comp-center-color', label: '合盤已定義中心色', fallback: '#ffa946' },
+  { cssVar: '--wb-design-color', label: '個盤設計色（無意識）', fallback: '#ffa946' },
+  { cssVar: '--wb-personality-color', label: '個盤個性色（意識）', fallback: '#1e293b' },
+];
+
 export function DevCssEditor() {
   const [inspecting, setInspecting] = useState(false);
+  const [showPalettePanel, setShowPalettePanel] = useState(false);
   const [hoverRect, setHoverRect] = useState<{ top: number; left: number; width: number; height: number; label: string } | null>(null);
   const [selectedEl, setSelectedEl] = useState<Element | null>(null);
   const [selector, setSelector] = useState('');
@@ -389,7 +402,175 @@ export function DevCssEditor() {
 
   return (
     <>
-      {/* 浮動啟動按鈕（右下角，僅本機 DEV 模式可見） */}
+      {/* 浮動啟動按鈕（右下角，僅本機 DEV 模式可見）：合盤配色盤 ＋ CSS 元素編輯 */}
+      <button
+        type="button"
+        {...{ [EDITOR_ATTR]: 'true' }}
+        onClick={() => {
+          setShowPalettePanel((v) => !v);
+          setInspecting(false);
+        }}
+        style={{
+          position: 'fixed',
+          right: 14,
+          bottom: 118,
+          zIndex: 999998,
+          padding: '7px 12px',
+          borderRadius: 999,
+          border: showPalettePanel ? '1px solid #38bdf8' : '1px solid rgba(255,255,255,0.25)',
+          background: showPalettePanel ? '#0f766e' : 'rgba(15, 23, 42, 0.86)',
+          color: '#fff',
+          fontSize: 12.5,
+          fontWeight: 700,
+          cursor: 'pointer',
+          boxShadow: '0 6px 20px rgba(0,0,0,0.35)',
+          backdropFilter: 'blur(8px)',
+        }}
+        title="即時調整合盤與星盤設計配色（可直接儲存到 styles.overrides.css）"
+      >
+        🎨 合盤配色
+      </button>
+
+      {showPalettePanel && (
+        <aside
+          {...{ [EDITOR_ATTR]: 'true' }}
+          style={{
+            position: 'fixed',
+            right: 14,
+            bottom: 160,
+            width: 304,
+            borderRadius: 14,
+            border: '1px solid rgba(255,255,255,0.16)',
+            background: 'rgba(17, 24, 39, 0.95)',
+            color: '#f8fafc',
+            boxShadow: '0 18px 48px rgba(0,0,0,0.48)',
+            backdropFilter: 'blur(14px)',
+            zIndex: 999999,
+            fontFamily: 'system-ui, -apple-system, sans-serif',
+            fontSize: 12.5,
+            overflow: 'hidden',
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              padding: '9px 12px',
+              borderBottom: '1px solid rgba(255,255,255,0.1)',
+              background: 'rgba(255,255,255,0.04)',
+            }}
+          >
+            <strong style={{ fontSize: 12.5 }}>🎨 合盤與星盤配色盤</strong>
+            <button type="button" onClick={() => setShowPalettePanel(false)} style={miniBtnStyle}>
+              ✕
+            </button>
+          </div>
+          <div style={{ padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {COMPOSITE_THEME_VARS.map((item) => {
+              const curVal =
+                rules[':root']?.all?.[item.cssVar] ||
+                window.getComputedStyle(document.documentElement).getPropertyValue(item.cssVar).trim() ||
+                item.fallback;
+              const hexVal = curVal.startsWith('#') && curVal.length === 7 ? curVal : item.fallback;
+              return (
+                <label
+                  key={item.cssVar}
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '126px 32px 1fr',
+                    alignItems: 'center',
+                    gap: 6,
+                  }}
+                >
+                  <span style={{ fontSize: 11.5, color: '#e2e8f0' }}>{item.label}</span>
+                  <input
+                    type="color"
+                    value={hexVal}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setRules((prev) => ({
+                        ...prev,
+                        ':root': {
+                          ...(prev[':root'] ?? {}),
+                          all: { ...(prev[':root']?.all ?? {}), [item.cssVar]: val },
+                        },
+                      }));
+                      setStatusMsg('配色即時預覽中（按儲存寫入 overrides.css）');
+                    }}
+                    style={{
+                      width: 28,
+                      height: 26,
+                      border: 'none',
+                      background: 'transparent',
+                      cursor: 'pointer',
+                      padding: 0,
+                    }}
+                  />
+                  <input
+                    type="text"
+                    value={rules[':root']?.all?.[item.cssVar] ?? hexVal}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setRules((prev) => ({
+                        ...prev,
+                        ':root': {
+                          ...(prev[':root'] ?? {}),
+                          all: { ...(prev[':root']?.all ?? {}), [item.cssVar]: val },
+                        },
+                      }));
+                      setStatusMsg('配色即時預覽中（按儲存寫入 overrides.css）');
+                    }}
+                    style={inputStyle}
+                  />
+                </label>
+              );
+            })}
+            {statusMsg && (
+              <div style={{ fontSize: 11, color: statusMsg.startsWith('✘') ? '#fca5a5' : '#fde68a' }}>
+                {statusMsg}
+              </div>
+            )}
+            <div style={{ display: 'flex', gap: 6, marginTop: 2 }}>
+              <button
+                type="button"
+                onClick={handleSave}
+                style={{
+                  flex: 1,
+                  padding: '7px 10px',
+                  borderRadius: 8,
+                  border: 'none',
+                  background: '#0d9488',
+                  color: '#fff',
+                  fontWeight: 700,
+                  fontSize: 12,
+                  cursor: 'pointer',
+                }}
+              >
+                💾 儲存配色
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setRules((prev) => {
+                    const nextRoot = { ...(prev[':root']?.all ?? {}) };
+                    COMPOSITE_THEME_VARS.forEach((v) => delete nextRoot[v.cssVar]);
+                    return {
+                      ...prev,
+                      ':root': { ...(prev[':root'] ?? {}), all: nextRoot },
+                    };
+                  });
+                  setStatusMsg('已還原預設配色（記得按儲存）');
+                }}
+                style={miniBtnStyle}
+              >
+                ↩️ 預設
+              </button>
+            </div>
+          </div>
+        </aside>
+      )}
+
       <button
         type="button"
         {...{ [EDITOR_ATTR]: 'true' }}

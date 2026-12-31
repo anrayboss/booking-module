@@ -47,7 +47,6 @@ export function PhaseBControlBar({
   onChangeSolarYear,
   returnSolution,
   returnLoading,
-  onSelectReturnPass,
   ianaTz,
   partnerInput,
   onChangePartnerInput,
@@ -68,7 +67,7 @@ export function PhaseBControlBar({
   onChangeSolarYear: (y: number) => void;
   returnSolution: ReturnCycleSolution | null;
   returnLoading: boolean;
-  onSelectReturnPass: (idx: number) => void;
+  onSelectReturnPass?: (idx: number) => void;
   ianaTz: string;
   partnerInput: PartnerInputState;
   onChangePartnerInput: (next: PartnerInputState) => void;
@@ -181,21 +180,8 @@ export function PhaseBControlBar({
           {!returnLoading && returnSolution && returnSolution.hitsUtc.length > 0 && (
             <div className="wb-phaseb-hits">
               <span className="wb-phaseb-meta">
-                精確通過（{ianaTz}）：
+                精確通過（{ianaTz}）：<strong>{formatUtcInTz(returnSolution.hitsUtc[0], ianaTz)}</strong>
               </span>
-              {returnSolution.hitsUtc.map((dt, idx) => (
-                <button
-                  key={dt.toISOString()}
-                  type="button"
-                  className={`wb-layer-chip ${
-                    returnSolution.selectedIndex === idx ? 'wb-layer-chip--active' : ''
-                  }`}
-                  onClick={() => onSelectReturnPass(idx)}
-                >
-                  {returnSolution.hitsUtc.length > 1 ? `第 ${idx + 1} 次 ` : ''}
-                  {formatUtcInTz(dt, ianaTz)}
-                </button>
-              ))}
             </div>
           )}
         </div>
@@ -349,8 +335,10 @@ export function CompositeSummaryCard({
             <span className="wb-comp-ratio">{analysis.theme.ratio}</span>
             <strong>{analysis.theme.lifestyleTitle}</strong>
           </div>
-          <small className="muted">
-            {labelA}（橘）＋ {labelB}（墨）｜市面版：{analysis.theme.marketTitle}（{analysis.theme.enTitle}）
+          <small className="muted wb-comp-legend">
+            <span className="wb-comp-dot wb-comp-dot--a" aria-hidden="true" />
+            {labelA} ＋ <span className="wb-comp-dot wb-comp-dot--b" aria-hidden="true" />
+            {labelB}｜市面版：{analysis.theme.marketTitle}（{analysis.theme.enTitle}）
           </small>
         </div>
       )}

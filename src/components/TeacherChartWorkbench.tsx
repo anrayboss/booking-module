@@ -13,7 +13,7 @@ import {
   PLANET_ORDER_CORE,
 } from '../engine/hdCalculator';
 import { BodyGraph2DChart, BodyGraphHighlight, CenterHoverMode, ChannelCardMode, ChartElementClick } from './BodyGraph2DChart';
-import { BasicMandala2DChart } from './BasicMandala2DChart';
+import { BasicMandala2DChart, CompositeMandalaInput } from './BasicMandala2DChart';
 import { DayScrubber24h } from './DayScrubber24h';
 import {
   CompositeSummaryCard,
@@ -752,6 +752,121 @@ export function TeacherChartWorkbench({
   const leftColTitle = isOverlayView ? `${booking.nickname || '本命'} (A)` : '無意識/設計';
   const rightColTitle = isOverlayView ? `${secondaryLabel} (B)` : '意識/個性';
 
+  const compositeMandalaData = useMemo<CompositeMandalaInput | null>(() => {
+    if (!isOverlayView || !ephem || !secondaryEphem || !derived || !secondaryDerived) return null;
+    return {
+      labelA: booking.nickname || '本命',
+      labelB: secondaryLabel,
+      designA: ephem.design,
+      personalityA: ephem.personality,
+      designB: secondaryEphem.design,
+      personalityB: secondaryEphem.personality,
+      gatesA: new Set(derived.activeGates),
+      gatesB: new Set(secondaryDerived.activeGates),
+    };
+  }, [isOverlayView, ephem, secondaryEphem, derived, secondaryDerived, booking.nickname, secondaryLabel]);
+
+  const singleAnchorColor =
+    chartMode !== 'natal' && !isOverlayView
+      ? overlaySlice === 'secondary'
+        ? 'var(--wb-comp-b-color, #7c3aed)'
+        : 'var(--wb-comp-a-color, #0d9488)'
+      : undefined;
+
+  const renderMergedPersonCol = (
+    personKey: 'a' | 'b',
+    title: string,
+    personEphem: Ephemeris30Result
+  ) => {
+    const keys = [
+      ...PLANET_ORDER_CORE,
+      ...(showChiron ? (['Chiron'] as const) : []),
+      ...(showLilith ? (['Lilith'] as const) : []),
+    ];
+    return (
+      <div className={`wb-planet-col wb-planet-merged-col wb-planet-merged-col--${personKey}`}>
+        <div className="wb-planet-head wb-planet-merged-head">
+          <span className={`wb-comp-dot wb-comp-dot--${personKey}`} aria-hidden="true" />
+          <span>{title}</span>
+        </div>
+        {keys.map((k) => {
+          const dAct = personEphem.design[k];
+          const pAct = personEphem.personality[k];
+          const isMutedNode = !showNodes && (k === 'North Node' || k === 'South Node');
+          const dHl = highlightedPlanetGates.has(dAct.gate);
+          const pHl = highlightedPlanetGates.has(pAct.gate);
+          const hlColor =
+            (dHl && highlightedPlanetGateColors?.[dAct.gate]) ||
+            (pHl && highlightedPlanetGateColors?.[pAct.gate]) ||
+            highlightedPlanetFallbackColor;
+          const isHl = dHl || pHl;
+          return (
+            <div
+              key={`m-${personKey}-${k}`}
+              className={`wb-planet-merged-row ${isMutedNode ? 'wb-planet-row--muted' : ''} ${
+                isHl ? 'wb-planet-row--hl' : ''
+              }`}
+              style={isHl && hlColor ? { boxShadow: `inset 0 0 0 1.4px ${hlColor}` } : undefined}
+            >
+              <button
+                type="button"
+                className="wb-merged-val wb-merged-val--design wb-planet-hit"
+                {...makePlanetRowHandlers(dAct.gate, 'design', k)}
+                onClick={() => {
+                  if (planetLongPressFiredRef.current) {
+                    planetLongPressFiredRef.current = false;
+                    return;
+                  }
+                  openFullscreenChartCard({
+                    category: 'Gate',
+                    value: `Gate ${dAct.gate}`,
+                    displayValue: `Gate ${dAct.gate}（${dAct.gate} 號閘門）`,
+                  });
+                }}
+                title={`${title} 無意識/設計 ${k}：Gate ${dAct.gate}.${dAct.line}`}
+              >
+                {dAct.gate}.{dAct.line}
+              </button>
+              <button
+                type="button"
+                className="wb-merged-sym wb-planet-hit"
+                onClick={() =>
+                  openFullscreenChartCard({
+                    category: 'Planet',
+                    value: `Personality::${k}`,
+                    displayValue: `${title} · ${k}`,
+                  })
+                }
+                title={`檢視星體 ${k} 資訊卡`}
+              >
+                <PlanetGlyphIcon body={k} size={12} strokeWidth={1.35} />
+              </button>
+              <button
+                type="button"
+                className="wb-merged-val wb-merged-val--personality wb-planet-hit"
+                {...makePlanetRowHandlers(pAct.gate, 'personality', k)}
+                onClick={() => {
+                  if (planetLongPressFiredRef.current) {
+                    planetLongPressFiredRef.current = false;
+                    return;
+                  }
+                  openFullscreenChartCard({
+                    category: 'Gate',
+                    value: `Gate ${pAct.gate}`,
+                    displayValue: `Gate ${pAct.gate}（${pAct.gate} 號閘門）`,
+                  });
+                }}
+                title={`${title} 意識/個性 ${k}：Gate ${pAct.gate}.${pAct.line}`}
+              >
+                {pAct.gate}.{pAct.line}
+              </button>
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+
   // 跑圖完成後自動向 Notion 讀取 Profile 的「人類設計 Lifestyle」一句話描述
   useEffect(() => {
     if (!derived || !IS_SUPABASE_CONFIGURED || !supabase) return;
@@ -1483,8 +1598,11 @@ export function TeacherChartWorkbench({
           {/* 圖表區（兩張圖皆保留於 DOM，確保按「Notion 存檔」可一次輸出兩張高清 PNG） */}
           <div className="wb-stage">
             <div className={tab === 'bodygraph' ? 'wb-pane--show' : 'wb-pane--hidden'}>
-              <div className="wb-bodygraph-grid">
-                {/* 左欄：無意識/設計 13 星體 ＋ 虛線凱龍／莉莉絲獨立開關 */}
+              <div className={`wb-bodygraph-grid ${isOverlayView ? 'wb-bodygraph-grid--composite' : ''}`}>
+                {/* 左欄：合盤模式顯示 A 合併卡（設計｜星｜個性）；個盤顯示無意識/設計 */}
+                {isOverlayView ? (
+                  renderMergedPersonCol('a', booking.nickname || '本命', ephem)
+                ) : (
                 <div className="wb-planet-col wb-planet-col--design">
                   <button
                     type="button"
@@ -1498,6 +1616,13 @@ export function TeacherChartWorkbench({
                     }
                     title="點擊檢視「無意識/設計」說明卡片"
                   >
+                    {singleAnchorColor && (
+                      <span
+                        className="wb-comp-dot"
+                        style={{ backgroundColor: singleAnchorColor }}
+                        aria-hidden="true"
+                      />
+                    )}
                     {leftColTitle}
                   </button>
                   {[
@@ -1564,11 +1689,13 @@ export function TeacherChartWorkbench({
                     );
                   })}
                 </div>
+                )}
 
                 {/* 中央：2D 本命人體圖（含放大 1.5x 四箭頭＋CTB 數值，與左右星體列表雙向 hover／長按連動） */}
                 <div className="wb-bodygraph-center">
                   <BodyGraph2DChart
                     derived={displayDerived}
+                    isComposite={isOverlayView}
                     showArrows={!isOverlayView}
                     showArrowValues={!isOverlayView}
                     channelCardMode={channelCardMode}
@@ -1591,7 +1718,10 @@ export function TeacherChartWorkbench({
                   />
                 </div>
 
-                {/* 右欄：意識/個性星體列表（含齒輪開啟之凱龍／莉莉絲） */}
+                {/* 右欄：合盤模式顯示 B 合併卡（設計｜星｜個性）；個盤顯示意識/個性 */}
+                {isOverlayView && secondaryEphem ? (
+                  renderMergedPersonCol('b', secondaryLabel, secondaryEphem)
+                ) : (
                 <div className="wb-planet-col wb-planet-col--personality">
                   <button
                     type="button"
@@ -1679,14 +1809,17 @@ export function TeacherChartWorkbench({
                     );
                   })}
                 </div>
+                )}
               </div>
             </div>
 
             <div className={tab === 'mandala' ? 'wb-pane--show' : 'wb-pane--hidden'}>
               <BasicMandala2DChart
                 derived={displayDerived}
-                design={leftColPlanets}
-                personality={rightColPlanets}
+                design={displayEphem.design}
+                personality={displayEphem.personality}
+                compositeData={compositeMandalaData}
+                singleAnchorColor={singleAnchorColor}
                 showNodes={showNodes}
                 showChiron={showChiron}
                 showLilith={showLilith}
@@ -1694,11 +1827,18 @@ export function TeacherChartWorkbench({
                 channelCardMode={channelCardMode}
                 centerHoverMode={centerHoverMode}
                 activeSpecialCircuit={activeSpecialCircuit}
-                forcedHighlight={compHoverHl || toolbarPresetHl}
+                forcedHighlight={compHoverHl || planetHoverHl || toolbarPresetHl}
                 mandalaSvgRef={mandalaSvgRef}
                 coreSvgRef={mandalaCoreSvgRef}
                 onElementClick={openFullscreenChartCard}
               />
+              {/* 合盤曼陀羅下方：並排雙欄緊湊星體對照卡（手機 390px 零水平捲軸，一眼對照兩人設計＋個性） */}
+              {isOverlayView && secondaryEphem && (
+                <div className="wb-comp-planets-pair">
+                  {renderMergedPersonCol('a', booking.nickname || '本命', ephem)}
+                  {renderMergedPersonCol('b', secondaryLabel, secondaryEphem)}
+                </div>
+              )}
             </div>
           </div>
 

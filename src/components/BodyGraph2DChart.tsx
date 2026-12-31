@@ -107,6 +107,7 @@ export interface BodyGraphHighlight {
 
 export function BodyGraph2DChart({
   derived,
+  isComposite = false,
   showArrows = true,
   showArrowValues = true,
   channelCardMode = 'channel',
@@ -120,6 +121,7 @@ export function BodyGraph2DChart({
   onHighlightChange,
 }: {
   derived: DerivedBodygraphProps;
+  isComposite?: boolean;
   showArrows?: boolean;
   showArrowValues?: boolean;
   channelCardMode?: ChannelCardMode;
@@ -176,12 +178,20 @@ export function BodyGraph2DChart({
     }
     root.style.overflow = 'visible';
 
-    const rootStyles = window.getComputedStyle(document.documentElement);
-    const designColor = '#ffa946'; // 設計側與定義中心同用無意識色 #ffa946
-    const personalityColor = '#1e293b'; // 個性側深墨色
+    // 直接綁定 CSS 變數以便 Dev CSS 調色盤即時切換配色零延遲重繪
+    // 單人盤：設計（無意識）vs 個性（意識）；合盤：人物 A 主色 vs 人物 B 主色（共有閘門管子分半雙色、不用斜紋）
+    const primaryColor = isComposite
+      ? 'var(--wb-comp-a-color, #0d9488)'
+      : 'var(--wb-design-color, #ffa946)';
+    const secondaryColor = isComposite
+      ? 'var(--wb-comp-b-color, #7c3aed)'
+      : 'var(--wb-personality-color, #1e293b)';
+    const centerFillColor = isComposite
+      ? 'var(--wb-comp-center-color, #ffa946)'
+      : 'var(--wb-design-color, #ffa946)';
     const undefCenterColor = '#fffaf5';
-    const circleDefColor = rootStyles.getPropertyValue('--wb-gate-circle-defined').trim() || '#f9e0be';
-    const circleUndefColor = rootStyles.getPropertyValue('--wb-gate-circle-undefined').trim() || '#f2ba79';
+    const circleDefColor = 'var(--wb-gate-circle-defined, #f9e0be)';
+    const circleUndefColor = 'var(--wb-gate-circle-undefined, #f2ba79)';
 
     // 1. 重置九中心與 64 閘門
     Object.values(CENTER_ID_TO_SVG_ID).forEach((svgId) => {
@@ -213,14 +223,14 @@ export function BodyGraph2DChart({
       el.style.visibility = 'hidden';
     });
 
-    // 2. 著色已定義中心（同無意識色 #ff8800）
+    // 2. 著色已定義中心
     const definedSet = new Set(derived.definedCenters);
     derived.definedCenters.forEach((centerId) => {
       const el = root.querySelector<SVGElement>(`#${CENTER_ID_TO_SVG_ID[centerId]}`);
-      if (el) el.style.fill = designColor;
+      if (el) el.style.fill = centerFillColor;
     });
 
-    // 3. 著色啟動閘門與圓圈
+    // 3. 著色啟動閘門與圓圈（雙重定義／雙方共有皆採左右半管分色，絕不用斜紋）
     Object.entries(derived.gateStatus).forEach(([gateStr, st]) => {
       const gateNum = Number(gateStr);
       const elD = root.querySelector<SVGElement>(`#gate-${gateNum}-design`);
@@ -232,14 +242,14 @@ export function BodyGraph2DChart({
       let showCircle = false;
 
       if (st.d && st.p) {
-        dColor = designColor;
-        pColor = personalityColor;
+        dColor = primaryColor;
+        pColor = secondaryColor;
         showCircle = true;
       } else if (st.d) {
-        dColor = pColor = designColor;
+        dColor = pColor = primaryColor;
         showCircle = true;
       } else if (st.p) {
-        dColor = pColor = personalityColor;
+        dColor = pColor = secondaryColor;
         showCircle = true;
       }
 
@@ -284,7 +294,7 @@ export function BodyGraph2DChart({
       const textColor = root.querySelector<SVGElement>(`#text-${v.position}-color`);
       const textTone = root.querySelector<SVGElement>(`#text-${v.position}-tone`);
       const textBase = root.querySelector<SVGElement>(`#text-${v.position}-base`);
-      const arrowFill = v.side === 'design' ? designColor : personalityColor;
+      const arrowFill = v.side === 'design' ? primaryColor : secondaryColor;
       const [ox, oy] = ARROW_ORIGIN[v.position];
       const shiftY = ARROW_SHIFT_Y_MAP[v.position];
       const arrowTransform = `translate(${ox}, ${oy + shiftY}) scale(${ARROW_SCALE}) translate(${-ox}, ${-oy})`;
@@ -329,7 +339,7 @@ export function BodyGraph2DChart({
         textColor.style.visibility = showArrowValues ? 'visible' : 'hidden';
       }
     });
-  }, [svgMarkup, derived, showArrows, showArrowValues, svgRef]);
+  }, [svgMarkup, derived, isComposite, showArrows, showArrowValues, svgRef]);
 
   // Hover／長按通道、閘門圓圈、能量中心，或外部（星體列／曼陀羅）傳入高亮時，套用實心粗描邊特效
   useEffect(() => {
