@@ -53,7 +53,8 @@ export interface ChartElementClick {
     | 'Quadrant'
     | 'AminoAcid'
     | 'GKSphere'
-    | 'Zodiac';
+    | 'Zodiac'
+    | 'ReturnCycle';
   value: string;
   displayValue: string;
   siblingChannels?: string[];

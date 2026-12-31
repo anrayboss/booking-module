@@ -314,6 +314,10 @@ export function TeacherChartWorkbench({
   const [overlaySlice, setOverlaySlice] = useState<OverlayViewSlice>('overlay');
   const [returnKind, setReturnKind] = useState<ReturnCycleKind>('solar');
   const [solarYear, setSolarYear] = useState<number>(() => new Date().getFullYear());
+  const [lunarMonth, setLunarMonth] = useState<{ year: number; month: number }>(() => {
+    const now = new Date();
+    return { year: now.getFullYear(), month: now.getMonth() + 1 };
+  });
   const [returnPassIdx, setReturnPassIdx] = useState<number>(0);
   const [returnSolution, setReturnSolution] = useState<ReturnCycleSolution | null>(null);
   const [returnLoading, setReturnLoading] = useState(false);
@@ -664,7 +668,8 @@ export function TeacherChartWorkbench({
       solarYear,
       geoInit.record.lat,
       geoInit.record.lng,
-      returnPassIdx
+      returnPassIdx,
+      lunarMonth
     )
       .then((sol) => {
         if (!alive) return;
@@ -679,7 +684,7 @@ export function TeacherChartWorkbench({
     return () => {
       alive = false;
     };
-  }, [chartMode, ephem, utcInfo.utcDate, returnKind, solarYear, returnPassIdx, geoInit.record.lat, geoInit.record.lng]);
+  }, [chartMode, ephem, utcInfo.utcDate, returnKind, solarYear, lunarMonth, returnPassIdx, geoInit.record.lat, geoInit.record.lng]);
 
   // B-2：計算雙人合盤對象星曆
   const computePartnerChart = async (input: PartnerInputState) => {
@@ -1552,6 +1557,18 @@ export function TeacherChartWorkbench({
               setSolarYear(y);
               setReturnPassIdx(0);
             }}
+            lunarMonth={lunarMonth}
+            onChangeLunarMonth={(next) => {
+              setLunarMonth(next);
+              setReturnPassIdx(0);
+            }}
+            onOpenReturnCycleCard={(label) =>
+              openFullscreenChartCard({
+                category: 'ReturnCycle',
+                value: label,
+                displayValue: label,
+              })
+            }
             returnSolution={returnSolution}
             returnLoading={returnLoading}
             onSelectReturnPass={setReturnPassIdx}

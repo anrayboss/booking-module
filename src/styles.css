@@ -3365,3 +3365,12 @@ body.wb-workbench-open .top-bar {
     font-size: 11px;
   }
 }
+
+/* ── Agentation 標註微調：回歸盤通過 timetag 12px、星體欄垂直置中 ── */
+.wb-phaseb-bar .wb-phaseb-box .wb-phaseb-hits .wb-phaseb-meta {
+  font-size: 12px;
+}
+
+.wb-stage .wb-bodygraph-grid > .wb-planet-col {
+  align-self: center;
+}

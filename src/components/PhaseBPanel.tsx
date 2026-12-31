@@ -45,6 +45,9 @@ export function PhaseBControlBar({
   onChangeReturnKind,
   solarYear,
   onChangeSolarYear,
+  lunarMonth,
+  onChangeLunarMonth,
+  onOpenReturnCycleCard,
   returnSolution,
   returnLoading,
   ianaTz,
@@ -65,6 +68,9 @@ export function PhaseBControlBar({
   onChangeReturnKind: (k: ReturnCycleKind) => void;
   solarYear: number;
   onChangeSolarYear: (y: number) => void;
+  lunarMonth: { year: number; month: number };
+  onChangeLunarMonth: (next: { year: number; month: number }) => void;
+  onOpenReturnCycleCard: (label: string) => void;
   returnSolution: ReturnCycleSolution | null;
   returnLoading: boolean;
   onSelectReturnPass?: (idx: number) => void;
@@ -153,6 +159,37 @@ export function PhaseBControlBar({
               </label>
             )}
 
+            {returnKind === 'lunar' && (
+              <label className="wb-phaseb-year-box">
+                <span>月份</span>
+                <button
+                  type="button"
+                  className="wb-24h-spin-btn wb-phaseb-yr-btn"
+                  onClick={() => {
+                    const d = new Date(Date.UTC(lunarMonth.year, lunarMonth.month - 2, 1));
+                    onChangeLunarMonth({ year: d.getUTCFullYear(), month: d.getUTCMonth() + 1 });
+                  }}
+                  aria-label="上個月"
+                >
+                  ◀
+                </button>
+                <span className="wb-phaseb-yr-input" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minWidth: 74 }}>
+                  {lunarMonth.year}-{String(lunarMonth.month).padStart(2, '0')}
+                </span>
+                <button
+                  type="button"
+                  className="wb-24h-spin-btn wb-phaseb-yr-btn"
+                  onClick={() => {
+                    const d = new Date(Date.UTC(lunarMonth.year, lunarMonth.month, 1));
+                    onChangeLunarMonth({ year: d.getUTCFullYear(), month: d.getUTCMonth() + 1 });
+                  }}
+                  aria-label="下個月"
+                >
+                  ▶
+                </button>
+              </label>
+            )}
+
             <div className="wb-phaseb-slice-group">
               {(
                 [
@@ -177,13 +214,24 @@ export function PhaseBControlBar({
           {!returnLoading && returnSolution?.outOfRange && (
             <div className="wb-phaseb-meta muted">此次回歸年份超出 DE442s 星曆範圍（1900–2100）</div>
           )}
-          {!returnLoading && returnSolution && returnSolution.hitsUtc.length > 0 && (
-            <div className="wb-phaseb-hits">
-              <span className="wb-phaseb-meta">
-                精確通過（{ianaTz}）：<strong>{formatUtcInTz(returnSolution.hitsUtc[0], ianaTz)}</strong>
-              </span>
-            </div>
-          )}
+          {!returnLoading && returnSolution && returnSolution.hitsUtc.length > 0 && (() => {
+            const activeMeta = RETURN_CYCLE_LIST.find((r) => r.id === returnKind) || RETURN_CYCLE_LIST[0];
+            return (
+              <div className="wb-phaseb-hits">
+                <span className="wb-phaseb-meta">
+                  精確通過（{ianaTz}）：<strong>{formatUtcInTz(returnSolution.hitsUtc[0], ianaTz)}</strong>
+                </span>
+                <button
+                  type="button"
+                  className="wb-layer-chip"
+                  onClick={() => onOpenReturnCycleCard(activeMeta.label)}
+                  title={`點擊開啟「${activeMeta.label}」Notion 知識卡`}
+                >
+                  {activeMeta.label}說明
+                </button>
+              </div>
+            );
+          })()}
         </div>
       )}
 
@@ -191,6 +239,37 @@ export function PhaseBControlBar({
       {chartMode === 'composite' && (
         <div className="wb-phaseb-box">
           <div className="wb-phaseb-subrow">
+            {returnKind === 'lunar' && (
+              <label className="wb-phaseb-year-box">
+                <span>月份</span>
+                <button
+                  type="button"
+                  className="wb-24h-spin-btn wb-phaseb-yr-btn"
+                  onClick={() => {
+                    const d = new Date(Date.UTC(lunarMonth.year, lunarMonth.month - 2, 1));
+                    onChangeLunarMonth({ year: d.getUTCFullYear(), month: d.getUTCMonth() + 1 });
+                  }}
+                  aria-label="上個月"
+                >
+                  ◀
+                </button>
+                <span className="wb-phaseb-yr-input" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minWidth: 74 }}>
+                  {lunarMonth.year}-{String(lunarMonth.month).padStart(2, '0')}
+                </span>
+                <button
+                  type="button"
+                  className="wb-24h-spin-btn wb-phaseb-yr-btn"
+                  onClick={() => {
+                    const d = new Date(Date.UTC(lunarMonth.year, lunarMonth.month, 1));
+                    onChangeLunarMonth({ year: d.getUTCFullYear(), month: d.getUTCMonth() + 1 });
+                  }}
+                  aria-label="下個月"
+                >
+                  ▶
+                </button>
+              </label>
+            )}
+
             <div className="wb-phaseb-slice-group">
               {(
                 [

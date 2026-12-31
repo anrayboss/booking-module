@@ -3,6 +3,7 @@ import { SolvableBodyKey } from './jplEphemeris';
 
 export type ReturnCycleKind =
   | 'solar'
+  | 'lunar'
   | 'saturn1'
   | 'saturn2'
   | 'saturn3'
@@ -19,6 +20,7 @@ export interface ReturnCycleMeta {
 
 export const RETURN_CYCLE_LIST: ReadonlyArray<ReturnCycleMeta> = [
   { id: 'solar', label: '太陽回歸', shortLabel: '太陽回歸', body: 'Sun', offsetDeg: 0 },
+  { id: 'lunar', label: '月亮回歸', shortLabel: '月亮回歸', body: 'Moon', offsetDeg: 0 },
   { id: 'saturn1', label: '第一次土星回歸', shortLabel: '一土歸', body: 'Saturn', offsetDeg: 0 },
   { id: 'uranus', label: '天王星對分', shortLabel: '天王對分', body: 'Uranus', offsetDeg: 180 },
   { id: 'chiron', label: '凱龍回歸', shortLabel: '凱龍回歸', body: 'Chiron', offsetDeg: 0 },
@@ -49,7 +51,8 @@ export async function computeReturnCycle(
   solarYear: number,
   lat: number,
   lng: number,
-  selectedIndex = 0
+  selectedIndex = 0,
+  lunarAnchorMonth?: { year: number; month: number }
 ): Promise<ReturnCycleSolution> {
   const meta = RETURN_CYCLE_LIST.find((m) => m.id === kind) || RETURN_CYCLE_LIST[0];
   const birthYear = birthUtc.getUTCFullYear();
@@ -69,6 +72,14 @@ export async function computeReturnCycle(
     startUtc = new Date(approx.getTime() - 5 * DAY_MS);
     endUtc = new Date(approx.getTime() + 5 * DAY_MS);
     stepDays = 0.5;
+  } else if (kind === 'lunar') {
+    // 月亮恆星週期約 27.32 天：以選定年月（預設本月）1 號起往後掃描 30 天，保證精準命中當月首次月亮回歸
+    const now = new Date();
+    const ly = lunarAnchorMonth?.year ?? now.getFullYear();
+    const lm = lunarAnchorMonth?.month ?? now.getMonth() + 1;
+    startUtc = new Date(Date.UTC(ly, lm - 1, 1, 0, 0, 0));
+    endUtc = new Date(startUtc.getTime() + 30 * 86400 * 1000);
+    stepDays = 0.25;
   } else if (kind === 'saturn1') {
     startUtc = new Date(Date.UTC(birthYear + 27, 0, 1));
     endUtc = new Date(Date.UTC(birthYear + 32, 0, 1));

@@ -185,7 +185,6 @@ export function BasicMandala2DChart({
   design,
   personality,
   compositeData = null,
-  singleAnchorColor,
   showNodes = true,
   showChiron = false,
   showLilith = false,
@@ -893,17 +892,6 @@ export function BasicMandala2DChart({
                       fill={personBadgeColor}
                       stroke={entry.side === 'd' ? designColor : '#ffffff'}
                       strokeWidth={entry.side === 'd' ? 1.8 : 0.9}
-                    />
-                  ) : singleAnchorColor ? (
-                    <circle
-                      cx={0}
-                      cy={0}
-                      r={8.8}
-                      fill={singleAnchorColor}
-                      fillOpacity={0.14}
-                      stroke={singleAnchorColor}
-                      strokeOpacity={0.5}
-                      strokeWidth={0.8}
                     />
                   ) : (
                     <circle cx={0} cy={0} r={10} fill="transparent" />
