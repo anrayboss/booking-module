@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { COMMON_IANA_TIMEZONES, resolveCityGeo } from '../data/cityTimezones';
+import { COMMON_IANA_TIMEZONES } from '../data/cityTimezones';
 import { CompositeAnalysisResult, CompositeChannelKind } from '../engine/compositeEngine';
 import {
   formatUtcInTz,
@@ -335,6 +335,7 @@ export function PhaseBControlBar({
                 <label className="field">
                   <span>出生時區</span>
                   <select
+                    className="select-input"
                     value={partnerInput.ianaTz}
                     onChange={(e) => onChangePartnerInput({ ...partnerInput, ianaTz: e.target.value })}
                     aria-label="對象時區"
@@ -348,7 +349,7 @@ export function PhaseBControlBar({
                 </label>
               </div>
 
-              <div className="field-grid field-grid--3" style={{ marginTop: 8 }}>
+              <div className="field-grid field-grid--2" style={{ marginTop: 8 }}>
                 <label className="field">
                   <span>西元出生日期 *</span>
                   <input
@@ -363,23 +364,6 @@ export function PhaseBControlBar({
                     type="time"
                     value={partnerInput.birthTime}
                     onChange={(e) => onChangePartnerInput({ ...partnerInput, birthTime: e.target.value })}
-                  />
-                </label>
-                <label className="field">
-                  <span>出生城市</span>
-                  <input
-                    type="text"
-                    placeholder="例如：台北"
-                    value={partnerInput.birthCity}
-                    onChange={(e) => {
-                      const city = e.target.value;
-                      const geo = resolveCityGeo(city);
-                      onChangePartnerInput({
-                        ...partnerInput,
-                        birthCity: city,
-                        ianaTz: geo.matched ? geo.record.tz : partnerInput.ianaTz,
-                      });
-                    }}
                   />
                 </label>
               </div>
