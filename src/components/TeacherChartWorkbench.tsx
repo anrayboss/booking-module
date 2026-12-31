@@ -333,6 +333,7 @@ export function TeacherChartWorkbench({
   const [partnerLoading, setPartnerLoading] = useState(false);
   const [partnerErr, setPartnerErr] = useState('');
   const [compHoverHl, setCompHoverHl] = useState<BodyGraphHighlight | null>(null);
+  const [mandalaDisplayMode, setMandalaDisplayMode] = useState<'bodygraph' | 'allPlanets'>('bodygraph');
 
   const otherBookings = useMemo(
     () => allBookings.filter((b) => b.id !== booking.id && Boolean(b.birthInfo?.birthDate)),
@@ -797,6 +798,8 @@ export function TeacherChartWorkbench({
         {keys.map((k) => {
           const dAct = personEphem.design[k];
           const pAct = personEphem.personality[k];
+          const dFix = fixingSymbol(getPlanetLineFixing(k, dAct.gate, dAct.line));
+          const pFix = fixingSymbol(getPlanetLineFixing(k, pAct.gate, pAct.line));
           const isMutedNode = !showNodes && (k === 'North Node' || k === 'South Node');
           const dHl = highlightedPlanetGates.has(dAct.gate);
           const pHl = highlightedPlanetGates.has(pAct.gate);
@@ -807,6 +810,9 @@ export function TeacherChartWorkbench({
               key={`m-${personKey}-${k}`}
               className={`wb-planet-merged-row ${isMutedNode ? 'wb-planet-row--muted' : ''}`}
             >
+              <span className="wb-merged-fix wb-merged-fix--design" aria-hidden={!dFix}>
+                {dFix}
+              </span>
               <button
                 type="button"
                 className={`wb-merged-val wb-merged-val--design wb-planet-hit ${
@@ -865,6 +871,9 @@ export function TeacherChartWorkbench({
               >
                 {pAct.gate}.{pAct.line}
               </button>
+              <span className="wb-merged-fix wb-merged-fix--personality" aria-hidden={!pFix}>
+                {pFix}
+              </span>
             </div>
           );
         })}
@@ -1836,7 +1845,7 @@ export function TeacherChartWorkbench({
                 design={displayEphem.design}
                 personality={displayEphem.personality}
                 compositeData={compositeMandalaData}
-                singleAnchorColor={singleAnchorColor}
+                mandalaDisplayMode={mandalaDisplayMode}
                 showNodes={showNodes}
                 showChiron={showChiron}
                 showLilith={showLilith}
@@ -1849,15 +1858,30 @@ export function TeacherChartWorkbench({
                 coreSvgRef={mandalaCoreSvgRef}
                 onElementClick={openFullscreenChartCard}
               />
-              {/* 合盤曼陀羅下方：並排雙欄緊湊星體對照卡（手機 390px 零水平捲軸，一眼對照兩人設計＋個性） */}
-              {isOverlayView && secondaryEphem && (
-                <div className="wb-comp-planets-pair">
-                  {renderMergedPersonCol('a', booking.nickname || '本命', ephem)}
-                  {renderMergedPersonCol('b', secondaryLabel, secondaryEphem)}
-                </div>
-              )}
             </div>
           </div>
+
+          {/* 合盤曼陀羅白框底下一行：以「顯示人體圖」「顯示全星體」兩顆切換鈕取代下方星體列表 */}
+          {tab === 'mandala' && isOverlayView && (
+            <div className="wb-mandala-mode-bar">
+              <button
+                type="button"
+                className={`wb-layer-chip ${mandalaDisplayMode === 'bodygraph' ? 'wb-layer-chip--active' : ''}`}
+                onClick={() => setMandalaDisplayMode('bodygraph')}
+                title="顯示中央人體圖，單閘門超過 4 顆星體時折疊為最外 1 顆＋黑色 ..."
+              >
+                顯示人體圖
+              </button>
+              <button
+                type="button"
+                className={`wb-layer-chip ${mandalaDisplayMode === 'allPlanets' ? 'wb-layer-chip--active' : ''}`}
+                onClick={() => setMandalaDisplayMode('allPlanets')}
+                title="隱藏中央人體圖與白色漸層圈，完整展開所有星體"
+              >
+                顯示全星體
+              </button>
+            </div>
+          )}
 
           {/* 合盤互動摘要卡（雙人合盤顯示關係主題＋通道互動；本命＋回歸合盤僅顯示通道互動） */}
           {activeComposite && (

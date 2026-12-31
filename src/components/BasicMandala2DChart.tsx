@@ -62,8 +62,9 @@ const R_QUAD_INNER = 412;
 const R_LINE_BAND_OUTER = 412;
 const R_LINE_BAND_INNER = 398;
 const R_GATE_INNER = 356;
-const R_ZODIAC_INNER = 310;
-const R_PLANET_START = 290;
+// 宮位圈厚度由 46 縮小 1/4 至 34（356 → 322），讓出更多半徑空間給中央星體與人體圖
+const R_ZODIAC_INNER = 322;
+const R_PLANET_START = 305;
 const R_PLANET_STEP = 19;
 const R_INNER_RING = 186;
 const SECTOR_RAD = (Math.PI * 2) / 64;
@@ -185,6 +186,7 @@ export function BasicMandala2DChart({
   design,
   personality,
   compositeData = null,
+  mandalaDisplayMode = 'bodygraph',
   showNodes = true,
   showChiron = false,
   showLilith = false,
@@ -201,7 +203,8 @@ export function BasicMandala2DChart({
   design: Record<CelestialBodyKey, PlanetaryActivation>;
   personality: Record<CelestialBodyKey, PlanetaryActivation>;
   compositeData?: CompositeMandalaInput | null;
-  singleAnchorColor?: string;
+  /** 合盤曼陀羅檢視模式：'bodygraph'（顯示人體圖，單閘門 >4 星折疊為最外 1 星＋黑色 ...）｜'allPlanets'（隱藏人體圖與白漸層圓，全星體完整展開） */
+  mandalaDisplayMode?: 'bodygraph' | 'allPlanets';
   showNodes?: boolean;
   showChiron?: boolean;
   showLilith?: boolean;
@@ -215,6 +218,7 @@ export function BasicMandala2DChart({
   onElementClick?: (item: ChartElementClick) => void;
 }) {
   const isComposite = Boolean(compositeData);
+  const showAllPlanetsMode = isComposite && mandalaDisplayMode === 'allPlanets';
   const designColor = 'var(--wb-design-color, #ffa946)';
   const personalityColor = 'var(--wb-personality-color, #1e293b)';
   const compAColor = 'var(--wb-comp-a-color, #0d9488)';
@@ -612,8 +616,10 @@ export function BasicMandala2DChart({
           );
         })()}
 
-        {/* 1.5 中央白色漸層實心圓：將所有放射填色與放射粗描邊自然藏入中央圓底下，襯托人體圖 */}
-        <circle cx={CX} cy={CY} r={245} fill="url(#wb-mandala-center-fade)" />
+        {/* 1.5 中央白色漸層實心圓：僅在顯示人體圖時繪製；「顯示全星體」模式隱藏以利完整展開星體 */}
+        {!showAllPlanetsMode && (
+          <circle cx={CX} cy={CY} r={245} fill="url(#wb-mandala-center-fade)" />
+        )}
 
         {/* 2. 內圈 64 條輕量放射格線 */}
         {MANDALA_GATES.map((gate) => {
@@ -733,10 +739,10 @@ export function BasicMandala2DChart({
               />
               <line x1={lx1} y1={ly1} x2={lx2} y2={ly2} stroke={strokeColor} strokeWidth={1.2} />
               <g transform={`translate(${tx}, ${ty}) rotate(${deg})`}>
-                <g transform="translate(-14, 0) scale(1.45)">
+                <g transform="translate(-13, 0) scale(1.28)">
                   <path d={z.path} stroke={strokeColor} strokeWidth={1.1} fill="none" strokeLinecap="round" strokeLinejoin="round" />
                 </g>
-                <text x={14} y={1} textAnchor="middle" dominantBaseline="middle" fontSize="14.5" fill={strokeColor} fontWeight={600}>
+                <text x={13} y={1} textAnchor="middle" dominantBaseline="middle" fontSize="13.5" fill={strokeColor} fontWeight={600}>
                   {z.name}
                 </text>
               </g>
@@ -801,17 +807,21 @@ export function BasicMandala2DChart({
           );
         })}
 
-        {/* 7. 行星符號放射列 */}
+        {/* 7. 行星符號放射列（顯示人體圖模式下單閘門 >4 顆只留最外第 1 顆＋黑色 ... 向圓心延伸；顯示全星體模式無上限完整排列） */}
         {MANDALA_GATES.map((gate) => {
           const list = gatePlanetsMap.get(gate.gate);
           if (!list || list.length === 0) return null;
-          const count = list.length;
-          const maxSpan = R_PLANET_START - (R_INNER_RING + 12);
+
+          const shouldCollapseOverflow = isComposite && !showAllPlanetsMode && list.length > 4;
+          const visibleList = shouldCollapseOverflow ? list.slice(0, 1) : list;
+          const count = visibleList.length;
+          const innerLimit = showAllPlanetsMode ? 52 : R_INNER_RING + 12;
+          const maxSpan = R_PLANET_START - innerLimit;
           const requiredSpan = (count - 1) * R_PLANET_STEP;
-          const shrink = requiredSpan > maxSpan && requiredSpan > 0 ? Math.max(0.5, maxSpan / requiredSpan) : 1;
+          const shrink = requiredSpan > maxSpan && requiredSpan > 0 ? Math.max(0.55, maxSpan / requiredSpan) : 1;
           const step = count > 1 ? Math.min(R_PLANET_STEP, maxSpan / (count - 1)) : 0;
 
-          return list.map((entry, idx) => {
+          const renderedEntries = visibleList.map((entry, idx) => {
             const [px, py] = polar(R_PLANET_START - idx * step, gate.angleRad);
             const angleSup = ANGLE_SUP_MAP[entry.body];
             const personBadgeColor =
@@ -926,6 +936,25 @@ export function BasicMandala2DChart({
               </text>
             );
           });
+
+          if (!shouldCollapseOverflow) return renderedEntries;
+
+          // 單閘門超過 4 顆且處於「顯示人體圖」模式：在最外第 1 顆後方往圓心延伸三個無樣式黑點（...）
+          const dots = [0, 1, 2].map((di) => {
+            const [dx, dy] = polar(R_PLANET_START - 21 - di * 7.5, gate.angleRad);
+            return (
+              <circle
+                key={`ps-ellipsis-${gate.gate}-${di}`}
+                cx={dx}
+                cy={dy}
+                r={1.7}
+                fill="#111111"
+                style={{ pointerEvents: 'none' }}
+              />
+            );
+          });
+
+          return [...renderedEntries, ...dots];
         })}
 
         {/* 8. 64 閘門數字 ＋ 最外圈 64 易經六爻卦象 */}
@@ -997,22 +1026,24 @@ export function BasicMandala2DChart({
         })}
       </svg>
 
-      {/* 正中央內嵌 2D 人體圖（與外環星體／星座／閘門／象限／卦象雙向 hover／長按連動） */}
-      <div className="wb-mandala-core">
-        <BodyGraph2DChart
-          derived={derived}
-          isComposite={isComposite}
-          showArrows={false}
-          showArrowValues={false}
-          channelCardMode={channelCardMode}
-          centerHoverMode={centerHoverMode}
-          activeSpecialCircuit={activeSpecialCircuit}
-          svgRef={coreSvgRef}
-          onElementClick={onElementClick}
-          externalHighlight={outerHl.bodygraphHl || forcedHighlight}
-          onHighlightChange={setCoreHl}
-        />
-      </div>
+      {/* 正中央內嵌 2D 人體圖（「顯示全星體」模式下隱藏以讓出整個圓心空間） */}
+      {!showAllPlanetsMode && (
+        <div className="wb-mandala-core">
+          <BodyGraph2DChart
+            derived={derived}
+            isComposite={isComposite}
+            showArrows={false}
+            showArrowValues={false}
+            channelCardMode={channelCardMode}
+            centerHoverMode={centerHoverMode}
+            activeSpecialCircuit={activeSpecialCircuit}
+            svgRef={coreSvgRef}
+            onElementClick={onElementClick}
+            externalHighlight={outerHl.bodygraphHl || forcedHighlight}
+            onHighlightChange={setCoreHl}
+          />
+        </div>
+      )}
     </div>
   );
 }
