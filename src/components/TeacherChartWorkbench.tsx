@@ -342,7 +342,24 @@ export function TeacherChartWorkbench({
   );
   const [showNodes, setShowNodes] = useState(true);
   const [showChiron, setShowChiron] = useState(false);
+  const chironAutoOpenedRef = useRef(false);
   const [showLilith, setShowLilith] = useState(false);
+
+  // 進入凱龍回歸盤時預設自動開啟凱龍顯示；離開凱龍回歸盤時若為自動開啟則自動還原
+  useEffect(() => {
+    const isChironReturn = chartMode === 'return' && returnKind === 'chiron';
+    if (isChironReturn) {
+      if (!showChiron) {
+        chironAutoOpenedRef.current = true;
+        setShowChiron(true);
+      }
+    } else if (chironAutoOpenedRef.current) {
+      chironAutoOpenedRef.current = false;
+      setShowChiron(false);
+    }
+    // 僅於模式／回歸盤種類切換時觸發，保留老師於齒輪內手動切換凱龍之自由
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chartMode, returnKind]);
   const [showAngles, setShowAngles] = useState(false);
   const [toolbarOpen, setToolbarOpen] = useState(false);
   const [timelineAccOpen, setTimelineAccOpen] = useState(false);
@@ -2086,7 +2103,10 @@ export function TeacherChartWorkbench({
                               <button
                                 type="button"
                                 className={`wb-layer-chip wb-layer-chip--glyph ${showChiron ? 'wb-layer-chip--active' : ''}`}
-                                onClick={() => setShowChiron((v) => !v)}
+                                onClick={() => {
+                                  chironAutoOpenedRef.current = false;
+                                  setShowChiron((v) => !v);
+                                }}
                                 title="切換凱龍（計入人體圖與曼陀羅，即時重算跑圖屬性）"
                               >
                                 <PlanetGlyphIcon body="Chiron" size={13} strokeWidth={1.5} />
