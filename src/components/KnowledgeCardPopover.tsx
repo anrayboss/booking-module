@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { CelestialBodyKey } from '../engine/hdCalculator';
 import { FixingStatus, fixingLabel } from '../data/planetKeywords';
 import { PlanetGlyphIcon } from './PlanetGlyph';
+import { UndoableTextarea } from './UndoableTextarea';
 
 export interface GatePlanetContextItem {
   side: 'design' | 'personality';
@@ -546,11 +547,12 @@ export function KnowledgeCardPopover({
           ) : isEditing ? (
             <div className="wb-prop-inline-edit">
               {p.stacked || p.value.length > 36 ? (
-                <textarea
+                <UndoableTextarea
                   rows={3}
+                  resetKey={`${target.category}::${target.value}::${p.key}`}
                   className="wb-prop-inline-input"
                   value={editingPropVal}
-                  onChange={(e) => setEditingPropVal(e.target.value)}
+                  onValueChange={setEditingPropVal}
                   placeholder={`輸入「${p.key}」內容…`}
                   autoFocus
                 />
@@ -903,12 +905,13 @@ export function KnowledgeCardPopover({
 
           {shouldShowTextarea && (
             <div className="wb-spotlight-editor">
-              <textarea
+              <UndoableTextarea
                 rows={4}
+                resetKey={`draft::${target.category}::${target.value}`}
                 className="wb-spotlight-textarea"
                 placeholder={`輸入「${target.value}」的解說或中文翻譯，將直接寫入 Notion 對應頁面…`}
                 value={draft}
-                onChange={(e) => setDraft(e.target.value)}
+                onValueChange={setDraft}
               />
               <div className="wb-spotlight-editor-bar">
                 {hasContent && (
@@ -952,12 +955,13 @@ export function KnowledgeCardPopover({
               <span>我的實驗/體驗</span>
               {journalSaved && <small className="wb-card-journal__hint">已暫存本機</small>}
             </label>
-            <textarea
+            <UndoableTextarea
               rows={3}
+              resetKey={journalKey}
               className="wb-spotlight-textarea wb-card-journal__input"
               placeholder="記下你在生活中的觀察、實驗與體悟…"
               value={journalText}
-              onChange={(e) => handleJournalChange(e.target.value)}
+              onValueChange={handleJournalChange}
             />
             <div className="wb-spotlight-editor-bar">
               <button

@@ -13,8 +13,22 @@ import {
   PLANET_ORDER_CORE,
 } from '../engine/hdCalculator';
 import { BodyGraph2DChart, BodyGraphHighlight, CenterHoverMode, ChannelCardMode, ChartElementClick } from './BodyGraph2DChart';
-import { BasicMandala2DChart } from './BasicMandala2DChart';
+import { BasicMandala2DChart, CompositeMandalaInput } from './BasicMandala2DChart';
 import { DayScrubber24h } from './DayScrubber24h';
+import {
+  CompositeSummaryCard,
+  OverlayViewSlice,
+  PartnerInputState,
+  PhaseBControlBar,
+  WorkbenchChartMode,
+} from './PhaseBPanel';
+import { analyzeCompositeCharts } from '../engine/compositeEngine';
+import {
+  computeReturnCycle,
+  RETURN_CYCLE_LIST,
+  ReturnCycleKind,
+  ReturnCycleSolution,
+} from '../engine/returnCycles';
 import {
   computeSpanTotalDays,
   formatMinutesToHHMM,
@@ -32,7 +46,9 @@ import {
   SpecialCircuitId,
 } from '../data/channelCircuits';
 import { pickRandomGlowColor } from '../utils/glowPalette';
-import { PlanetGlyphIcon } from './PlanetGlyph';
+import { PLANET_GLYPH_PATHS, PlanetGlyphIcon } from './PlanetGlyph';
+import { UndoableTextarea } from './UndoableTextarea';
+import { CompositePaletteControl } from './CompositePalettePopover';
 import {
   GatePlanetContextItem,
   KnowledgeCardData,
@@ -45,7 +61,11 @@ import {
   getPlanetLineFixing,
   PLANET_KEYWORDS,
 } from '../data/planetKeywords';
-import { compositeMandalaToPngBlob, svgElementToPngBlob } from '../utils/svgToPng';
+import {
+  compositeBodygraphWithPlanetsToPngBlob,
+  compositeMandalaToPngBlob,
+  ExportPlanetRow,
+} from '../utils/svgToPng';
 import { IS_SUPABASE_CONFIGURED, supabase } from '../services/supabaseClient';
 
 type ChartTab = 'bodygraph' | 'mandala';
@@ -69,6 +89,26 @@ const DEFAULT_LAYER_GROUP_ORDER: LayerGroupKey[] = [
   'aminoCodon',
 ];
 const LAYER_GROUP_ORDER_STORAGE_KEY = 'hd_wb_layer_group_order_v3';
+
+type AccordionKey = 'timeline' | 'methods' | 'props';
+const DEFAULT_ACC_ORDER: AccordionKey[] = ['timeline', 'methods', 'props'];
+const ACC_ORDER_STORAGE_KEY = 'hd_wb_acc_order_v1';
+
+function loadAccOrder(): AccordionKey[] {
+  try {
+    const raw = localStorage.getItem(ACC_ORDER_STORAGE_KEY);
+    if (!raw) return DEFAULT_ACC_ORDER;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return DEFAULT_ACC_ORDER;
+    const valid = parsed.filter((k): k is AccordionKey =>
+      DEFAULT_ACC_ORDER.includes(k as AccordionKey)
+    );
+    const missing = DEFAULT_ACC_ORDER.filter((k) => !valid.includes(k));
+    return [...valid, ...missing];
+  } catch {
+    return DEFAULT_ACC_ORDER;
+  }
+}
 
 interface AminoCodonChipItem {
   key: string;
@@ -104,8 +144,69 @@ const DEFAULT_PROP_ORDER = [
   'Incarnation Cross',
   'Variables',
   'Zen HD Mode',
+  '星體週期',
 ] as const;
 const PROP_ORDER_STORAGE_KEY = 'hd_wb_props_order_v1';
+
+interface PlanetaryCycleStage {
+  minAge: number;
+  maxAge: number;
+  rangeLabel: string;
+  planetKey: string;
+  agentLabel: string;
+  keywords: string;
+}
+
+/** 對應 Notion「十、星體 Imprinting Agent」DB（7f4ec3b3-0389-4a4e-91d7-1d608ec554a8）：華德福每 7 年生命階段進程 */
+const PLANETARY_CYCLE_STAGES: ReadonlyArray<PlanetaryCycleStage> = [
+  { minAge: 0, maxAge: 7, rangeLabel: '0~7 歲', planetKey: 'Moon', agentLabel: '☾ 月亮', keywords: '內在驅動力' },
+  { minAge: 7, maxAge: 14, rangeLabel: '7~14 歲', planetKey: 'Mercury', agentLabel: '☿ 水星', keywords: '心智、覺察、溝通、想法' },
+  { minAge: 14, maxAge: 21, rangeLabel: '14~21 歲', planetKey: 'Venus', agentLabel: '♀ 金星', keywords: '理解世界的模式、美學、價值觀、社會、關係' },
+  { minAge: 21, maxAge: 28, rangeLabel: '21~28 歲', planetKey: 'Mars', agentLabel: '♂ 火星', keywords: '未成熟的能量、慾望、氣勢' },
+  { minAge: 28, maxAge: 35, rangeLabel: '28~35 歲', planetKey: 'Jupiter', agentLabel: '♃ 木星', keywords: '擴張、機會、保護' },
+  { minAge: 35, maxAge: 42, rangeLabel: '35~42 歲', planetKey: 'Saturn', agentLabel: '♄ 土星', keywords: '校準、紀律' },
+  { minAge: 42, maxAge: 49, rangeLabel: '42~49 歲', planetKey: 'Uranus', agentLabel: '♅ 天王星', keywords: '創新、反常、革命' },
+  { minAge: 49, maxAge: 56, rangeLabel: '49~56 歲', planetKey: 'Neptune', agentLabel: '♆ 海王星', keywords: '神秘、幻想、靈性' },
+  { minAge: 56, maxAge: 63, rangeLabel: '56~63 歲', planetKey: 'Pluto', agentLabel: '♇ 冥王星', keywords: '天真、真實' },
+];
+
+function computeCurrentPlanetaryCycle(birthDate: string): {
+  age: number;
+  planetKey: string | null;
+  agentLabel: string;
+  display: string;
+} | null {
+  if (!birthDate) return null;
+  const m = birthDate.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return null;
+  const by = Number(m[1]);
+  const bm = Number(m[2]);
+  const bd = Number(m[3]);
+  const now = new Date();
+  let age = now.getFullYear() - by;
+  const curMonth = now.getMonth() + 1;
+  const curDay = now.getDate();
+  if (curMonth < bm || (curMonth === bm && curDay < bd)) {
+    age -= 1;
+  }
+  if (age < 0) age = 0;
+
+  const stage = PLANETARY_CYCLE_STAGES.find((s) => age >= s.minAge && age < s.maxAge);
+  if (stage) {
+    return {
+      age,
+      planetKey: stage.planetKey,
+      agentLabel: stage.agentLabel,
+      display: `${stage.agentLabel}（${stage.rangeLabel}｜現年 ${age} 歲）· ${stage.keywords}`,
+    };
+  }
+  return {
+    age,
+    planetKey: 'Pluto',
+    agentLabel: '♇ 冥王星後',
+    display: `63+ 歲（現年 ${age} 歲）· 完整走過 9 大星體週期`,
+  };
+}
 
 function loadPropOrder(): string[] {
   try {
@@ -198,17 +299,91 @@ function formatVariablesString(derived: DerivedBodygraphProps): string {
   return `${code.display}｜${rest.map((r) => r.display).join(' / ')}`;
 }
 
-export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
+export function TeacherChartWorkbench({
+  booking,
+  allBookings = [],
+}: {
+  booking: BookingRecord;
+  allBookings?: BookingRecord[];
+}) {
   const geoInit = useMemo(() => resolveCityGeo(booking.birthInfo.birthCity), [booking.birthInfo.birthCity]);
   const [ianaTz, setIanaTz] = useState<string>(geoInit.record.tz);
   const [tab, setTab] = useState<ChartTab>('bodygraph');
+
+  // Phase B：本命 ／ 回歸盤（太陽回歸＋三大回歸） ／ 雙人合盤狀態
+  const [chartMode, setChartMode] = useState<WorkbenchChartMode>('natal');
+  const [overlaySlice, setOverlaySlice] = useState<OverlayViewSlice>('overlay');
+  const [returnKind, setReturnKind] = useState<ReturnCycleKind>('solar');
+  const [solarYear, setSolarYear] = useState<number>(() => new Date().getFullYear());
+  const [lunarMonth, setLunarMonth] = useState<{ year: number; month: number }>(() => {
+    const now = new Date();
+    return { year: now.getFullYear(), month: now.getMonth() + 1 };
+  });
+  const [returnPassIdx, setReturnPassIdx] = useState<number>(0);
+  const [returnSolution, setReturnSolution] = useState<ReturnCycleSolution | null>(null);
+  const [returnLoading, setReturnLoading] = useState(false);
+
+  const [partnerInput, setPartnerInput] = useState<PartnerInputState>({
+    name: '',
+    birthDate: '1992-08-18',
+    birthTime: '12:00',
+    birthCity: '台北',
+    ianaTz: 'Asia/Taipei',
+  });
+  const [partnerEphem, setPartnerEphem] = useState<Ephemeris30Result | null>(null);
+  const [partnerLoading, setPartnerLoading] = useState(false);
+  const [partnerErr, setPartnerErr] = useState('');
+  const [compHoverHl, setCompHoverHl] = useState<BodyGraphHighlight | null>(null);
+  const [mandalaDisplayMode, setMandalaDisplayMode] = useState<'bodygraph' | 'allPlanets'>('bodygraph');
+
+  const otherBookings = useMemo(
+    () => allBookings.filter((b) => b.id !== booking.id && Boolean(b.birthInfo?.birthDate)),
+    [allBookings, booking.id]
+  );
   const [showNodes, setShowNodes] = useState(true);
   const [showChiron, setShowChiron] = useState(false);
+  const chironAutoOpenedRef = useRef(false);
   const [showLilith, setShowLilith] = useState(false);
+
+  // 進入凱龍回歸盤時預設自動開啟凱龍顯示；離開凱龍回歸盤時若為自動開啟則自動還原
+  useEffect(() => {
+    const isChironReturn = chartMode === 'return' && returnKind === 'chiron';
+    if (isChironReturn) {
+      if (!showChiron) {
+        chironAutoOpenedRef.current = true;
+        setShowChiron(true);
+      }
+    } else if (chironAutoOpenedRef.current) {
+      chironAutoOpenedRef.current = false;
+      setShowChiron(false);
+    }
+    // 僅於模式／回歸盤種類切換時觸發，保留老師於齒輪內手動切換凱龍之自由
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chartMode, returnKind]);
   const [showAngles, setShowAngles] = useState(false);
   const [toolbarOpen, setToolbarOpen] = useState(false);
-  const [timelineAccOpen, setTimelineAccOpen] = useState(true);
-  const [methodsAccOpen, setMethodsAccOpen] = useState(true);
+  const [timelineAccOpen, setTimelineAccOpen] = useState(false);
+  const [methodsAccOpen, setMethodsAccOpen] = useState(false);
+  const [propsAccOpen, setPropsAccOpen] = useState(false);
+  const [accOrder, setAccOrder] = useState<AccordionKey[]>(loadAccOrder);
+  const [draggingAcc, setDraggingAcc] = useState<AccordionKey | null>(null);
+  const [dragOverAcc, setDragOverAcc] = useState<AccordionKey | null>(null);
+
+  const handleReorderAcc = (fromKey: AccordionKey, toKey: AccordionKey) => {
+    if (fromKey === toKey) return;
+    setAccOrder((prev) => {
+      const next = prev.filter((k) => k !== fromKey);
+      const targetIdx = next.indexOf(toKey);
+      if (targetIdx === -1) return prev;
+      next.splice(targetIdx, 0, fromKey);
+      try {
+        localStorage.setItem(ACC_ORDER_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // 忽略本機儲存限制
+      }
+      return next;
+    });
+  };
   const [aminoCodonMode, setAminoCodonMode] = useState<'amino' | 'codon'>('amino');
   const [aminoCodonCollapsed, setAminoCodonCollapsed] = useState(false);
   const aminoLongPressTimerRef = useRef<number | null>(null);
@@ -402,12 +577,25 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
   });
 
   const noteStorageKey = `hd_teacher_note_${booking.id}`;
+  const notionSavedStorageKey = `hd_teacher_notion_saved_${booking.id}`;
   const [notes, setNotes] = useState<string>(() => {
     try {
       return localStorage.getItem(noteStorageKey) || '';
     } catch {
       return '';
     }
+  });
+  const [notionSavedState, setNotionSavedState] = useState<{
+    saved: boolean;
+    notesColumnId?: string;
+  }>(() => {
+    try {
+      const raw = localStorage.getItem(notionSavedStorageKey);
+      if (raw) return JSON.parse(raw);
+    } catch {
+      // ignore
+    }
+    return { saved: false };
   });
   const [savingNotion, setSavingNotion] = useState(false);
   const [saveStatus, setSaveStatus] = useState('');
@@ -486,6 +674,235 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
       angles: showAngles,
     });
   }, [ephem, showNodes, showChiron, showAngles]);
+
+  const birthUtcMs = utcInfo.utcDate.getTime();
+  // B-1：切換至回歸盤模式時自動求解太陽／月亮／三大回歸盤（以 primitive 數值為依賴，避免物件參考變動造成無限重算）
+  useEffect(() => {
+    if (chartMode !== 'return' || !ephem) return;
+    let alive = true;
+    setReturnLoading(true);
+    computeReturnCycle(
+      ephem,
+      new Date(birthUtcMs),
+      returnKind,
+      solarYear,
+      geoInit.record.lat,
+      geoInit.record.lng,
+      returnPassIdx,
+      { year: lunarMonth.year, month: lunarMonth.month }
+    )
+      .then((sol) => {
+        if (!alive) return;
+        setReturnSolution(sol);
+      })
+      .catch(() => {
+        if (alive) setReturnSolution(null);
+      })
+      .finally(() => {
+        if (alive) setReturnLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [
+    chartMode,
+    ephem,
+    birthUtcMs,
+    returnKind,
+    solarYear,
+    lunarMonth.year,
+    lunarMonth.month,
+    returnPassIdx,
+    geoInit.record.lat,
+    geoInit.record.lng,
+  ]);
+
+  // B-2：計算雙人合盤對象星曆
+  const computePartnerChart = async (input: PartnerInputState) => {
+    if (!input.birthDate) return;
+    setPartnerLoading(true);
+    setPartnerErr('');
+    try {
+      const pGeo = resolveCityGeo(input.birthCity);
+      const pUtc = resolveLocalDateTimeToUtc(input.birthDate, input.birthTime || '12:00', input.ianaTz).utcDate;
+      const res = await computeEphemeris30Direct(pUtc, pGeo.record.lat, pGeo.record.lng);
+      setPartnerEphem(res);
+      setOverlaySlice('overlay');
+    } catch (err) {
+      setPartnerErr(err instanceof Error ? err.message : '對象星曆計算失敗');
+    } finally {
+      setPartnerLoading(false);
+    }
+  };
+
+  const secondaryEphem: Ephemeris30Result | null =
+    chartMode === 'return'
+      ? returnSolution?.returnEphem || null
+      : chartMode === 'composite'
+      ? partnerEphem
+      : null;
+
+  const secondaryDerived = useMemo(() => {
+    if (!secondaryEphem) return null;
+    return analyzeBodygraph(secondaryEphem.design, secondaryEphem.personality, 1, {
+      nodes: showNodes,
+      chiron: showChiron,
+      lilith: false,
+      angles: showAngles,
+    });
+  }, [secondaryEphem, showNodes, showChiron, showAngles]);
+
+  const secondaryLabel =
+    chartMode === 'return'
+      ? RETURN_CYCLE_LIST.find((r) => r.id === returnKind)?.shortLabel || '回歸盤'
+      : partnerInput.name.trim() || '對象';
+
+  const isOverlayView =
+    (chartMode === 'return' || chartMode === 'composite') &&
+    overlaySlice === 'overlay' &&
+    Boolean(derived && secondaryDerived);
+
+  const activeComposite = useMemo(() => {
+    if (!isOverlayView || !derived || !secondaryDerived) return null;
+    return analyzeCompositeCharts(derived, secondaryDerived, booking.nickname || '本命', secondaryLabel);
+  }, [isOverlayView, derived, secondaryDerived, booking.nickname, secondaryLabel]);
+
+  const displayDerived = useMemo(() => {
+    if (activeComposite) return activeComposite.mergedDerived;
+    if ((chartMode === 'return' || chartMode === 'composite') && overlaySlice === 'secondary' && secondaryDerived) {
+      return secondaryDerived;
+    }
+    return derived;
+  }, [activeComposite, chartMode, overlaySlice, secondaryDerived, derived]);
+
+  const displayEphem = useMemo(() => {
+    if (!ephem) return null;
+    if ((chartMode === 'return' || chartMode === 'composite') && overlaySlice === 'secondary' && secondaryEphem) {
+      return secondaryEphem;
+    }
+    return ephem;
+  }, [ephem, chartMode, overlaySlice, secondaryEphem]);
+
+  const leftColPlanets = isOverlayView ? ephem?.personality : displayEphem?.design;
+  const rightColPlanets = isOverlayView ? secondaryEphem?.personality : displayEphem?.personality;
+  const leftColTitle = isOverlayView ? `${booking.nickname || '本命'} (A)` : '無意識/設計';
+  const rightColTitle = isOverlayView ? `${secondaryLabel} (B)` : '意識/個性';
+
+  const compositeMandalaData = useMemo<CompositeMandalaInput | null>(() => {
+    if (!isOverlayView || !ephem || !secondaryEphem || !derived || !secondaryDerived) return null;
+    return {
+      labelA: booking.nickname || '本命',
+      labelB: secondaryLabel,
+      designA: ephem.design,
+      personalityA: ephem.personality,
+      designB: secondaryEphem.design,
+      personalityB: secondaryEphem.personality,
+      gatesA: new Set(derived.activeGates),
+      gatesB: new Set(secondaryDerived.activeGates),
+    };
+  }, [isOverlayView, ephem, secondaryEphem, derived, secondaryDerived, booking.nickname, secondaryLabel]);
+
+  const renderMergedPersonCol = (
+    personKey: 'a' | 'b',
+    title: string,
+    personEphem: Ephemeris30Result
+  ) => {
+    const keys = [
+      ...PLANET_ORDER_CORE,
+      ...(showChiron ? (['Chiron'] as const) : []),
+      ...(showLilith ? (['Lilith'] as const) : []),
+    ];
+    return (
+      <div className={`wb-planet-col wb-planet-merged-col wb-planet-merged-col--${personKey}`}>
+        <div className="wb-planet-head wb-planet-merged-head">
+          <span className={`wb-comp-dot wb-comp-dot--${personKey}`} aria-hidden="true" />
+          <span>{title}</span>
+        </div>
+        {keys.map((k) => {
+          const dAct = personEphem.design[k];
+          const pAct = personEphem.personality[k];
+          const dFix = fixingSymbol(getPlanetLineFixing(k, dAct.gate, dAct.line));
+          const pFix = fixingSymbol(getPlanetLineFixing(k, pAct.gate, pAct.line));
+          const isMutedNode = !showNodes && (k === 'North Node' || k === 'South Node');
+          const dHl = highlightedPlanetGates.has(dAct.gate);
+          const pHl = highlightedPlanetGates.has(pAct.gate);
+          const dHlColor = highlightedPlanetGateColors?.[dAct.gate] || highlightedPlanetFallbackColor;
+          const pHlColor = highlightedPlanetGateColors?.[pAct.gate] || highlightedPlanetFallbackColor;
+          return (
+            <div
+              key={`m-${personKey}-${k}`}
+              className={`wb-planet-merged-row ${isMutedNode ? 'wb-planet-row--muted' : ''}`}
+            >
+              <span className="wb-merged-fix wb-merged-fix--design" aria-hidden={!dFix}>
+                {dFix}
+              </span>
+              <button
+                type="button"
+                className={`wb-merged-val wb-merged-val--design wb-planet-hit ${
+                  dHl ? 'wb-merged-val--hl' : ''
+                }`}
+                style={dHl && dHlColor ? { boxShadow: `inset 0 0 0 1.5px ${dHlColor}` } : undefined}
+                {...makePlanetRowHandlers(dAct.gate, 'design', k)}
+                onClick={() => {
+                  if (planetLongPressFiredRef.current) {
+                    planetLongPressFiredRef.current = false;
+                    return;
+                  }
+                  openFullscreenChartCard({
+                    category: 'Gate',
+                    value: `Gate ${dAct.gate}`,
+                    displayValue: `Gate ${dAct.gate}（${dAct.gate} 號閘門）`,
+                  });
+                }}
+                title={`${title} 無意識/設計 ${k}：Gate ${dAct.gate}.${dAct.line}`}
+              >
+                {dAct.gate}.{dAct.line}
+              </button>
+              <button
+                type="button"
+                className="wb-merged-sym wb-planet-hit"
+                onClick={() =>
+                  openFullscreenChartCard({
+                    category: 'Planet',
+                    value: `Personality::${k}`,
+                    displayValue: `${title} · ${k}`,
+                  })
+                }
+                title={`檢視星體 ${k} 資訊卡`}
+              >
+                <PlanetGlyphIcon body={k} size={12} strokeWidth={1.35} />
+              </button>
+              <button
+                type="button"
+                className={`wb-merged-val wb-merged-val--personality wb-planet-hit ${
+                  pHl ? 'wb-merged-val--hl' : ''
+                }`}
+                style={pHl && pHlColor ? { boxShadow: `inset 0 0 0 1.5px ${pHlColor}` } : undefined}
+                {...makePlanetRowHandlers(pAct.gate, 'personality', k)}
+                onClick={() => {
+                  if (planetLongPressFiredRef.current) {
+                    planetLongPressFiredRef.current = false;
+                    return;
+                  }
+                  openFullscreenChartCard({
+                    category: 'Gate',
+                    value: `Gate ${pAct.gate}`,
+                    displayValue: `Gate ${pAct.gate}（${pAct.gate} 號閘門）`,
+                  });
+                }}
+                title={`${title} 意識/個性 ${k}：Gate ${pAct.gate}.${pAct.line}`}
+              >
+                {pAct.gate}.{pAct.line}
+              </button>
+              <span className="wb-merged-fix wb-merged-fix--personality" aria-hidden={!pFix}>
+                {pFix}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
 
   // 跑圖完成後自動向 Notion 讀取 Profile 的「人類設計 Lifestyle」一句話描述
   useEffect(() => {
@@ -988,32 +1405,77 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
     }
   };
 
-  const handleSaveToNotion = async () => {
-    if (!derived) return;
+  const handleSaveToNotion = async (forceFullImage = false) => {
+    if (!derived || !ephem) return;
     if (!IS_SUPABASE_CONFIGURED || !supabase) {
       setSaveStatus('本機模擬模式無法呼叫雲端 Notion 存檔');
       return;
     }
 
+    const isNotesOnlyUpdate = notionSavedState.saved && !forceFullImage;
     setSavingNotion(true);
-    setSaveStatus('正在產生 2D 圖檔並同步至 Notion…');
+    setSaveStatus(
+      isNotesOnlyUpdate
+        ? '正在更新 Notion 解讀筆記與屬性…'
+        : '正在合成含星體列表的 2D 圖檔並存檔至 Notion…'
+    );
     try {
       let bodygraphPng = '';
       let mandalaPng = '';
 
-      if (bodygraphSvgRef.current) {
-        const bgBlob = await svgElementToPngBlob(bodygraphSvgRef.current, { width: 800, bg: '#fffaf5' });
-        bodygraphPng = await blobToDataUrl(bgBlob);
-      }
-      if (mandalaSvgRef.current) {
-        const mBlob = await compositeMandalaToPngBlob(
-          mandalaSvgRef.current,
-          mandalaCoreSvgRef.current,
-          1100
-        );
-        mandalaPng = await blobToDataUrl(mBlob);
+      if (!isNotesOnlyUpdate) {
+        if (bodygraphSvgRef.current && leftColPlanets && rightColPlanets) {
+          const leftKeys = [
+            ...PLANET_ORDER_CORE,
+            ...(showChiron ? (['Chiron'] as const) : []),
+            ...(showLilith ? (['Lilith'] as const) : []),
+          ];
+          const rightKeys = [
+            ...PLANET_ORDER_CORE,
+            ...(showChiron ? (['Chiron'] as const) : []),
+            ...(showLilith ? (['Lilith'] as const) : []),
+            ...(showAngles ? ANGLE_KEYS : []),
+          ];
+          const buildExportRows = (
+            keys: ReadonlyArray<keyof typeof leftColPlanets>,
+            table: typeof leftColPlanets
+          ): ExportPlanetRow[] =>
+            keys.map((k) => {
+              const a = table[k];
+              const isAngle = ANGLE_KEYS.includes(k as never);
+              const glyph = PLANET_GLYPH_PATHS[k];
+              return {
+                label: String(k),
+                gateLine: `${a.gate}.${a.line}`,
+                fixSym: isAngle ? '' : fixingSymbol(getPlanetLineFixing(k, a.gate, a.line)),
+                glyphD: glyph?.d,
+                glyphDot: glyph?.dot,
+                isAngle,
+                muted: !showNodes && (k === 'North Node' || k === 'South Node'),
+              };
+            });
+
+          const bgBlob = await compositeBodygraphWithPlanetsToPngBlob(
+            bodygraphSvgRef.current,
+            leftColTitle,
+            buildExportRows(leftKeys, leftColPlanets),
+            rightColTitle,
+            buildExportRows(rightKeys, rightColPlanets),
+            { width: 1160, bg: '#fffaf5' }
+          );
+          bodygraphPng = await blobToDataUrl(bgBlob);
+        }
+        if (mandalaSvgRef.current) {
+          const mBlob = await compositeMandalaToPngBlob(
+            mandalaSvgRef.current,
+            mandalaCoreSvgRef.current,
+            1100
+          );
+          mandalaPng = await blobToDataUrl(mBlob);
+        }
       }
 
+      const planetaryCycle = computeCurrentPlanetaryCycle(booking.birthInfo.birthDate);
       const properties = {
         Type: derived.Type,
         Profile: derived.Profile,
@@ -1022,6 +1484,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
         'Incarnation Cross': derived.CrossChinese || derived.CrossEnglish,
         Variables: formatVariablesString(derived),
         'Zen HD Mode': derived.Mode,
+        星體週期: planetaryCycle?.display || '',
       };
 
       const activeFullTime = formatOffsetInTz(
@@ -1038,17 +1501,33 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
       const { data, error } = await supabase.functions.invoke('save-chart-notion', {
         body: {
           bookingId: booking.id,
+          mode: isNotesOnlyUpdate ? 'update-notes' : 'initial',
+          notesColumnId: notionSavedState.notesColumnId || undefined,
           properties,
           notes: finalNotes,
-          bodygraphPng,
-          mandalaPng,
+          ...(isNotesOnlyUpdate ? {} : { bodygraphPng, mandalaPng }),
         },
       });
 
       if (error) throw new Error(error.message || '呼叫存檔函式失敗');
       if (!data?.ok) throw new Error(data?.error || 'Notion 存檔失敗');
 
-      setSaveStatus('✔ 已成功存檔至 Notion（屬性＋2D 圖檔＋筆記）');
+      const nextSaved = {
+        saved: true,
+        notesColumnId: data.notesColumnId || notionSavedState.notesColumnId,
+      };
+      setNotionSavedState(nextSaved);
+      try {
+        localStorage.setItem(notionSavedStorageKey, JSON.stringify(nextSaved));
+      } catch {
+        // ignore
+      }
+
+      setSaveStatus(
+        isNotesOnlyUpdate
+          ? '✔ 已更新 Notion 解讀筆記與屬性（保留原圖檔不重複上傳）'
+          : '✔ 已成功存檔至 Notion（屬性＋含星體列表 2D 圖檔＋筆記）'
+      );
     } catch (err) {
       setSaveStatus(`✘ ${err instanceof Error ? err.message : '存檔失敗'}`);
     } finally {
@@ -1084,8 +1563,69 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
       {loading && <div className="empty-box">載入 NASA JPL DE442s 星曆並計算中…</div>}
       {calcErr && <div className="alert-error">{calcErr}</div>}
 
-      {!loading && ephem && derived && (
+      {!loading && ephem && derived && displayDerived && displayEphem && leftColPlanets && rightColPlanets && (
         <>
+          {/* Phase B 模式列：本命 ／ 回歸盤（太陽回歸＋三大回歸） ／ 雙人合盤 */}
+          <PhaseBControlBar
+            chartMode={chartMode}
+            onChangeChartMode={(m) => {
+              setChartMode(m);
+              if (m === 'return') {
+                setReturnPassIdx(0);
+                setOverlaySlice('overlay');
+              } else if (m === 'composite') {
+                setOverlaySlice(partnerEphem ? 'overlay' : 'natal');
+              }
+            }}
+            overlaySlice={overlaySlice}
+            onChangeOverlaySlice={setOverlaySlice}
+            returnKind={returnKind}
+            onChangeReturnKind={(k) => {
+              setReturnKind(k);
+              setReturnPassIdx(0);
+            }}
+            solarYear={solarYear}
+            onChangeSolarYear={(y) => {
+              setSolarYear(y);
+              setReturnPassIdx(0);
+            }}
+            lunarMonth={lunarMonth}
+            onChangeLunarMonth={(next) => {
+              setLunarMonth(next);
+              setReturnPassIdx(0);
+            }}
+            onOpenReturnCycleCard={(label) =>
+              openFullscreenChartCard({
+                category: 'ReturnCycle',
+                value: label,
+                displayValue: label,
+              })
+            }
+            returnSolution={returnSolution}
+            returnLoading={returnLoading}
+            onSelectReturnPass={setReturnPassIdx}
+            ianaTz={ianaTz}
+            partnerInput={partnerInput}
+            onChangePartnerInput={setPartnerInput}
+            onComputePartner={() => computePartnerChart(partnerInput)}
+            partnerLoading={partnerLoading}
+            partnerErr={partnerErr}
+            partnerReady={Boolean(partnerEphem)}
+            otherBookings={otherBookings}
+            onPickBookingAsPartner={(b) => {
+              const bGeo = resolveCityGeo(b.birthInfo.birthCity);
+              const next: PartnerInputState = {
+                name: b.nickname,
+                birthDate: b.birthInfo.birthDate,
+                birthTime: b.birthInfo.birthTime || '12:00',
+                birthCity: b.birthInfo.birthCity || '台北',
+                ianaTz: bGeo.record.tz,
+              };
+              setPartnerInput(next);
+              computePartnerChart(next);
+            }}
+          />
+
           {/* 雙視圖切換：2D 本命圖 / 2D 基礎曼陀羅 */}
           <div className="seg-row" style={{ marginBottom: 12 }}>
             <button
@@ -1107,8 +1647,11 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
           {/* 圖表區（兩張圖皆保留於 DOM，確保按「Notion 存檔」可一次輸出兩張高清 PNG） */}
           <div className="wb-stage">
             <div className={tab === 'bodygraph' ? 'wb-pane--show' : 'wb-pane--hidden'}>
-              <div className="wb-bodygraph-grid">
-                {/* 左欄：無意識/設計 13 星體 ＋ 虛線凱龍／莉莉絲獨立開關 */}
+              <div className={`wb-bodygraph-grid ${isOverlayView ? 'wb-bodygraph-grid--composite' : ''}`}>
+                {/* 左欄：合盤模式顯示 A 合併卡（設計｜星｜個性）；個盤顯示無意識/設計 */}
+                {isOverlayView ? (
+                  renderMergedPersonCol('a', booking.nickname || '本命', ephem)
+                ) : (
                 <div className="wb-planet-col wb-planet-col--design">
                   <button
                     type="button"
@@ -1122,14 +1665,14 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                     }
                     title="點擊檢視「無意識/設計」說明卡片"
                   >
-                    無意識/設計
+                    {leftColTitle}
                   </button>
                   {[
                     ...PLANET_ORDER_CORE,
                     ...(showChiron ? (['Chiron'] as const) : []),
                     ...(showLilith ? (['Lilith'] as const) : []),
                   ].map((k) => {
-                    const a = ephem.design[k];
+                    const a = leftColPlanets[k];
                     const fixSym = fixingSymbol(getPlanetLineFixing(k, a.gate, a.line));
                     const isMutedNode = !showNodes && (k === 'North Node' || k === 'South Node');
                     const isHl = highlightedPlanetGates.has(a.gate);
@@ -1188,30 +1731,39 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                     );
                   })}
                 </div>
+                )}
 
                 {/* 中央：2D 本命人體圖（含放大 1.5x 四箭頭＋CTB 數值，與左右星體列表雙向 hover／長按連動） */}
                 <div className="wb-bodygraph-center">
                   <BodyGraph2DChart
-                    derived={derived}
-                    showArrows
-                    showArrowValues
+                    derived={displayDerived}
+                    isComposite={isOverlayView}
+                    showArrows={!isOverlayView}
+                    showArrowValues={!isOverlayView}
                     channelCardMode={channelCardMode}
                     centerHoverMode={centerHoverMode}
                     activeSpecialCircuit={activeSpecialCircuit}
-                    arrowSourceGates={{
-                      tl: [ephem.design.Sun.gate, ephem.design.Earth.gate],
-                      bl: [ephem.design['North Node'].gate, ephem.design['South Node'].gate],
-                      tr: [ephem.personality.Sun.gate, ephem.personality.Earth.gate],
-                      br: [ephem.personality['North Node'].gate, ephem.personality['South Node'].gate],
-                    }}
+                    arrowSourceGates={
+                      isOverlayView
+                        ? undefined
+                        : {
+                            tl: [displayEphem.design.Sun.gate, displayEphem.design.Earth.gate],
+                            bl: [displayEphem.design['North Node'].gate, displayEphem.design['South Node'].gate],
+                            tr: [displayEphem.personality.Sun.gate, displayEphem.personality.Earth.gate],
+                            br: [displayEphem.personality['North Node'].gate, displayEphem.personality['South Node'].gate],
+                          }
+                    }
                     svgRef={bodygraphSvgRef}
                     onElementClick={openFullscreenChartCard}
-                    externalHighlight={planetHoverHl || toolbarPresetHl}
+                    externalHighlight={compHoverHl || planetHoverHl || toolbarPresetHl}
                     onHighlightChange={setChartHoverHl}
                   />
                 </div>
 
-                {/* 右欄：意識/個性星體列表（含齒輪開啟之凱龍／莉莉絲） */}
+                {/* 右欄：合盤模式顯示 B 合併卡（設計｜星｜個性）；個盤顯示意識/個性 */}
+                {isOverlayView && secondaryEphem ? (
+                  renderMergedPersonCol('b', secondaryLabel, secondaryEphem)
+                ) : (
                 <div className="wb-planet-col wb-planet-col--personality">
                   <button
                     type="button"
@@ -1225,7 +1777,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                     }
                     title="點擊檢視「意識/個性」說明卡片"
                   >
-                    意識/個性
+                    {rightColTitle}
                   </button>
                   {[
                     ...PLANET_ORDER_CORE,
@@ -1233,7 +1785,7 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                     ...(showLilith ? (['Lilith'] as const) : []),
                     ...(showAngles ? ANGLE_KEYS : []),
                   ].map((k) => {
-                    const a = ephem.personality[k];
+                    const a = rightColPlanets[k];
                     const isAngle = ANGLE_KEYS.includes(k);
                     const fixSym = isAngle ? '' : fixingSymbol(getPlanetLineFixing(k, a.gate, a.line));
                     const isMutedNode = !showNodes && (k === 'North Node' || k === 'South Node');
@@ -1299,14 +1851,17 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                     );
                   })}
                 </div>
+                )}
               </div>
             </div>
 
             <div className={tab === 'mandala' ? 'wb-pane--show' : 'wb-pane--hidden'}>
               <BasicMandala2DChart
-                derived={derived}
-                design={ephem.design}
-                personality={ephem.personality}
+                derived={displayDerived}
+                design={displayEphem.design}
+                personality={displayEphem.personality}
+                compositeData={compositeMandalaData}
+                mandalaDisplayMode={mandalaDisplayMode}
                 showNodes={showNodes}
                 showChiron={showChiron}
                 showLilith={showLilith}
@@ -1314,13 +1869,52 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                 channelCardMode={channelCardMode}
                 centerHoverMode={centerHoverMode}
                 activeSpecialCircuit={activeSpecialCircuit}
-                forcedHighlight={toolbarPresetHl}
+                forcedHighlight={compHoverHl || planetHoverHl || toolbarPresetHl}
                 mandalaSvgRef={mandalaSvgRef}
                 coreSvgRef={mandalaCoreSvgRef}
                 onElementClick={openFullscreenChartCard}
               />
             </div>
           </div>
+
+          {/* 合盤模式白框底下一行：曼陀羅顯示人體圖／全星體切換 ＋ 老師本機合盤配色盤 */}
+          {isOverlayView && (
+            <div className="wb-mandala-mode-bar">
+              {tab === 'mandala' && (
+                <>
+                  <button
+                    type="button"
+                    className={`wb-layer-chip ${mandalaDisplayMode === 'bodygraph' ? 'wb-layer-chip--active' : ''}`}
+                    onClick={() => setMandalaDisplayMode('bodygraph')}
+                    title="顯示中央人體圖，單閘門超過 4 顆星體時折疊為最外 1 顆＋黑色 ..."
+                  >
+                    顯示人體圖
+                  </button>
+                  <button
+                    type="button"
+                    className={`wb-layer-chip ${mandalaDisplayMode === 'allPlanets' ? 'wb-layer-chip--active' : ''}`}
+                    onClick={() => setMandalaDisplayMode('allPlanets')}
+                    title="隱藏中央人體圖與白色漸層圈，完整展開所有星體"
+                  >
+                    顯示全星體
+                  </button>
+                </>
+              )}
+              <CompositePaletteControl />
+            </div>
+          )}
+
+          {/* 合盤互動摘要卡（雙人合盤顯示關係主題＋通道互動；本命＋回歸合盤僅顯示通道互動） */}
+          {activeComposite && (
+            <CompositeSummaryCard
+              analysis={activeComposite}
+              labelA={booking.nickname || '本命'}
+              labelB={secondaryLabel}
+              hideRelationshipTheme={chartMode === 'return'}
+              onHoverHighlight={setCompHoverHl}
+              onOpenChannelCard={openFullscreenChartCard}
+            />
+          )}
 
           {/* 跑圖下方圖層總開關列：齒輪固定最左不動，置中顯示提示語，點擊展開下方完整五組圖層 */}
           <div className={`wb-toolbar ${toolbarOpen ? 'wb-toolbar--open' : ''}`}>
@@ -1345,62 +1939,110 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
 
           {toolbarOpen && (
             <div className="wb-layer-drawer">
-              {/* Accordion 1：時間旅行（1 分鐘精度＋自訂時間寬度最長 1 年） */}
-              <div className="wb-acc-section">
-                <button
-                  type="button"
-                  className={`wb-acc-header ${timelineAccOpen ? 'wb-acc-header--open' : ''}`}
-                  onClick={() => setTimelineAccOpen((v) => !v)}
-                  aria-expanded={timelineAccOpen}
-                >
-                  <span className="wb-acc-title">時間旅行</span>
-                  <span className="wb-acc-caret" aria-hidden="true">
-                    {timelineAccOpen ? '▾' : '▸'}
-                  </span>
-                </button>
-                {timelineAccOpen && (
-                  <div className="wb-acc-body">
-                    <DayScrubber24h
-                      windowStartUtc={windowStartInfo.utcDate}
-                      ianaTz={ianaTz}
-                      offsetMinutes={scrubMinutes}
-                      initialMinutes={initialMinutes}
-                      spanCount={spanCount}
-                      spanUnit={spanUnit}
-                      spanDays={spanDays}
-                      scan={day24hScan}
-                      onChangeOffsetMinutes={setScrubMinutes}
-                      onChangeSpan={(nextCount, nextUnit) => {
-                        setSpanCount(nextCount);
-                        setSpanUnit(nextUnit);
-                        const nextTotalMin = computeSpanTotalDays(nextCount, nextUnit) * 1440 - 1;
-                        setScrubMinutes((cur) => Math.max(0, Math.min(nextTotalMin, cur)));
-                      }}
-                      onReset={() => {
-                        setSpanCount(1);
-                        setSpanUnit('day');
-                        setScrubMinutes(initialMinutes);
-                      }}
-                    />
-                  </div>
-                )}
-              </div>
+              {accOrder.map((accKey) => {
+                const isAccDragOver = dragOverAcc === accKey && draggingAcc !== accKey;
+                const accSectionDropProps = {
+                  onDragOver: (e: React.DragEvent) => {
+                    if (!draggingAcc) return;
+                    e.preventDefault();
+                    if (draggingAcc !== accKey) setDragOverAcc(accKey);
+                  },
+                  onDrop: (e: React.DragEvent) => {
+                    if (!draggingAcc) return;
+                    e.preventDefault();
+                    const from = (draggingAcc || e.dataTransfer.getData('text/plain')) as AccordionKey;
+                    if (from && DEFAULT_ACC_ORDER.includes(from)) {
+                      handleReorderAcc(from, accKey);
+                    }
+                    setDraggingAcc(null);
+                    setDragOverAcc(null);
+                  },
+                };
+                const accHeaderDragProps = {
+                  draggable: true,
+                  title: '點擊展開／收合；按住標題拖曳可調整手風琴順序',
+                  onDragStart: (e: React.DragEvent) => {
+                    e.stopPropagation();
+                    setDraggingAcc(accKey);
+                    e.dataTransfer.effectAllowed = 'move';
+                    e.dataTransfer.setData('text/plain', accKey);
+                  },
+                  onDragEnd: () => {
+                    setDraggingAcc(null);
+                    setDragOverAcc(null);
+                  },
+                };
 
-              {/* Accordion 2：1001 種觀看人類設計的方法（全部圖層分組，支援標題拖曳排序） */}
-              <div className="wb-acc-section">
-                <button
-                  type="button"
-                  className={`wb-acc-header ${methodsAccOpen ? 'wb-acc-header--open' : ''}`}
-                  onClick={() => setMethodsAccOpen((v) => !v)}
-                  aria-expanded={methodsAccOpen}
-                >
-                  <span className="wb-acc-title">1001 種觀看人類設計的方法</span>
-                  <span className="wb-acc-caret" aria-hidden="true">
-                    {methodsAccOpen ? '▾' : '▸'}
-                  </span>
-                </button>
-                {methodsAccOpen && (
-                  <div className="wb-acc-body wb-acc-body--groups">
+                if (accKey === 'timeline') {
+                  return (
+                    <div
+                      key={accKey}
+                      className={`wb-acc-section ${isAccDragOver ? 'wb-acc-section--dragover' : ''}`}
+                      {...accSectionDropProps}
+                    >
+                      <button
+                        type="button"
+                        className={`wb-acc-header wb-acc-header--drag ${timelineAccOpen ? 'wb-acc-header--open' : ''}`}
+                        onClick={() => setTimelineAccOpen((v) => !v)}
+                        aria-expanded={timelineAccOpen}
+                        {...accHeaderDragProps}
+                      >
+                        <span className="wb-acc-title">時間旅行</span>
+                        <span className="wb-acc-caret" aria-hidden="true">
+                          {timelineAccOpen ? '▾' : '▸'}
+                        </span>
+                      </button>
+                      {timelineAccOpen && (
+                        <div className="wb-acc-body">
+                          <DayScrubber24h
+                            windowStartUtc={windowStartInfo.utcDate}
+                            ianaTz={ianaTz}
+                            offsetMinutes={scrubMinutes}
+                            initialMinutes={initialMinutes}
+                            spanCount={spanCount}
+                            spanUnit={spanUnit}
+                            spanDays={spanDays}
+                            scan={day24hScan}
+                            onChangeOffsetMinutes={setScrubMinutes}
+                            onChangeSpan={(nextCount, nextUnit) => {
+                              setSpanCount(nextCount);
+                              setSpanUnit(nextUnit);
+                              const nextTotalMin = computeSpanTotalDays(nextCount, nextUnit) * 1440 - 1;
+                              setScrubMinutes((cur) => Math.max(0, Math.min(nextTotalMin, cur)));
+                            }}
+                            onReset={() => {
+                              setSpanCount(1);
+                              setSpanUnit('day');
+                              setScrubMinutes(initialMinutes);
+                            }}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  );
+                }
+
+                if (accKey === 'methods') {
+                  return (
+                    <div
+                      key={accKey}
+                      className={`wb-acc-section ${isAccDragOver ? 'wb-acc-section--dragover' : ''}`}
+                      {...accSectionDropProps}
+                    >
+                      <button
+                        type="button"
+                        className={`wb-acc-header wb-acc-header--drag ${methodsAccOpen ? 'wb-acc-header--open' : ''}`}
+                        onClick={() => setMethodsAccOpen((v) => !v)}
+                        aria-expanded={methodsAccOpen}
+                        {...accHeaderDragProps}
+                      >
+                        <span className="wb-acc-title">1001 種觀看人類設計的方法</span>
+                        <span className="wb-acc-caret" aria-hidden="true">
+                          {methodsAccOpen ? '▾' : '▸'}
+                        </span>
+                      </button>
+                      {methodsAccOpen && (
+                        <div className="wb-acc-body wb-acc-body--groups">
                     {layerGroupOrder.map((groupKey) => {
                       const isDragOver = dragOverLayerGroup === groupKey && draggingLayerGroup !== groupKey;
                       const dragProps = {
@@ -1461,7 +2103,10 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                               <button
                                 type="button"
                                 className={`wb-layer-chip wb-layer-chip--glyph ${showChiron ? 'wb-layer-chip--active' : ''}`}
-                                onClick={() => setShowChiron((v) => !v)}
+                                onClick={() => {
+                                  chironAutoOpenedRef.current = false;
+                                  setShowChiron((v) => !v);
+                                }}
                                 title="切換凱龍（計入人體圖與曼陀羅，即時重算跑圖屬性）"
                               >
                                 <PlanetGlyphIcon body="Chiron" size={13} strokeWidth={1.5} />
@@ -1739,154 +2384,202 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
                         </div>
                       );
                     })}
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* 英文原名人類設計屬性摘要（點擊標題可拖曳排序並記憶；點擊值展開 2D 聚光霧化 Notion 資訊卡） */}
-          <ul className="confirm-summary__list wb-props-list">
-            {(() => {
-              const propMap: Record<
-                string,
-                {
-                  category: string;
-                  raw: string;
-                  display: string;
-                  multiValues?: Array<{ raw: string; display: string }>;
+                        </div>
+                      )}
+                    </div>
+                  );
                 }
-              > = {
-                Type: { category: 'Type', raw: derived.Type, display: spaceZhEn(derived.Type) },
-                Profile: {
-                  category: 'Profile',
-                  raw: derived.Profile,
-                  display: spaceZhEn(formatProfileDisplay(derived.Profile)),
-                },
-                Authority: {
-                  category: 'Authority',
-                  raw: derived.Authority,
-                  display: spaceZhEn(derived.Authority),
-                },
-                Definition: {
-                  category: 'Definition',
-                  raw: derived.Definition,
-                  display: spaceZhEn(derived.Definition),
-                },
-                'Incarnation Cross': {
-                  category: 'Incarnation Cross',
-                  raw: derived.CrossChinese || derived.CrossEnglish,
-                  display: spaceZhEn(derived.CrossChinese || derived.CrossEnglish),
-                },
-                Variables: {
-                  category: 'Variables',
-                  raw: '',
-                  display: '',
-                  multiValues: getVariablesRows(derived),
-                },
-                'Zen HD Mode': {
-                  category: 'Zen HD Mode',
-                  raw: derived.Mode,
-                  display: spaceZhEn(derived.Mode),
-                },
-              };
-              return propOrder.map((cat) => propMap[cat]).filter(Boolean);
-            })().map((item) => {
-              const hasLabelCard = Boolean(lookupHdLabelDictionary(item.category));
-              const isPropDragOver = dragOverProp === item.category && draggingProp !== item.category;
-              const labelDragProps = {
-                draggable: true,
-                onDragStart: (e: React.DragEvent) => {
-                  setDraggingProp(item.category);
-                  e.dataTransfer.effectAllowed = 'move';
-                  e.dataTransfer.setData('text/plain', item.category);
-                },
-                onDragEnd: () => {
-                  setDraggingProp(null);
-                  setDragOverProp(null);
-                },
-              };
-              return (
-                <li
-                  key={item.category}
-                  className={`wb-prop-item ${isPropDragOver ? 'wb-prop-item--dragover' : ''}`}
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    if (draggingProp && draggingProp !== item.category) {
-                      setDragOverProp(item.category);
-                    }
-                  }}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    const from = draggingProp || e.dataTransfer.getData('text/plain');
-                    if (from && (DEFAULT_PROP_ORDER as readonly string[]).includes(from)) {
-                      handleReorderProp(from, item.category);
-                    }
-                    setDraggingProp(null);
-                    setDragOverProp(null);
-                  }}
-                >
-                  {hasLabelCard ? (
+
+                return (
+                  <div
+                    key={accKey}
+                    className={`wb-acc-section ${isAccDragOver ? 'wb-acc-section--dragover' : ''}`}
+                    {...accSectionDropProps}
+                  >
                     <button
                       type="button"
-                      className="wb-prop-label-btn wb-prop-label--drag"
-                      onClick={(e) => openLabelDictionaryCard(item.category, e.currentTarget)}
-                      title={`點擊檢視「${item.category}」概念說明／拖曳調整順序`}
-                      {...labelDragProps}
+                      className={`wb-acc-header wb-acc-header--drag ${propsAccOpen ? 'wb-acc-header--open' : ''}`}
+                      onClick={() => setPropsAccOpen((v) => !v)}
+                      aria-expanded={propsAccOpen}
+                      {...accHeaderDragProps}
                     >
-                      {item.category}
+                      <span className="wb-acc-title">屬性</span>
+                      <span className="wb-acc-caret" aria-hidden="true">
+                        {propsAccOpen ? '▾' : '▸'}
+                      </span>
                     </button>
-                  ) : (
-                    <span
-                      className="wb-prop-label--drag"
-                      title="拖曳標題可調整屬性順序"
-                      {...labelDragProps}
-                    >
-                      {item.category}
-                    </span>
-                  )}
-                {item.multiValues ? (
-                  <div className="wb-prop-multi">
-                    {item.multiValues.map((mv) => (
-                      <button
-                        key={mv.raw}
-                        type="button"
-                        className="wb-prop-trigger"
-                        onClick={(e) =>
-                          openKnowledgeCard(
-                            item.category,
-                            mv.raw,
-                            mv.display,
-                            e.currentTarget
-                          )
-                        }
-                        title={`點擊檢視「${mv.display}」Notion 資訊卡`}
-                      >
-                        <strong>{mv.display}</strong>
-                      </button>
-                    ))}
+                    {propsAccOpen && (
+                      <div className="wb-acc-body">
+                    <ul className="confirm-summary__list wb-props-list" style={{ marginTop: 0 }}>
+                      {(() => {
+                        const planetaryCycle = computeCurrentPlanetaryCycle(booking.birthInfo.birthDate);
+                        const propMap: Record<
+                          string,
+                          {
+                            category: string;
+                            raw: string;
+                            display: string;
+                            planetCardKey?: string | null;
+                            planetCardTitle?: string;
+                            multiValues?: Array<{ raw: string; display: string }>;
+                          }
+                        > = {
+                          Type: { category: 'Type', raw: derived.Type, display: spaceZhEn(derived.Type) },
+                          Profile: {
+                            category: 'Profile',
+                            raw: derived.Profile,
+                            display: spaceZhEn(formatProfileDisplay(derived.Profile)),
+                          },
+                          Authority: {
+                            category: 'Authority',
+                            raw: derived.Authority,
+                            display: spaceZhEn(derived.Authority),
+                          },
+                          Definition: {
+                            category: 'Definition',
+                            raw: derived.Definition,
+                            display: spaceZhEn(derived.Definition),
+                          },
+                          'Incarnation Cross': {
+                            category: 'Incarnation Cross',
+                            raw: derived.CrossChinese || derived.CrossEnglish,
+                            display: spaceZhEn(derived.CrossChinese || derived.CrossEnglish),
+                          },
+                          Variables: {
+                            category: 'Variables',
+                            raw: '',
+                            display: '',
+                            multiValues: getVariablesRows(derived),
+                          },
+                          'Zen HD Mode': {
+                            category: 'Zen HD Mode',
+                            raw: derived.Mode,
+                            display: spaceZhEn(derived.Mode),
+                          },
+                          ...(planetaryCycle
+                            ? {
+                                星體週期: {
+                                  category: '星體週期',
+                                  raw: planetaryCycle.agentLabel,
+                                  display: planetaryCycle.display,
+                                  planetCardKey: planetaryCycle.planetKey,
+                                  planetCardTitle: `${planetaryCycle.agentLabel}（星體週期）`,
+                                },
+                              }
+                            : {}),
+                        };
+                        return propOrder.map((cat) => propMap[cat]).filter(Boolean);
+                      })().map((item) => {
+                        const hasLabelCard = Boolean(lookupHdLabelDictionary(item.category));
+                        const isPropDragOver = dragOverProp === item.category && draggingProp !== item.category;
+                        const labelDragProps = {
+                          draggable: true,
+                          onDragStart: (e: React.DragEvent) => {
+                            setDraggingProp(item.category);
+                            e.dataTransfer.effectAllowed = 'move';
+                            e.dataTransfer.setData('text/plain', item.category);
+                          },
+                          onDragEnd: () => {
+                            setDraggingProp(null);
+                            setDragOverProp(null);
+                          },
+                        };
+                        return (
+                          <li
+                            key={item.category}
+                            className={`wb-prop-item ${isPropDragOver ? 'wb-prop-item--dragover' : ''}`}
+                            onDragOver={(e) => {
+                              e.preventDefault();
+                              if (draggingProp && draggingProp !== item.category) {
+                                setDragOverProp(item.category);
+                              }
+                            }}
+                            onDrop={(e) => {
+                              e.preventDefault();
+                              const from = draggingProp || e.dataTransfer.getData('text/plain');
+                              if (from && (DEFAULT_PROP_ORDER as readonly string[]).includes(from)) {
+                                handleReorderProp(from, item.category);
+                              }
+                              setDraggingProp(null);
+                              setDragOverProp(null);
+                            }}
+                          >
+                            {hasLabelCard ? (
+                              <button
+                                type="button"
+                                className="wb-prop-label-btn wb-prop-label--drag"
+                                onClick={(e) => openLabelDictionaryCard(item.category, e.currentTarget)}
+                                title={`點擊檢視「${item.category}」概念說明／拖曳調整順序`}
+                                {...labelDragProps}
+                              >
+                                {item.category}
+                              </button>
+                            ) : (
+                              <span
+                                className="wb-prop-label--drag"
+                                title="拖曳標題可調整屬性順序"
+                                {...labelDragProps}
+                              >
+                                {item.category}
+                              </span>
+                            )}
+                            {item.multiValues ? (
+                              <div className="wb-prop-multi">
+                                {item.multiValues.map((mv) => (
+                                  <button
+                                    key={mv.raw}
+                                    type="button"
+                                    className="wb-prop-trigger"
+                                    onClick={(e) =>
+                                      openKnowledgeCard(
+                                        item.category,
+                                        mv.raw,
+                                        mv.display,
+                                        e.currentTarget
+                                      )
+                                    }
+                                    title={`點擊檢視「${mv.display}」Notion 資訊卡`}
+                                  >
+                                    <strong>{mv.display}</strong>
+                                  </button>
+                                ))}
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                className="wb-prop-trigger"
+                                onClick={(e) => {
+                                  if (item.planetCardKey) {
+                                    openFullscreenChartCard({
+                                      category: 'Planet',
+                                      value: `Personality::${item.planetCardKey}`,
+                                      displayValue: item.planetCardTitle || item.display,
+                                    });
+                                    return;
+                                  }
+                                  openKnowledgeCard(
+                                    item.category,
+                                    item.raw,
+                                    item.display,
+                                    e.currentTarget
+                                  );
+                                }}
+                                title={`點擊檢視「${item.category}」Notion 資訊卡`}
+                              >
+                                <strong>{item.display}</strong>
+                              </button>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                      </div>
+                    )}
                   </div>
-                ) : (
-                  <button
-                    type="button"
-                    className="wb-prop-trigger"
-                    onClick={(e) =>
-                      openKnowledgeCard(
-                        item.category,
-                        item.raw,
-                        item.display,
-                        e.currentTarget
-                      )
-                    }
-                    title={`點擊檢視「${item.category}」Notion 資訊卡`}
-                  >
-                    <strong>{item.display}</strong>
-                  </button>
-                )}
-              </li>
-              );
-            })}
-          </ul>
+                );
+              })}
+            </div>
+          )}
 
           {activePopover && (
             <KnowledgeCardPopover
@@ -1909,14 +2602,15 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
             />
           )}
 
-          {/* 老師現場解讀筆記（供復盤用）與「Notion 存檔」按鈕 */}
+          {/* 老師現場解讀筆記（支援 Ctrl+Z/Y 與行動端復原重做；首次存圖，後續僅更新文字區） */}
           <label className="field" style={{ marginTop: 14 }}>
             <span>老師現場解讀筆記（存回 Notion 供復盤）</span>
-            <textarea
+            <UndoableTextarea
               rows={4}
+              resetKey={booking.id}
               placeholder="記錄本次解讀重點、客戶卡點與觀察…"
               value={notes}
-              onChange={(e) => handleNoteChange(e.target.value)}
+              onValueChange={handleNoteChange}
             />
           </label>
 
@@ -1926,15 +2620,33 @@ export function TeacherChartWorkbench({ booking }: { booking: BookingRecord }) {
             </div>
           )}
 
-          <button
-            type="button"
-            className="btn btn--primary btn--lg"
-            disabled={savingNotion}
-            onClick={handleSaveToNotion}
-            style={{ marginTop: 12 }}
-          >
-            {savingNotion ? '存檔中…' : 'Notion 存檔'}
-          </button>
+          <div className="wb-notion-actions" style={{ marginTop: 12 }}>
+            <button
+              type="button"
+              className="btn btn--primary btn--lg"
+              disabled={savingNotion}
+              onClick={() => handleSaveToNotion(false)}
+            >
+              {savingNotion
+                ? notionSavedState.saved
+                  ? '更新中…'
+                  : '存檔中…'
+                : notionSavedState.saved
+                ? '編輯更新筆記'
+                : 'Notion 存檔'}
+            </button>
+            {notionSavedState.saved && (
+              <button
+                type="button"
+                className="btn btn--ghost"
+                disabled={savingNotion}
+                onClick={() => handleSaveToNotion(true)}
+                title="若已校正出生時間，可點此重新產生並補存新圖檔"
+              >
+                重新存圖
+              </button>
+            )}
+          </div>
         </>
       )}
     </div>

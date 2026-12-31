@@ -6,7 +6,8 @@
  * 對應真實欄位：
  * 稱呼(title) / Email(email) / Phone(phone_number) / 預約老師(rich_text) /
  * 預約時段(rich_text) / 預約服務(rich_text) / 收費(number, 僅計實收金額) /
- * 付款方式(select: 線上付款|付現) / 出生時間(date) / 想問的問題(rich_text)
+ * 付款方式(select: 線上付款|付現) / 出生時間(date) / 出生城市(rich_text) /
+ * 報到？(checkbox) / 報到？(代)(checkbox) / 想問的問題(rich_text)
  *
  * 部署指令：npx supabase functions deploy sync-notion --no-verify-jwt
  */
@@ -41,12 +42,8 @@ function buildNotionProperties(b: Record<string, unknown>) {
 
   const notes: string[] = [];
   if (b.question) notes.push(String(b.question));
-  if (b.birth_city) notes.push(`【出生城市】${b.birth_city}`);
   if (b.is_proxy && b.proxy_name) {
     notes.push(`【代報名】${b.proxy_name} / ${b.proxy_phone ?? ''} / ${b.proxy_email ?? ''}`);
-  }
-  if (b.attendance && b.attendance !== 'pending') {
-    notes.push(`【報到】${b.attendance === 'present' ? '已出席' : '缺席'}`);
   }
   if (b.voucher_discount) {
     notes.push(`【實體折抵券】現場退現金 NT$${b.voucher_discount}`);
@@ -55,6 +52,7 @@ function buildNotionProperties(b: Record<string, unknown>) {
     notes.push('【待退款】已線上付款，待市集後統一退款');
   }
 
+  const isPresent = b.attendance === 'present';
   const props: Record<string, unknown> = {
     稱呼: { title: [{ text: { content: String(b.nickname ?? '') } }] },
     預約老師: { rich_text: [{ text: { content: teacherName } }] },
@@ -62,6 +60,11 @@ function buildNotionProperties(b: Record<string, unknown>) {
     預約服務: { rich_text: [{ text: { content: serviceName } }] },
     收費: { number: collected },
     付款方式: { select: { name: b.payment_method === 'online' ? '線上付款' : '付現' } },
+    出生城市: {
+      rich_text: b.birth_city ? [{ text: { content: String(b.birth_city) } }] : [],
+    },
+    '報到？': { checkbox: isPresent },
+    '報到？(代)': { checkbox: Boolean(b.is_proxy && isPresent) },
     想問的問題: { rich_text: [{ text: { content: notes.join('\n').slice(0, 1900) } }] },
   };
 
@@ -74,6 +77,112 @@ function buildNotionProperties(b: Record<string, unknown>) {
     props.出生時間 = { date: { start: startVal } };
   }
   return props;
+}
+
+const EVENT_TAG_VALUE = '2027-nordic-fest';
+
+function sanitizeResendTag(val: unknown, fallback = 'unknown'): string {
+  const cleaned = String(val ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  return cleaned || fallback;
+}
+
+/**
+ * 將已確認之正式客人自動寫入 Resend Audience（Contacts）以利後續分眾 EDM／Broadcasts。
+ * - 需使用具 Full access 權限的 RESEND_API_KEY；若目前為 Sending-only Key 則靜默跳過不影響寄信。
+ * - 自動跳過 test_zero 測試單，避免測試資料污染正式名單。
+ */
+async function syncContactToResendAudience(
+  b: Record<string, unknown>
+): Promise<{ synced: boolean; reason?: string }> {
+  if (b.status !== 'confirmed') return { synced: false, reason: 'not_confirmed' };
+  if (b.service_type === 'test_zero') return { synced: false, reason: 'skipped_test_zero' };
+
+  const apiKey = Deno.env.get('RESEND_CONTACTS_API_KEY') || Deno.env.get('RESEND_API_KEY');
+  if (!apiKey) return { synced: false, reason: 'no_api_key' };
+
+  const isMendy = b.teacher_id === 'mendy';
+  const teacherName = isMendy ? 'Mendy' : 'Victor';
+  const serviceName = b.service_type === 'ear_rental' ? '耳朵出租' : '人類設計解讀';
+
+  try {
+    let audienceId =
+      (isMendy ? Deno.env.get('RESEND_AUDIENCE_ID_MENDY') : Deno.env.get('RESEND_AUDIENCE_ID_VICTOR')) ||
+      Deno.env.get('RESEND_AUDIENCE_ID') ||
+      '';
+
+    if (!audienceId) {
+      const listRes = await fetch('https://api.resend.com/audiences', {
+        headers: { Authorization: `Bearer ${apiKey}` },
+      });
+      if (!listRes.ok) {
+        return { synced: false, reason: `audiences_http_${listRes.status}` };
+      }
+      const listData = await listRes.json();
+      const audiences = Array.isArray(listData?.data) ? listData.data : [];
+      if (audiences.length === 0) {
+        const createRes = await fetch('https://api.resend.com/audiences', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: '2027 北流身心靈文化祭客戶名單' }),
+        });
+        if (!createRes.ok) {
+          return { synced: false, reason: `create_audience_http_${createRes.status}` };
+        }
+        const created = await createRes.json();
+        audienceId = created?.id || '';
+      } else {
+        // 優先找名稱含該老師的 Audience，否則落回第一個（如 General）
+        const matched = audiences.find((a: { name?: string }) =>
+          String(a.name || '').toLowerCase().includes(teacherName.toLowerCase())
+        );
+        audienceId = (matched || audiences[0])?.id || '';
+      }
+    }
+
+    if (!audienceId) return { synced: false, reason: 'no_audience_id' };
+
+    const targets: Array<{ email: string; firstName: string; lastName: string }> = [];
+    if (b.email) {
+      targets.push({
+        email: String(b.email).trim().toLowerCase(),
+        firstName: String(b.nickname || '').trim() || '客人',
+        lastName: `${teacherName} | ${serviceName} | 2027北流`,
+      });
+    }
+    if (b.is_proxy && b.proxy_email) {
+      const proxyEmail = String(b.proxy_email).trim().toLowerCase();
+      if (!targets.some((t) => t.email === proxyEmail)) {
+        targets.push({
+          email: proxyEmail,
+          firstName: String(b.proxy_name || '').trim() || '代報名聯絡人',
+          lastName: `${teacherName} | 代報名 | 2027北流`,
+        });
+      }
+    }
+
+    let okCount = 0;
+    for (const t of targets) {
+      const res = await fetch(`https://api.resend.com/audiences/${audienceId}/contacts`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: t.email,
+          first_name: t.firstName,
+          last_name: t.lastName,
+          unsubscribed: false,
+        }),
+      });
+      if (res.ok) okCount++;
+    }
+    return { synced: okCount > 0, reason: okCount > 0 ? undefined : 'contact_post_failed' };
+  } catch (err) {
+    console.error('Resend contact sync error:', err);
+    return { synced: false, reason: 'exception' };
+  }
 }
 
 /** 預約確認完成後即時透過 Resend 寄出預約細節確認信（防重發：依 confirmation_sent_at 判斷） */
@@ -150,6 +259,12 @@ async function sendConfirmationEmailIfNeeded(
       to: Array.from(recipients),
       subject: `【預約成功】${b.event_date} ${b.start_label}｜Victor & Mendy 的人類圖天命相談室`,
       html,
+      tags: [
+        { name: 'event', value: EVENT_TAG_VALUE },
+        { name: 'teacher', value: sanitizeResendTag(b.teacher_id, 'victor') },
+        { name: 'service', value: sanitizeResendTag(b.service_type, 'reading') },
+        { name: 'email_kind', value: 'confirmation' },
+      ],
     }),
   });
 
@@ -196,6 +311,8 @@ Deno.serve(async (req) => {
 
     // 預約確認完成後立刻寄送預約細節確認信（不阻塞 Notion 同步，且依 confirmation_sent_at 防重發）
     const confirmationSent = await sendConfirmationEmailIfNeeded(supabase, booking);
+    // 正式預約單自動寫入 Resend Audience 名單池（若 Key 為 Sending-only 則安全跳過）
+    const resendContact = await syncContactToResendAudience(booking);
 
     const properties = buildNotionProperties(booking);
     const headers = {
@@ -221,7 +338,13 @@ Deno.serve(async (req) => {
         });
       }
       return new Response(
-        JSON.stringify({ ok: true, action: 'updated', pageId: booking.notion_page_id, confirmationSent }),
+        JSON.stringify({
+          ok: true,
+          action: 'updated',
+          pageId: booking.notion_page_id,
+          confirmationSent,
+          resendContact,
+        }),
         {
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         }
@@ -254,7 +377,13 @@ Deno.serve(async (req) => {
     await supabase.from('bookings').update({ notion_page_id: created.id }).eq('id', bookingId);
 
     return new Response(
-      JSON.stringify({ ok: true, action: 'created', pageId: created.id, confirmationSent }),
+      JSON.stringify({
+        ok: true,
+        action: 'created',
+        pageId: created.id,
+        confirmationSent,
+        resendContact,
+      }),
       {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       }

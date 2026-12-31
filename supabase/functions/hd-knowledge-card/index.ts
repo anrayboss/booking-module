@@ -33,6 +33,7 @@ const CATEGORY_DB_MAP: Record<string, string> = {
   AminoAcid: '12fae6b5-9702-8078-a6fc-c76bd342bf0e',
   GKSphere: '1a6ae6b5-9702-8023-bdf6-ef1c47cc936c',
   Zodiac: '446ae6b5-9702-812c-8737-fca74b2b427c',
+  ReturnCycle: '447ae6b5-9702-81dc-add0-e88199e23b0e',
 };
 
 /** 22 種胺基酸／終止密碼子的淺顯易懂白話解說（生理角色＋能量主題） */

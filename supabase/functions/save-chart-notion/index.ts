@@ -34,7 +34,7 @@ Deno.serve(async (req) => {
 
   try {
     const body = await req.json();
-    const { bookingId, properties, notes, bodygraphPng, mandalaPng } = body as {
+    const { bookingId, properties, notes, bodygraphPng, mandalaPng, mode, notesColumnId } = body as {
       bookingId: string;
       properties: {
         Type: string;
@@ -44,10 +44,13 @@ Deno.serve(async (req) => {
         'Incarnation Cross': string;
         Variables: string;
         'Zen HD Mode': string;
+        星體週期?: string;
       };
       notes?: string;
       bodygraphPng?: string;
       mandalaPng?: string;
+      mode?: 'initial' | 'update-notes';
+      notesColumnId?: string;
     };
 
     if (!bookingId || !properties) {
@@ -76,12 +79,13 @@ Deno.serve(async (req) => {
       });
     }
 
-    // 2. 上傳 2D 本命圖與曼陀羅 PNG 至 Supabase Storage `hd-charts`
+    // 2. 僅初次存檔（或顯式帶圖檔）時上傳 2D 本命圖與曼陀羅 PNG 至 Supabase Storage `hd-charts`
+    const isNotesOnly = mode === 'update-notes' && !bodygraphPng && !mandalaPng;
     const stamp = Date.now();
     let bodygraphUrl = '';
     let mandalaUrl = '';
 
-    if (bodygraphPng) {
+    if (!isNotesOnly && bodygraphPng) {
       const path = `${bookingId}/bodygraph-${stamp}.png`;
       const { error: upErr } = await supabase.storage
         .from('hd-charts')
@@ -95,7 +99,7 @@ Deno.serve(async (req) => {
       }
     }
 
-    if (mandalaPng) {
+    if (!isNotesOnly && mandalaPng) {
       const path = `${bookingId}/mandala-${stamp}.png`;
       const { error: upErr } = await supabase.storage
         .from('hd-charts')
@@ -121,26 +125,52 @@ Deno.serve(async (req) => {
       );
     }
 
-    // 3. 更新 Notion Page 7 個英文原名屬性
-    const patchRes = await fetch(`https://api.notion.com/v1/pages/${booking.notion_page_id}`, {
+    // 3. 更新 Notion Page 8 個屬性（含星體週期）；若目標頁曾被歸檔（archived），自動解除歸檔再寫入避免 500
+    const notionHeaders = {
+      Authorization: `Bearer ${notionKey}`,
+      'Notion-Version': '2022-06-28',
+      'Content-Type': 'application/json',
+    };
+    const propPayload: Record<string, unknown> = {
+      Type: { rich_text: richText(properties.Type || '') },
+      Profile: { rich_text: richText(properties.Profile || '') },
+      Authority: { rich_text: richText(properties.Authority || '') },
+      Definition: { rich_text: richText(properties.Definition || '') },
+      'Incarnation Cross': { rich_text: richText(properties['Incarnation Cross'] || '') },
+      Variables: { rich_text: richText(properties.Variables || '') },
+      'Zen HD Mode': { rich_text: richText(properties['Zen HD Mode'] || '') },
+    };
+    if (properties.星體週期 !== undefined) {
+      propPayload['星體週期'] = { rich_text: richText(properties.星體週期 || '') };
+    }
+
+    let patchRes = await fetch(`https://api.notion.com/v1/pages/${booking.notion_page_id}`, {
       method: 'PATCH',
-      headers: {
-        Authorization: `Bearer ${notionKey}`,
-        'Notion-Version': '2022-06-28',
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        properties: {
-          Type: { rich_text: richText(properties.Type || '') },
-          Profile: { rich_text: richText(properties.Profile || '') },
-          Authority: { rich_text: richText(properties.Authority || '') },
-          Definition: { rich_text: richText(properties.Definition || '') },
-          'Incarnation Cross': { rich_text: richText(properties['Incarnation Cross'] || '') },
-          Variables: { rich_text: richText(properties.Variables || '') },
-          'Zen HD Mode': { rich_text: richText(properties['Zen HD Mode'] || '') },
-        },
-      }),
+      headers: notionHeaders,
+      body: JSON.stringify({ properties: propPayload }),
     });
+
+    if (!patchRes.ok) {
+      const errText = await patchRes.text();
+      if (errText.includes('archived')) {
+        // 先解除歸檔再重試寫入屬性
+        await fetch(`https://api.notion.com/v1/pages/${booking.notion_page_id}`, {
+          method: 'PATCH',
+          headers: notionHeaders,
+          body: JSON.stringify({ archived: false }),
+        });
+        patchRes = await fetch(`https://api.notion.com/v1/pages/${booking.notion_page_id}`, {
+          method: 'PATCH',
+          headers: notionHeaders,
+          body: JSON.stringify({ properties: propPayload }),
+        });
+      } else {
+        return new Response(JSON.stringify({ ok: false, error: `更新 Notion 屬性失敗: ${errText}` }), {
+          status: 500,
+          headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
+        });
+      }
+    }
 
     if (!patchRes.ok) {
       const errText = await patchRes.text();
@@ -150,7 +180,89 @@ Deno.serve(async (req) => {
       });
     }
 
-    // 4. 在 Notion Page Body 追加雙欄區塊（左欄：2D 本命圖＋曼陀羅圖檔，右欄：老師解讀筆記）
+    // 4. 處理 Notion Page Body：
+    //    - 若 mode === 'update-notes'：只就地更新右欄「老師現場解讀筆記」段落，不重複塞圖檔！
+    //    - 否則：追加雙欄區塊（左欄：含星體列表 2D 本命圖＋曼陀羅圖檔，右欄：老師解讀筆記），並回傳右欄 ID 供後續就地更新
+    const noteLines = (notes || '').trim().split(/\r?\n/).filter((l) => l.trim().length > 0);
+    const noteParagraphBlocks: Array<Record<string, unknown>> =
+      noteLines.length > 0
+        ? noteLines.map((line) => ({
+            object: 'block',
+            type: 'paragraph',
+            paragraph: { rich_text: richText(line) },
+          }))
+        : [
+            {
+              object: 'block',
+              type: 'paragraph',
+              paragraph: { rich_text: richText('（尚未填寫筆記）') },
+            },
+          ];
+
+    // 協助從 Notion 頁面找出最後一個雙欄的右欄（老師現場解讀筆記 column ID）
+    async function findExistingNotesColumnId(): Promise<string | null> {
+      if (notesColumnId) return notesColumnId;
+      const listRes = await fetch(
+        `https://api.notion.com/v1/blocks/${booking.notion_page_id}/children?page_size=50`,
+        { headers: notionHeaders }
+      );
+      if (!listRes.ok) return null;
+      const listJson = await listRes.json();
+      const blocks = Array.isArray(listJson?.results) ? listJson.results : [];
+      const colLists = blocks.filter((blk: { type?: string }) => blk.type === 'column_list');
+      if (colLists.length === 0) return null;
+      const lastColList = colLists[colLists.length - 1];
+      const colsRes = await fetch(
+        `https://api.notion.com/v1/blocks/${lastColList.id}/children?page_size=10`,
+        { headers: notionHeaders }
+      );
+      if (!colsRes.ok) return null;
+      const colsJson = await colsRes.json();
+      const cols = Array.isArray(colsJson?.results) ? colsJson.results : [];
+      return cols.length >= 2 ? String(cols[1].id) : null;
+    }
+
+    if (isNotesOnly) {
+      const targetColId = await findExistingNotesColumnId();
+      if (targetColId) {
+        // 讀取右欄既有子區塊，刪除標題以外的舊筆記段落後寫入新筆記
+        const existingRes = await fetch(
+          `https://api.notion.com/v1/blocks/${targetColId}/children?page_size=100`,
+          { headers: notionHeaders }
+        );
+        if (existingRes.ok) {
+          const existingJson = await existingRes.json();
+          const existingBlocks = Array.isArray(existingJson?.results) ? existingJson.results : [];
+          for (const blk of existingBlocks) {
+            if (blk.type === 'heading_3') continue;
+            await fetch(`https://api.notion.com/v1/blocks/${blk.id}`, {
+              method: 'DELETE',
+              headers: notionHeaders,
+            });
+          }
+        }
+        const appendRes = await fetch(
+          `https://api.notion.com/v1/blocks/${targetColId}/children`,
+          {
+            method: 'PATCH',
+            headers: notionHeaders,
+            body: JSON.stringify({ children: noteParagraphBlocks }),
+          }
+        );
+        if (!appendRes.ok) {
+          const errText = await appendRes.text();
+          return new Response(JSON.stringify({ ok: false, error: `更新 Notion 筆記失敗: ${errText}` }), {
+            status: 500,
+            headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
+          });
+        }
+        return new Response(
+          JSON.stringify({ ok: true, mode: 'update-notes', notesColumnId: targetColId }),
+          { headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } }
+        );
+      }
+    }
+
     const leftChildren: Array<Record<string, unknown>> = [
       {
         object: 'block',
@@ -180,37 +292,20 @@ Deno.serve(async (req) => {
       });
     }
 
-    const noteLines = (notes || '').trim().split(/\r?\n/).filter((l) => l.trim().length > 0);
     const rightChildren: Array<Record<string, unknown>> = [
       {
         object: 'block',
         type: 'heading_3',
         heading_3: { rich_text: richText('老師現場解讀筆記') },
       },
-      ...(noteLines.length > 0
-        ? noteLines.map((line) => ({
-            object: 'block',
-            type: 'paragraph',
-            paragraph: { rich_text: richText(line) },
-          }))
-        : [
-            {
-              object: 'block',
-              type: 'paragraph',
-              paragraph: { rich_text: richText('（尚未填寫筆記）') },
-            },
-          ]),
+      ...noteParagraphBlocks,
     ];
 
     const bodyRes = await fetch(
       `https://api.notion.com/v1/blocks/${booking.notion_page_id}/children`,
       {
         method: 'PATCH',
-        headers: {
-          Authorization: `Bearer ${notionKey}`,
-          'Notion-Version': '2022-06-28',
-          'Content-Type': 'application/json',
-        },
+        headers: notionHeaders,
         body: JSON.stringify({
           children: [
             { object: 'block', type: 'divider', divider: {} },
@@ -237,8 +332,36 @@ Deno.serve(async (req) => {
       });
     }
 
+    // 取得剛建立之右欄（老師現場解讀筆記）ID 回傳前端，供後續改按鈕為「更新筆記」就地編輯
+    let createdNotesColId: string | null = null;
+    try {
+      const bodyJson = await bodyRes.json();
+      const colListBlock = (bodyJson?.results || []).find(
+        (blk: { type?: string }) => blk.type === 'column_list'
+      );
+      if (colListBlock?.id) {
+        const colsRes = await fetch(
+          `https://api.notion.com/v1/blocks/${colListBlock.id}/children?page_size=5`,
+          { headers: notionHeaders }
+        );
+        if (colsRes.ok) {
+          const colsJson = await colsRes.json();
+          const cols = Array.isArray(colsJson?.results) ? colsJson.results : [];
+          if (cols.length >= 2) createdNotesColId = String(cols[1].id);
+        }
+      }
+    } catch {
+      // 忽略解析例外，下次更新時會自動掃描頁面
+    }
+
     return new Response(
-      JSON.stringify({ ok: true, bodygraphUrl, mandalaUrl }),
+      JSON.stringify({
+        ok: true,
+        mode: 'initial',
+        notesColumnId: createdNotesColId,
+        bodygraphUrl,
+        mandalaUrl,
+      }),
       { headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } }
     );
   } catch (err) {

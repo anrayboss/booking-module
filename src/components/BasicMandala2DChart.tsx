@@ -62,8 +62,9 @@ const R_QUAD_INNER = 412;
 const R_LINE_BAND_OUTER = 412;
 const R_LINE_BAND_INNER = 398;
 const R_GATE_INNER = 356;
-const R_ZODIAC_INNER = 310;
-const R_PLANET_START = 290;
+// 宮位圈厚度由 46 縮小 1/4 至 34（356 → 322），讓出更多半徑空間給中央星體與人體圖
+const R_ZODIAC_INNER = 322;
+const R_PLANET_START = 305;
 const R_PLANET_STEP = 19;
 const R_INNER_RING = 186;
 const SECTOR_RAD = (Math.PI * 2) / 64;
@@ -165,13 +166,27 @@ function describeTextArc(r: number, startRad: number, endRad: number): string {
   return `M ${x1} ${y1} A ${r} ${r} 0 0 1 ${x2} ${y2}`;
 }
 
+export interface CompositeMandalaInput {
+  labelA: string;
+  labelB: string;
+  designA: Record<CelestialBodyKey, PlanetaryActivation>;
+  personalityA: Record<CelestialBodyKey, PlanetaryActivation>;
+  designB: Record<CelestialBodyKey, PlanetaryActivation>;
+  personalityB: Record<CelestialBodyKey, PlanetaryActivation>;
+  gatesA: Set<number>;
+  gatesB: Set<number>;
+}
+
 /**
  * 基礎 2D 曼陀羅（行星符號＋12 星座純向量環＋64 閘門數字與 6 爻定義環＋最外圈 64 易經卦象＋中央 2D 人體圖）
+ * 支援單人盤（設計／個性雙色）與合盤（單軌完整 4 組星體＋人物色／雙色分半閘門）無縫切換
  */
 export function BasicMandala2DChart({
   derived,
   design,
   personality,
+  compositeData = null,
+  mandalaDisplayMode = 'bodygraph',
   showNodes = true,
   showChiron = false,
   showLilith = false,
@@ -187,6 +202,9 @@ export function BasicMandala2DChart({
   derived: DerivedBodygraphProps;
   design: Record<CelestialBodyKey, PlanetaryActivation>;
   personality: Record<CelestialBodyKey, PlanetaryActivation>;
+  compositeData?: CompositeMandalaInput | null;
+  /** 合盤曼陀羅檢視模式：'bodygraph'（顯示人體圖，單閘門 >4 星折疊為最外 1 星＋黑色 ...）｜'allPlanets'（隱藏人體圖與白漸層圓，全星體完整展開） */
+  mandalaDisplayMode?: 'bodygraph' | 'allPlanets';
   showNodes?: boolean;
   showChiron?: boolean;
   showLilith?: boolean;
@@ -199,21 +217,57 @@ export function BasicMandala2DChart({
   coreSvgRef?: React.MutableRefObject<SVGSVGElement | null>;
   onElementClick?: (item: ChartElementClick) => void;
 }) {
-  const designColor = '#ffa946';
-  const personalityColor = '#1e293b';
+  const isComposite = Boolean(compositeData);
+  const showAllPlanetsMode = isComposite && mandalaDisplayMode === 'allPlanets';
+  const designColor = 'var(--wb-design-color, #ffa946)';
+  const personalityColor = 'var(--wb-personality-color, #1e293b)';
+  const compAColor = 'var(--wb-comp-a-color, #0d9488)';
+  const compBColor = 'var(--wb-comp-b-color, #7c3aed)';
   const bothColor = '#7c2d12';
   const strokeColor = '#4a2c1c';
   const softStroke = 'rgba(74, 44, 28, 0.14)';
 
   const { activeLineMap, gatePlanetsMap } = useMemo(() => {
     const lineMap = new Map<string, { d: boolean; p: boolean }>();
-    const byGate = new Map<number, Array<{ body: CelestialBodyKey; sym: string; side: 'd' | 'p' }>>();
+    const byGate = new Map<
+      number,
+      Array<{ body: CelestialBodyKey; sym: string; side: 'd' | 'p'; person?: 'a' | 'b' }>
+    >();
     const bodies = getMandalaPlanetList({
       nodes: showNodes,
       chiron: showChiron,
       lilith: showLilith,
       angles: showAngles,
     });
+
+    if (compositeData) {
+      // 合盤模式：單軌完整呈現 A（無意識+意識）與 B（無意識+意識）全部星體；lineMap 以 d=A, p=B 記錄人物落點
+      const pushSet = (
+        table: Record<CelestialBodyKey, PlanetaryActivation>,
+        side: 'd' | 'p',
+        person: 'a' | 'b',
+        allowAngles: boolean
+      ) => {
+        for (const body of bodies) {
+          if (!allowAngles && isAngleBody(body)) continue;
+          const item = table[body];
+          if (!item) continue;
+          const key = `${item.gate}.${item.line}`;
+          const cur = lineMap.get(key) || { d: false, p: false };
+          if (person === 'a') cur.d = true;
+          else cur.p = true;
+          lineMap.set(key, cur);
+          const arr = byGate.get(item.gate) || [];
+          arr.push({ body, sym: PLANET_SYMBOLS[body], side, person });
+          byGate.set(item.gate, arr);
+        }
+      };
+      pushSet(compositeData.designA, 'd', 'a', false);
+      pushSet(compositeData.personalityA, 'p', 'a', true);
+      pushSet(compositeData.designB, 'd', 'b', false);
+      pushSet(compositeData.personalityB, 'p', 'b', true);
+      return { activeLineMap: lineMap, gatePlanetsMap: byGate };
+    }
 
     for (const body of bodies) {
       const sym = PLANET_SYMBOLS[body];
@@ -239,7 +293,7 @@ export function BasicMandala2DChart({
       }
     }
     return { activeLineMap: lineMap, gatePlanetsMap: byGate };
-  }, [design, personality, showNodes, showChiron, showLilith, showAngles]);
+  }, [compositeData, design, personality, showNodes, showChiron, showLilith, showAngles]);
 
   // 凱龍已計入 derived.activeGates 故同步放射填滿；莉莉絲不計入 activeGates，只秀符號與 6 爻色塊
   const activeGateSet = useMemo(() => new Set(derived.activeGates), [derived.activeGates]);
@@ -467,14 +521,35 @@ export function BasicMandala2DChart({
           })}
         </defs>
 
-        {/* 暖白紙底圓 */}
-        <circle cx={CX} cy={CY} r={R_LINE_BAND_INNER} fill="#fffaf5" />
+        {/* 暖白紙底圓（合盤模式延伸至象限環外緣，使象限與閘門環皆為純 #fffaf5 底） */}
+        <circle cx={CX} cy={CY} r={isComposite ? R_QUAD_OUTER : R_LINE_BAND_INNER} fill="#fffaf5" />
 
-        {/* 1. 有星體的閘門放射狀填色（自圓心放射至閘門外緣，維持原淡暖橘色） */}
+        {/* 1. 有星體的閘門放射狀填色（單人維持原淡暖橘至 6 爻內緣；合盤依人物 A／B 色延伸填色至象限環外緣，共有閘門左右分半扇形、不用斜紋） */}
         {MANDALA_GATES.map((gate) => {
           if (!activeGateSet.has(gate.gate)) return null;
           const a0 = gate.angleRad - SECTOR_RAD / 2;
           const a1 = gate.angleRad + SECTOR_RAD / 2;
+          if (compositeData) {
+            const hasA = compositeData.gatesA.has(gate.gate);
+            const hasB = compositeData.gatesB.has(gate.gate);
+            if (hasA && hasB) {
+              const aMid = gate.angleRad;
+              return (
+                <g key={`gb-${gate.gate}`}>
+                  <path d={describeArcWedge(0, R_QUAD_OUTER, a0, aMid)} fill={compAColor} fillOpacity={0.2} />
+                  <path d={describeArcWedge(0, R_QUAD_OUTER, aMid, a1)} fill={compBColor} fillOpacity={0.2} />
+                </g>
+              );
+            }
+            return (
+              <path
+                key={`gb-${gate.gate}`}
+                d={describeArcWedge(0, R_QUAD_OUTER, a0, a1)}
+                fill={hasA ? compAColor : compBColor}
+                fillOpacity={0.18}
+              />
+            );
+          }
           return (
             <path
               key={`gb-${gate.gate}`}
@@ -541,8 +616,10 @@ export function BasicMandala2DChart({
           );
         })()}
 
-        {/* 1.5 中央白色漸層實心圓：將所有放射填色與放射粗描邊自然藏入中央圓底下，襯托人體圖 */}
-        <circle cx={CX} cy={CY} r={245} fill="url(#wb-mandala-center-fade)" />
+        {/* 1.5 中央白色漸層實心圓：僅在顯示人體圖時繪製；「顯示全星體」模式隱藏以利完整展開星體 */}
+        {!showAllPlanetsMode && (
+          <circle cx={CX} cy={CY} r={245} fill="url(#wb-mandala-center-fade)" />
+        )}
 
         {/* 2. 內圈 64 條輕量放射格線 */}
         {MANDALA_GATES.map((gate) => {
@@ -552,7 +629,7 @@ export function BasicMandala2DChart({
           return <line key={`ir-${gate.gate}`} x1={x1} y1={y1} x2={x2} y2={y2} stroke={softStroke} strokeWidth={0.75} />;
         })}
 
-        {/* 3. 6 爻細環定義色塊 */}
+        {/* 3. 6 爻細環定義色塊（合盤模式依人物 A/B 分色，共有爻對半分；單人維持設計/個性分色） */}
         {MANDALA_GATES.map((gate) => {
           const startAngle = gate.angleRad + SECTOR_RAD / 2;
           return [1, 2, 3, 4, 5, 6].map((line) => {
@@ -560,6 +637,24 @@ export function BasicMandala2DChart({
             if (!st) return null;
             const aStart = startAngle - (line - 1) * LINE_RAD;
             const aEnd = startAngle - line * LINE_RAD;
+            if (isComposite) {
+              if (st.d && st.p) {
+                const rMid = (R_LINE_BAND_INNER + R_LINE_BAND_OUTER) / 2;
+                return (
+                  <g key={`lb-${gate.gate}-${line}`}>
+                    <path d={describeArcWedge(R_LINE_BAND_INNER, rMid, aEnd, aStart)} fill={compAColor} />
+                    <path d={describeArcWedge(rMid, R_LINE_BAND_OUTER, aEnd, aStart)} fill={compBColor} />
+                  </g>
+                );
+              }
+              return (
+                <path
+                  key={`lb-${gate.gate}-${line}`}
+                  d={describeArcWedge(R_LINE_BAND_INNER, R_LINE_BAND_OUTER, aEnd, aStart)}
+                  fill={st.d ? compAColor : compBColor}
+                />
+              );
+            }
             const fill = st.d && st.p ? bothColor : st.d ? designColor : personalityColor;
             return (
               <path
@@ -611,7 +706,9 @@ export function BasicMandala2DChart({
           const [lx1, ly1] = polar(R_ZODIAC_INNER, startRad);
           const [lx2, ly2] = polar(R_GATE_INNER, startRad);
           const [tx, ty] = polar((R_ZODIAC_INNER + R_GATE_INNER) / 2, midRad);
-          const deg = (midRad * 180) / Math.PI + 90;
+          const rawDeg = (midRad * 180) / Math.PI + 90;
+          // 牡羊（i=2）至處女（i=7）位於下半圓，旋轉 180° 使符號與中文正向好讀
+          const deg = i >= 2 && i <= 7 ? rawDeg + 180 : rawDeg;
 
           return (
             <g
@@ -642,10 +739,10 @@ export function BasicMandala2DChart({
               />
               <line x1={lx1} y1={ly1} x2={lx2} y2={ly2} stroke={strokeColor} strokeWidth={1.2} />
               <g transform={`translate(${tx}, ${ty}) rotate(${deg})`}>
-                <g transform="translate(-14, 0) scale(1.45)">
+                <g transform="translate(-13, 0) scale(1.28)">
                   <path d={z.path} stroke={strokeColor} strokeWidth={1.1} fill="none" strokeLinecap="round" strokeLinejoin="round" />
                 </g>
-                <text x={14} y={1} textAnchor="middle" dominantBaseline="middle" fontSize="14.5" fill={strokeColor} fontWeight={600}>
+                <text x={13} y={1} textAnchor="middle" dominantBaseline="middle" fontSize="13.5" fill={strokeColor} fontWeight={600}>
                   {z.name}
                 </text>
               </g>
@@ -692,14 +789,14 @@ export function BasicMandala2DChart({
             >
               <path
                 d={describeArcWedge(R_QUAD_INNER, R_QUAD_OUTER, startRad, endRad)}
-                fill={qm.fill}
+                fill={isComposite ? 'transparent' : qm.fill}
               />
               <line x1={lx1} y1={ly1} x2={lx2} y2={ly2} stroke={strokeColor} strokeWidth={1.35} />
               <text
                 fontSize="14"
                 fontWeight={700}
                 letterSpacing="0.1em"
-                fill={qm.textColor}
+                fill={isComposite ? strokeColor : qm.textColor}
                 dominantBaseline="central"
               >
                 <textPath href={`#wb-quad-arc-${qm.id}`} startOffset="50%" textAnchor="middle">
@@ -710,31 +807,41 @@ export function BasicMandala2DChart({
           );
         })}
 
-        {/* 7. 行星符號放射列 */}
+        {/* 7. 行星符號放射列（顯示人體圖模式下單閘門 >4 顆只留最外第 1 顆＋黑色 ... 向圓心延伸；顯示全星體模式無上限完整排列） */}
         {MANDALA_GATES.map((gate) => {
           const list = gatePlanetsMap.get(gate.gate);
           if (!list || list.length === 0) return null;
-          const count = list.length;
-          const maxSpan = R_PLANET_START - (R_INNER_RING + 12);
+
+          const shouldCollapseOverflow = isComposite && !showAllPlanetsMode && list.length > 4;
+          const visibleList = shouldCollapseOverflow ? list.slice(0, 1) : list;
+          const count = visibleList.length;
+          const innerLimit = showAllPlanetsMode ? 52 : R_INNER_RING + 12;
+          const maxSpan = R_PLANET_START - innerLimit;
           const requiredSpan = (count - 1) * R_PLANET_STEP;
-          const shrink = requiredSpan > maxSpan && requiredSpan > 0 ? Math.max(0.5, maxSpan / requiredSpan) : 1;
+          const shrink = requiredSpan > maxSpan && requiredSpan > 0 ? Math.max(0.55, maxSpan / requiredSpan) : 1;
           const step = count > 1 ? Math.min(R_PLANET_STEP, maxSpan / (count - 1)) : 0;
 
-          return list.map((entry, idx) => {
+          const renderedEntries = visibleList.map((entry, idx) => {
             const [px, py] = polar(R_PLANET_START - idx * step, gate.angleRad);
             const angleSup = ANGLE_SUP_MAP[entry.body];
-            const fill = entry.side === 'd' ? designColor : personalityColor;
+            const personBadgeColor =
+              entry.person === 'a' ? compAColor : entry.person === 'b' ? compBColor : undefined;
+            const fill = personBadgeColor
+              ? '#ffffff'
+              : entry.side === 'd'
+              ? designColor
+              : personalityColor;
             if (angleSup) {
               return (
                 <text
-                  key={`ps-${gate.gate}-${entry.side}-${entry.body}-${idx}`}
+                  key={`ps-${gate.gate}-${entry.person || 's'}-${entry.side}-${entry.body}-${idx}`}
                   x={px}
                   y={py}
                   textAnchor="middle"
                   dominantBaseline="middle"
                   fontSize={(13 * shrink).toFixed(1)}
                   fontWeight={700}
-                  fill={fill}
+                  fill={personBadgeColor || fill}
                   style={{ cursor: 'pointer' }}
                   onMouseEnter={() => setOuterHl(buildPlanetHover(gate.gate))}
                   onMouseLeave={() => setOuterHl(EMPTY_OUTER_HL)}
@@ -751,6 +858,12 @@ export function BasicMandala2DChart({
             const planetLabel = PLANET_DISPLAY_ZH[entry.body] || entry.body;
             const sidePrefix = entry.side === 'd' ? 'Design' : 'Personality';
             const sideZh = entry.side === 'd' ? '無意識/設計' : '意識/個性';
+            const personPrefix =
+              entry.person === 'a'
+                ? `${compositeData?.labelA || 'A'} · `
+                : entry.person === 'b'
+                ? `${compositeData?.labelB || 'B'} · `
+                : '';
             const handlePlanetClick = onElementClick
               ? (e: React.MouseEvent) => {
                   e.stopPropagation();
@@ -761,7 +874,7 @@ export function BasicMandala2DChart({
                   onElementClick({
                     category: 'Planet',
                     value: `${sidePrefix}::${entry.body}`,
-                    displayValue: `${sideZh} · ${planetLabel}`,
+                    displayValue: `${personPrefix}${sideZh} · ${planetLabel}`,
                   });
                 }
               : undefined;
@@ -771,16 +884,28 @@ export function BasicMandala2DChart({
               ...makeTouchLongPress(() => setOuterHl(buildPlanetHover(gate.gate))),
             };
             if (glyph) {
-              const s = 1.28 * shrink;
+              const s = (personBadgeColor ? 1.05 : 1.28) * shrink;
               return (
                 <g
-                  key={`ps-${gate.gate}-${entry.side}-${entry.body}-${idx}`}
+                  key={`ps-${gate.gate}-${entry.person || 's'}-${entry.side}-${entry.body}-${idx}`}
                   transform={`translate(${px}, ${py}) scale(${s.toFixed(3)})`}
                   style={handlePlanetClick ? { cursor: 'pointer' } : undefined}
                   onClick={handlePlanetClick}
                   {...planetHoverProps}
                 >
-                  <circle cx={0} cy={0} r={10} fill="transparent" />
+                  <title>{`${personPrefix}${sideZh} · ${planetLabel}`}</title>
+                  {personBadgeColor ? (
+                    <circle
+                      cx={0}
+                      cy={0}
+                      r={8.4}
+                      fill={personBadgeColor}
+                      stroke={entry.side === 'd' ? designColor : '#ffffff'}
+                      strokeWidth={entry.side === 'd' ? 1.8 : 0.9}
+                    />
+                  ) : (
+                    <circle cx={0} cy={0} r={10} fill="transparent" />
+                  )}
                   <path
                     d={glyph.d}
                     stroke={fill}
@@ -795,14 +920,14 @@ export function BasicMandala2DChart({
             }
             return (
               <text
-                key={`ps-${gate.gate}-${entry.side}-${entry.body}-${idx}`}
+                key={`ps-${gate.gate}-${entry.person || 's'}-${entry.side}-${entry.body}-${idx}`}
                 x={px}
                 y={py}
                 textAnchor="middle"
                 dominantBaseline="middle"
                 fontSize={(16.5 * shrink).toFixed(1)}
                 fontWeight={700}
-                fill={fill}
+                fill={personBadgeColor || fill}
                 style={handlePlanetClick ? { cursor: 'pointer' } : undefined}
                 onClick={handlePlanetClick}
                 {...planetHoverProps}
@@ -811,6 +936,25 @@ export function BasicMandala2DChart({
               </text>
             );
           });
+
+          if (!shouldCollapseOverflow) return renderedEntries;
+
+          // 單閘門超過 4 顆且處於「顯示人體圖」模式：在最外第 1 顆後方往圓心延伸三個無樣式黑點（...）
+          const dots = [0, 1, 2].map((di) => {
+            const [dx, dy] = polar(R_PLANET_START - 21 - di * 7.5, gate.angleRad);
+            return (
+              <circle
+                key={`ps-ellipsis-${gate.gate}-${di}`}
+                cx={dx}
+                cy={dy}
+                r={1.7}
+                fill="#111111"
+                style={{ pointerEvents: 'none' }}
+              />
+            );
+          });
+
+          return [...renderedEntries, ...dots];
         })}
 
         {/* 8. 64 閘門數字 ＋ 最外圈 64 易經六爻卦象 */}
@@ -852,13 +996,13 @@ export function BasicMandala2DChart({
               {onElementClick && (
                 <path d={describeArcWedge(R_QUAD_OUTER, 492, a0, a1)} fill="transparent" />
               )}
-              <g transform={`translate(${numX}, ${numY}) rotate(${rotDeg})`}>
+              <g transform={`translate(${numX}, ${numY})`}>
                 <text
                   textAnchor="middle"
                   dominantBaseline="middle"
                   fontSize={isActive ? '16' : '14'}
                   fontWeight={isActive ? 800 : 600}
-                  fill={QUAD_NUM_COLOR[gate.quadrant]}
+                  fill={isComposite ? strokeColor : QUAD_NUM_COLOR[gate.quadrant]}
                 >
                   {gate.gate}
                 </text>
@@ -882,21 +1026,24 @@ export function BasicMandala2DChart({
         })}
       </svg>
 
-      {/* 正中央內嵌 2D 人體圖（與外環星體／星座／閘門／象限／卦象雙向 hover／長按連動） */}
-      <div className="wb-mandala-core">
-        <BodyGraph2DChart
-          derived={derived}
-          showArrows={false}
-          showArrowValues={false}
-          channelCardMode={channelCardMode}
-          centerHoverMode={centerHoverMode}
-          activeSpecialCircuit={activeSpecialCircuit}
-          svgRef={coreSvgRef}
-          onElementClick={onElementClick}
-          externalHighlight={outerHl.bodygraphHl || forcedHighlight}
-          onHighlightChange={setCoreHl}
-        />
-      </div>
+      {/* 正中央內嵌 2D 人體圖（「顯示全星體」模式下隱藏以讓出整個圓心空間） */}
+      {!showAllPlanetsMode && (
+        <div className="wb-mandala-core">
+          <BodyGraph2DChart
+            derived={derived}
+            isComposite={isComposite}
+            showArrows={false}
+            showArrowValues={false}
+            channelCardMode={channelCardMode}
+            centerHoverMode={centerHoverMode}
+            activeSpecialCircuit={activeSpecialCircuit}
+            svgRef={coreSvgRef}
+            onElementClick={onElementClick}
+            externalHighlight={outerHl.bodygraphHl || forcedHighlight}
+            onHighlightChange={setCoreHl}
+          />
+        </div>
+      )}
     </div>
   );
 }
