@@ -1221,6 +1221,7 @@ export function TeacherChartWorkbench({
         mandalaPng = await blobToDataUrl(mBlob);
       }
 
+      const planetaryCycle = computeCurrentPlanetaryCycle(booking.birthInfo.birthDate);
       const properties = {
         Type: derived.Type,
         Profile: derived.Profile,
@@ -1229,6 +1230,7 @@ export function TeacherChartWorkbench({
         'Incarnation Cross': derived.CrossChinese || derived.CrossEnglish,
         Variables: formatVariablesString(derived),
         'Zen HD Mode': derived.Mode,
+        星體週期: planetaryCycle?.display || '',
       };
 
       const activeFullTime = formatOffsetInTz(

@@ -44,6 +44,7 @@ Deno.serve(async (req) => {
         'Incarnation Cross': string;
         Variables: string;
         'Zen HD Mode': string;
+        星體週期?: string;
       };
       notes?: string;
       bodygraphPng?: string;
@@ -121,26 +122,52 @@ Deno.serve(async (req) => {
       );
     }
 
-    // 3. 更新 Notion Page 7 個英文原名屬性
-    const patchRes = await fetch(`https://api.notion.com/v1/pages/${booking.notion_page_id}`, {
+    // 3. 更新 Notion Page 8 個屬性（含星體週期）；若目標頁曾被歸檔（archived），自動解除歸檔再寫入避免 500
+    const notionHeaders = {
+      Authorization: `Bearer ${notionKey}`,
+      'Notion-Version': '2022-06-28',
+      'Content-Type': 'application/json',
+    };
+    const propPayload: Record<string, unknown> = {
+      Type: { rich_text: richText(properties.Type || '') },
+      Profile: { rich_text: richText(properties.Profile || '') },
+      Authority: { rich_text: richText(properties.Authority || '') },
+      Definition: { rich_text: richText(properties.Definition || '') },
+      'Incarnation Cross': { rich_text: richText(properties['Incarnation Cross'] || '') },
+      Variables: { rich_text: richText(properties.Variables || '') },
+      'Zen HD Mode': { rich_text: richText(properties['Zen HD Mode'] || '') },
+    };
+    if (properties.星體週期 !== undefined) {
+      propPayload['星體週期'] = { rich_text: richText(properties.星體週期 || '') };
+    }
+
+    let patchRes = await fetch(`https://api.notion.com/v1/pages/${booking.notion_page_id}`, {
       method: 'PATCH',
-      headers: {
-        Authorization: `Bearer ${notionKey}`,
-        'Notion-Version': '2022-06-28',
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        properties: {
-          Type: { rich_text: richText(properties.Type || '') },
-          Profile: { rich_text: richText(properties.Profile || '') },
-          Authority: { rich_text: richText(properties.Authority || '') },
-          Definition: { rich_text: richText(properties.Definition || '') },
-          'Incarnation Cross': { rich_text: richText(properties['Incarnation Cross'] || '') },
-          Variables: { rich_text: richText(properties.Variables || '') },
-          'Zen HD Mode': { rich_text: richText(properties['Zen HD Mode'] || '') },
-        },
-      }),
+      headers: notionHeaders,
+      body: JSON.stringify({ properties: propPayload }),
     });
+
+    if (!patchRes.ok) {
+      const errText = await patchRes.text();
+      if (errText.includes('archived')) {
+        // 先解除歸檔再重試寫入屬性
+        await fetch(`https://api.notion.com/v1/pages/${booking.notion_page_id}`, {
+          method: 'PATCH',
+          headers: notionHeaders,
+          body: JSON.stringify({ archived: false }),
+        });
+        patchRes = await fetch(`https://api.notion.com/v1/pages/${booking.notion_page_id}`, {
+          method: 'PATCH',
+          headers: notionHeaders,
+          body: JSON.stringify({ properties: propPayload }),
+        });
+      } else {
+        return new Response(JSON.stringify({ ok: false, error: `更新 Notion 屬性失敗: ${errText}` }), {
+          status: 500,
+          headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
+        });
+      }
+    }
 
     if (!patchRes.ok) {
       const errText = await patchRes.text();
