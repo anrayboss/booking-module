@@ -179,7 +179,6 @@ export function KnowledgeCardPopover({
   const [dragOverGroup, setDragOverGroup] = useState<string | null>(null);
 
   // 只鎖定 <html> 滾動（不可同時鎖 <body>，避免 sticky .top-bar 飛出畫面）
-  // 同時在行動裝置若曾雙指放大，開啟知識卡時強制把 viewport 縮放歸零回 1.0（卡片內禁止放大），關閉時即刻還原可縮放
   useEffect(() => {
     const html = document.documentElement;
     const prevOverflow = html.style.overflow;
@@ -191,15 +190,6 @@ export function KnowledgeCardPopover({
       html.style.paddingRight = `${scrollbarW}px`;
     }
 
-    const viewportMeta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
-    const prevViewport = viewportMeta?.getAttribute('content') ?? 'width=device-width, initial-scale=1.0';
-    if (viewportMeta) {
-      viewportMeta.setAttribute(
-        'content',
-        'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no'
-      );
-    }
-
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
@@ -208,12 +198,20 @@ export function KnowledgeCardPopover({
     return () => {
       html.style.overflow = prevOverflow;
       html.style.paddingRight = prevPaddingRight;
-      if (viewportMeta) {
-        viewportMeta.setAttribute('content', prevViewport);
-      }
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [onClose]);
+
+  // 開啟知識卡時若手機處於雙指放大狀態，暫時將 viewport 鎖回 1.0 強制回歸原始大小（卡片內不需放大），關閉卡片後還原允許雙指縮放
+  useEffect(() => {
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+    if (!meta) return;
+    const prevContent = meta.getAttribute('content') || 'width=device-width, initial-scale=1.0';
+    meta.setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=1.0');
+    return () => {
+      meta.setAttribute('content', prevContent);
+    };
+  }, []);
 
   useEffect(() => {
     setDraft('');
