@@ -3510,3 +3510,55 @@ body.wb-workbench-open .top-bar {
   font-family: monospace;
   box-sizing: border-box;
 }
+
+/* ── 合盤互動摘要卡與合併星體卡折疊樣式 ── */
+.wb-comp-toggle-head {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.wb-comp-sublines {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 2px;
+}
+
+.wb-comp-card--folded .wb-comp-toggle-head {
+  margin-bottom: 0;
+}
+
+.wb-planet-merged-head--btn {
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 0 2px 4px;
+}
+
+.wb-planet-merged-col--folded .wb-planet-merged-head--btn {
+  border-bottom: none;
+  margin-bottom: 0;
+  padding-bottom: 0;
+}
+
+.wb-planet-merged-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wb-merged-caret {
+  font-size: 10px;
+  opacity: 0.72;
+  flex: 0 0 auto;
+}

@@ -210,11 +210,10 @@ export function PhaseBControlBar({
             </div>
           </div>
 
-          {returnLoading && <div className="wb-phaseb-meta muted">正在求解精確回歸時間…</div>}
           {!returnLoading && returnSolution?.outOfRange && (
             <div className="wb-phaseb-meta muted">此次回歸年份超出 DE442s 星曆範圍（1900–2100）</div>
           )}
-          {!returnLoading && returnSolution && returnSolution.hitsUtc.length > 0 && (() => {
+          {returnSolution && returnSolution.hitsUtc.length > 0 && (() => {
             const activeMeta = RETURN_CYCLE_LIST.find((r) => r.id === returnKind) || RETURN_CYCLE_LIST[0];
             return (
               <div className="wb-phaseb-hits">
@@ -388,7 +387,7 @@ export function PhaseBControlBar({
   );
 }
 
-/** 合盤互動摘要卡（嚴格採用 Victor Notion「二十、合圖 Composite」之術語） */
+/** 合盤互動摘要卡（嚴格採用 Victor Notion「二十、合圖 Composite」之術語；支援點擊標題列折疊／展開） */
 export function CompositeSummaryCard({
   analysis,
   labelA,
@@ -404,70 +403,96 @@ export function CompositeSummaryCard({
   onHoverHighlight: (hl: BodyGraphHighlight | null) => void;
   onOpenChannelCard: (item: ChartElementClick) => void;
 }) {
+  const [folded, setFolded] = useState(false);
+
   return (
-    <div className="wb-comp-card">
-      {!hideRelationshipTheme && (
-        <div className="wb-comp-head">
+    <div className={`wb-comp-card ${folded ? 'wb-comp-card--folded' : ''}`}>
+      <button
+        type="button"
+        className="wb-comp-toggle-head"
+        onClick={() => setFolded((v) => !v)}
+        aria-expanded={!folded}
+        title={folded ? '點擊展開合盤互動摘要' : '點擊收合合盤互動摘要'}
+      >
+        {hideRelationshipTheme ? (
           <div className="wb-comp-theme">
-            <span className="wb-comp-ratio">{analysis.theme.ratio}</span>
-            <strong>{analysis.theme.lifestyleTitle}</strong>
+            <strong>通道互動（{analysis.channels.length}）</strong>
           </div>
-          <small className="muted wb-comp-legend">
-            <span className="wb-comp-dot wb-comp-dot--a" aria-hidden="true" />
-            {labelA} ＋ <span className="wb-comp-dot wb-comp-dot--b" aria-hidden="true" />
-            {labelB}｜市面版：{analysis.theme.marketTitle}（{analysis.theme.enTitle}）
-          </small>
+        ) : (
+          <div className="wb-comp-head">
+            <div className="wb-comp-theme">
+              <span className="wb-comp-ratio">{analysis.theme.ratio}</span>
+              <strong>{analysis.theme.lifestyleTitle}</strong>
+            </div>
+            <div className="wb-comp-sublines">
+              <small className="muted wb-comp-legend">
+                <span className="wb-comp-dot wb-comp-dot--a" aria-hidden="true" />
+                <span>{labelA}</span>
+                <span>＋</span>
+                <span className="wb-comp-dot wb-comp-dot--b" aria-hidden="true" />
+                <span>{labelB}</span>
+              </small>
+              <small className="muted">
+                {analysis.theme.marketTitle}（{analysis.theme.enTitle}）
+              </small>
+            </div>
+          </div>
+        )}
+        <span className="wb-acc-caret" aria-hidden="true">
+          {folded ? '▸' : '▾'}
+        </span>
+      </button>
+
+      {!folded && (
+        <div className="wb-comp-groups">
+          {KIND_ORDER.map((kind) => {
+            const list = analysis.channels.filter((c) => c.kind === kind);
+            if (list.length === 0) return null;
+            const meta = KIND_META[kind];
+            return (
+              <div key={kind} className="wb-comp-row">
+                <span className="wb-comp-kind" title={meta.en}>
+                  {meta.zh} ({list.length})
+                </span>
+                <div className="wb-layer-chips">
+                  {list.map((ch) => (
+                    <button
+                      key={ch.code}
+                      type="button"
+                      className={`wb-layer-chip wb-comp-ch-chip wb-comp-ch-chip--${kind}`}
+                      onMouseEnter={() =>
+                        onHoverHighlight({
+                          gates: [...ch.channel.gates],
+                          centers: [...ch.channel.centers],
+                          color: pickRandomGlowColor(),
+                          linkedGates: [...ch.channel.gates],
+                        })
+                      }
+                      onMouseLeave={() => onHoverHighlight(null)}
+                      onClick={() =>
+                        onOpenChannelCard({
+                          category: 'Channel',
+                          value: ch.code,
+                          displayValue: `Channel ${ch.code}`,
+                        })
+                      }
+                      title={ch.ownerNote ? `${ch.code} ${ch.ownerNote} — 點擊開啟通道卡` : `${ch.code} — 點擊開啟通道卡`}
+                    >
+                      <span>{ch.code}</span>
+                      {ch.ownerNote && (
+                        <>
+                          {' '}
+                          <small className="wb-comp-owner">{ch.ownerNote}</small>
+                        </>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
-
-      <div className="wb-comp-groups">
-        {KIND_ORDER.map((kind) => {
-          const list = analysis.channels.filter((c) => c.kind === kind);
-          if (list.length === 0) return null;
-          const meta = KIND_META[kind];
-          return (
-            <div key={kind} className="wb-comp-row">
-              <span className="wb-comp-kind" title={meta.en}>
-                {meta.zh} ({list.length})
-              </span>
-              <div className="wb-layer-chips">
-                {list.map((ch) => (
-                  <button
-                    key={ch.code}
-                    type="button"
-                    className={`wb-layer-chip wb-comp-ch-chip wb-comp-ch-chip--${kind}`}
-                    onMouseEnter={() =>
-                      onHoverHighlight({
-                        gates: [...ch.channel.gates],
-                        centers: [...ch.channel.centers],
-                        color: pickRandomGlowColor(),
-                        linkedGates: [...ch.channel.gates],
-                      })
-                    }
-                    onMouseLeave={() => onHoverHighlight(null)}
-                    onClick={() =>
-                      onOpenChannelCard({
-                        category: 'Channel',
-                        value: ch.code,
-                        displayValue: `Channel ${ch.code}`,
-                      })
-                    }
-                    title={ch.ownerNote ? `${ch.code} ${ch.ownerNote} — 點擊開啟通道卡` : `${ch.code} — 點擊開啟通道卡`}
-                  >
-                    <span>{ch.code}</span>
-                    {ch.ownerNote && (
-                      <>
-                        {' '}
-                        <small className="wb-comp-owner">{ch.ownerNote}</small>
-                      </>
-                    )}
-                  </button>
-                ))}
-              </div>
-            </div>
-          );
-        })}
-      </div>
     </div>
   );
 }

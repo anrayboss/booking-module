@@ -335,6 +335,7 @@ export function TeacherChartWorkbench({
   const [partnerErr, setPartnerErr] = useState('');
   const [compHoverHl, setCompHoverHl] = useState<BodyGraphHighlight | null>(null);
   const [mandalaDisplayMode, setMandalaDisplayMode] = useState<'bodygraph' | 'allPlanets'>('bodygraph');
+  const [foldedMergedCols, setFoldedMergedCols] = useState<{ a: boolean; b: boolean }>({ a: false, b: false });
 
   const otherBookings = useMemo(
     () => allBookings.filter((b) => b.id !== booking.id && Boolean(b.birthInfo?.birthDate)),
@@ -812,13 +813,29 @@ export function TeacherChartWorkbench({
       ...(showChiron ? (['Chiron'] as const) : []),
       ...(showLilith ? (['Lilith'] as const) : []),
     ];
+    const isFolded = foldedMergedCols[personKey];
     return (
-      <div className={`wb-planet-col wb-planet-merged-col wb-planet-merged-col--${personKey}`}>
-        <div className="wb-planet-head wb-planet-merged-head">
+      <div
+        className={`wb-planet-col wb-planet-merged-col wb-planet-merged-col--${personKey} ${
+          isFolded ? 'wb-planet-merged-col--folded' : ''
+        }`}
+      >
+        <button
+          type="button"
+          className="wb-planet-head wb-planet-merged-head wb-planet-merged-head--btn"
+          onClick={() =>
+            setFoldedMergedCols((prev) => ({ ...prev, [personKey]: !prev[personKey] }))
+          }
+          aria-expanded={!isFolded}
+          title={isFolded ? `展開 ${title} 星體列表` : `收合 ${title} 星體列表`}
+        >
           <span className={`wb-comp-dot wb-comp-dot--${personKey}`} aria-hidden="true" />
-          <span>{title}</span>
-        </div>
-        {keys.map((k) => {
+          <span className="wb-planet-merged-title">{title}</span>
+          <span className="wb-merged-caret" aria-hidden="true">
+            {isFolded ? '▸' : '▾'}
+          </span>
+        </button>
+        {!isFolded && keys.map((k) => {
           const dAct = personEphem.design[k];
           const pAct = personEphem.personality[k];
           const dFix = fixingSymbol(getPlanetLineFixing(k, dAct.gate, dAct.line));
@@ -1987,7 +2004,7 @@ export function TeacherChartWorkbench({
                         aria-expanded={timelineAccOpen}
                         {...accHeaderDragProps}
                       >
-                        <span className="wb-acc-title">時間旅行</span>
+                        <span className="wb-acc-title">時空旅行</span>
                         <span className="wb-acc-caret" aria-hidden="true">
                           {timelineAccOpen ? '▾' : '▸'}
                         </span>
