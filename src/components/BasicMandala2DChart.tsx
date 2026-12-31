@@ -852,7 +852,7 @@ export function BasicMandala2DChart({
               {onElementClick && (
                 <path d={describeArcWedge(R_QUAD_OUTER, 492, a0, a1)} fill="transparent" />
               )}
-              <g transform={`translate(${numX}, ${numY}) rotate(${rotDeg})`}>
+              <g transform={`translate(${numX}, ${numY})`}>
                 <text
                   textAnchor="middle"
                   dominantBaseline="middle"

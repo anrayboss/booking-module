@@ -46,7 +46,8 @@ import {
   SpecialCircuitId,
 } from '../data/channelCircuits';
 import { pickRandomGlowColor } from '../utils/glowPalette';
-import { PlanetGlyphIcon } from './PlanetGlyph';
+import { PLANET_GLYPH_PATHS, PlanetGlyphIcon } from './PlanetGlyph';
+import { UndoableTextarea } from './UndoableTextarea';
 import {
   GatePlanetContextItem,
   KnowledgeCardData,
@@ -59,7 +60,11 @@ import {
   getPlanetLineFixing,
   PLANET_KEYWORDS,
 } from '../data/planetKeywords';
-import { compositeMandalaToPngBlob, svgElementToPngBlob } from '../utils/svgToPng';
+import {
+  compositeBodygraphWithPlanetsToPngBlob,
+  compositeMandalaToPngBlob,
+  ExportPlanetRow,
+} from '../utils/svgToPng';
 import { IS_SUPABASE_CONFIGURED, supabase } from '../services/supabaseClient';
 
 type ChartTab = 'bodygraph' | 'mandala';
@@ -509,12 +514,25 @@ export function TeacherChartWorkbench({
   });
 
   const noteStorageKey = `hd_teacher_note_${booking.id}`;
+  const notionSavedStorageKey = `hd_teacher_notion_saved_${booking.id}`;
   const [notes, setNotes] = useState<string>(() => {
     try {
       return localStorage.getItem(noteStorageKey) || '';
     } catch {
       return '';
     }
+  });
+  const [notionSavedState, setNotionSavedState] = useState<{
+    saved: boolean;
+    notesColumnId?: string;
+  }>(() => {
+    try {
+      const raw = localStorage.getItem(notionSavedStorageKey);
+      if (raw) return JSON.parse(raw);
+    } catch {
+      // ignore
+    }
+    return { saved: false };
   });
   const [savingNotion, setSavingNotion] = useState(false);
   const [saveStatus, setSaveStatus] = useState('');
@@ -1195,30 +1213,74 @@ export function TeacherChartWorkbench({
     }
   };
 
-  const handleSaveToNotion = async () => {
-    if (!derived) return;
+  const handleSaveToNotion = async (forceFullImage = false) => {
+    if (!derived || !ephem) return;
     if (!IS_SUPABASE_CONFIGURED || !supabase) {
       setSaveStatus('本機模擬模式無法呼叫雲端 Notion 存檔');
       return;
     }
 
+    const isNotesOnlyUpdate = notionSavedState.saved && !forceFullImage;
     setSavingNotion(true);
-    setSaveStatus('正在產生 2D 圖檔並同步至 Notion…');
+    setSaveStatus(
+      isNotesOnlyUpdate
+        ? '正在更新 Notion 解讀筆記與屬性…'
+        : '正在合成含星體列表的 2D 圖檔並存檔至 Notion…'
+    );
     try {
       let bodygraphPng = '';
       let mandalaPng = '';
 
-      if (bodygraphSvgRef.current) {
-        const bgBlob = await svgElementToPngBlob(bodygraphSvgRef.current, { width: 800, bg: '#fffaf5' });
-        bodygraphPng = await blobToDataUrl(bgBlob);
-      }
-      if (mandalaSvgRef.current) {
-        const mBlob = await compositeMandalaToPngBlob(
-          mandalaSvgRef.current,
-          mandalaCoreSvgRef.current,
-          1100
-        );
-        mandalaPng = await blobToDataUrl(mBlob);
+      if (!isNotesOnlyUpdate) {
+        if (bodygraphSvgRef.current && leftColPlanets && rightColPlanets) {
+          const leftKeys = [
+            ...PLANET_ORDER_CORE,
+            ...(showChiron ? (['Chiron'] as const) : []),
+            ...(showLilith ? (['Lilith'] as const) : []),
+          ];
+          const rightKeys = [
+            ...PLANET_ORDER_CORE,
+            ...(showChiron ? (['Chiron'] as const) : []),
+            ...(showLilith ? (['Lilith'] as const) : []),
+            ...(showAngles ? ANGLE_KEYS : []),
+          ];
+          const buildExportRows = (
+            keys: ReadonlyArray<keyof typeof leftColPlanets>,
+            table: typeof leftColPlanets
+          ): ExportPlanetRow[] =>
+            keys.map((k) => {
+              const a = table[k];
+              const isAngle = ANGLE_KEYS.includes(k as never);
+              const glyph = PLANET_GLYPH_PATHS[k];
+              return {
+                label: String(k),
+                gateLine: `${a.gate}.${a.line}`,
+                fixSym: isAngle ? '' : fixingSymbol(getPlanetLineFixing(k, a.gate, a.line)),
+                glyphD: glyph?.d,
+                glyphDot: glyph?.dot,
+                isAngle,
+                muted: !showNodes && (k === 'North Node' || k === 'South Node'),
+              };
+            });
+
+          const bgBlob = await compositeBodygraphWithPlanetsToPngBlob(
+            bodygraphSvgRef.current,
+            leftColTitle,
+            buildExportRows(leftKeys, leftColPlanets),
+            rightColTitle,
+            buildExportRows(rightKeys, rightColPlanets),
+            { width: 1160, bg: '#fffaf5' }
+          );
+          bodygraphPng = await blobToDataUrl(bgBlob);
+        }
+        if (mandalaSvgRef.current) {
+          const mBlob = await compositeMandalaToPngBlob(
+            mandalaSvgRef.current,
+            mandalaCoreSvgRef.current,
+            1100
+          );
+          mandalaPng = await blobToDataUrl(mBlob);
+        }
       }
 
       const planetaryCycle = computeCurrentPlanetaryCycle(booking.birthInfo.birthDate);
@@ -1247,17 +1309,33 @@ export function TeacherChartWorkbench({
       const { data, error } = await supabase.functions.invoke('save-chart-notion', {
         body: {
           bookingId: booking.id,
+          mode: isNotesOnlyUpdate ? 'update-notes' : 'initial',
+          notesColumnId: notionSavedState.notesColumnId || undefined,
           properties,
           notes: finalNotes,
-          bodygraphPng,
-          mandalaPng,
+          ...(isNotesOnlyUpdate ? {} : { bodygraphPng, mandalaPng }),
         },
       });
 
       if (error) throw new Error(error.message || '呼叫存檔函式失敗');
       if (!data?.ok) throw new Error(data?.error || 'Notion 存檔失敗');
 
-      setSaveStatus('✔ 已成功存檔至 Notion（屬性＋2D 圖檔＋筆記）');
+      const nextSaved = {
+        saved: true,
+        notesColumnId: data.notesColumnId || notionSavedState.notesColumnId,
+      };
+      setNotionSavedState(nextSaved);
+      try {
+        localStorage.setItem(notionSavedStorageKey, JSON.stringify(nextSaved));
+      } catch {
+        // ignore
+      }
+
+      setSaveStatus(
+        isNotesOnlyUpdate
+          ? '✔ 已更新 Notion 解讀筆記與屬性（保留原圖檔不重複上傳）'
+          : '✔ 已成功存檔至 Notion（屬性＋含星體列表 2D 圖檔＋筆記）'
+      );
     } catch (err) {
       setSaveStatus(`✘ ${err instanceof Error ? err.message : '存檔失敗'}`);
     } finally {
@@ -2205,14 +2283,15 @@ export function TeacherChartWorkbench({
             />
           )}
 
-          {/* 老師現場解讀筆記（供復盤用）與「Notion 存檔」按鈕 */}
+          {/* 老師現場解讀筆記（支援 Ctrl+Z/Y 與行動端復原重做；首次存圖，後續僅更新文字區） */}
           <label className="field" style={{ marginTop: 14 }}>
             <span>老師現場解讀筆記（存回 Notion 供復盤）</span>
-            <textarea
+            <UndoableTextarea
               rows={4}
+              resetKey={booking.id}
               placeholder="記錄本次解讀重點、客戶卡點與觀察…"
               value={notes}
-              onChange={(e) => handleNoteChange(e.target.value)}
+              onValueChange={handleNoteChange}
             />
           </label>
 
@@ -2222,15 +2301,33 @@ export function TeacherChartWorkbench({
             </div>
           )}
 
-          <button
-            type="button"
-            className="btn btn--primary btn--lg"
-            disabled={savingNotion}
-            onClick={handleSaveToNotion}
-            style={{ marginTop: 12 }}
-          >
-            {savingNotion ? '存檔中…' : 'Notion 存檔'}
-          </button>
+          <div className="wb-notion-actions" style={{ marginTop: 12 }}>
+            <button
+              type="button"
+              className="btn btn--primary btn--lg"
+              disabled={savingNotion}
+              onClick={() => handleSaveToNotion(false)}
+            >
+              {savingNotion
+                ? notionSavedState.saved
+                  ? '更新中…'
+                  : '存檔中…'
+                : notionSavedState.saved
+                ? '編輯更新筆記'
+                : 'Notion 存檔'}
+            </button>
+            {notionSavedState.saved && (
+              <button
+                type="button"
+                className="btn btn--ghost"
+                disabled={savingNotion}
+                onClick={() => handleSaveToNotion(true)}
+                title="若已校正出生時間，可點此重新產生並補存新圖檔"
+              >
+                重新存圖
+              </button>
+            )}
+          </div>
         </>
       )}
     </div>
