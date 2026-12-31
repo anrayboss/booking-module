@@ -3313,7 +3313,8 @@ body.wb-workbench-open .top-bar {
 
 .wb-planet-merged-row {
   display: grid;
-  grid-template-columns: 10px minmax(0, 1fr) 18px minmax(0, 1fr) 10px;
+  grid-template-columns: 11px 31px 18px 31px 11px;
+  justify-content: center;
   align-items: center;
   gap: 1px;
   width: 100%;
@@ -3326,8 +3327,14 @@ body.wb-workbench-open .top-bar {
   font-size: 8.5px;
   line-height: 1;
   text-align: center;
-  width: 10px;
+  width: 11px;
   user-select: none;
+}
+
+.wb-partner-submit {
+  margin-top: 8px;
+  width: 100%;
+  border-radius: 0 !important;
 }
 
 .wb-merged-fix--design {

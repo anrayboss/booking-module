@@ -322,65 +322,79 @@ export function PhaseBControlBar({
                 </div>
               )}
 
-              <div className="wb-partner-grid">
-                <input
-                  type="text"
-                  className="text-input wb-partner-input"
-                  placeholder="對象稱呼（選填）"
-                  value={partnerInput.name}
-                  onChange={(e) => onChangePartnerInput({ ...partnerInput, name: e.target.value })}
-                />
-                <input
-                  type="date"
-                  className="text-input wb-partner-input"
-                  value={partnerInput.birthDate}
-                  onChange={(e) => onChangePartnerInput({ ...partnerInput, birthDate: e.target.value })}
-                />
-                <input
-                  type="time"
-                  className="text-input wb-partner-input"
-                  value={partnerInput.birthTime}
-                  onChange={(e) => onChangePartnerInput({ ...partnerInput, birthTime: e.target.value })}
-                />
-                <input
-                  type="text"
-                  className="text-input wb-partner-input"
-                  placeholder="出生城市（如 台北）"
-                  value={partnerInput.birthCity}
-                  onChange={(e) => {
-                    const city = e.target.value;
-                    const geo = resolveCityGeo(city);
-                    onChangePartnerInput({
-                      ...partnerInput,
-                      birthCity: city,
-                      ianaTz: geo.matched ? geo.record.tz : partnerInput.ianaTz,
-                    });
-                  }}
-                />
-                <select
-                  className="select-input wb-partner-input"
-                  value={partnerInput.ianaTz}
-                  onChange={(e) => onChangePartnerInput({ ...partnerInput, ianaTz: e.target.value })}
-                  aria-label="對象時區"
-                >
-                  {COMMON_IANA_TIMEZONES.map((z) => (
-                    <option key={z.tz} value={z.tz}>
-                      {z.label}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  className="btn-primary wb-partner-submit"
-                  disabled={partnerLoading || !partnerInput.birthDate}
-                  onClick={() => {
-                    onComputePartner();
-                    setShowPartnerForm(false);
-                  }}
-                >
-                  {partnerLoading ? '計算中…' : '計算雙人合盤'}
-                </button>
+              <div className="field-grid field-grid--2">
+                <label className="field">
+                  <span>對象稱呼（選填）</span>
+                  <input
+                    type="text"
+                    placeholder="例如：伴侶／合作夥伴"
+                    value={partnerInput.name}
+                    onChange={(e) => onChangePartnerInput({ ...partnerInput, name: e.target.value })}
+                  />
+                </label>
+                <label className="field">
+                  <span>出生時區</span>
+                  <select
+                    value={partnerInput.ianaTz}
+                    onChange={(e) => onChangePartnerInput({ ...partnerInput, ianaTz: e.target.value })}
+                    aria-label="對象時區"
+                  >
+                    {COMMON_IANA_TIMEZONES.map((z) => (
+                      <option key={z.tz} value={z.tz}>
+                        {z.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
               </div>
+
+              <div className="field-grid field-grid--3" style={{ marginTop: 8 }}>
+                <label className="field">
+                  <span>西元出生日期 *</span>
+                  <input
+                    type="date"
+                    value={partnerInput.birthDate}
+                    onChange={(e) => onChangePartnerInput({ ...partnerInput, birthDate: e.target.value })}
+                  />
+                </label>
+                <label className="field">
+                  <span>出生時間</span>
+                  <input
+                    type="time"
+                    value={partnerInput.birthTime}
+                    onChange={(e) => onChangePartnerInput({ ...partnerInput, birthTime: e.target.value })}
+                  />
+                </label>
+                <label className="field">
+                  <span>出生城市</span>
+                  <input
+                    type="text"
+                    placeholder="例如：台北"
+                    value={partnerInput.birthCity}
+                    onChange={(e) => {
+                      const city = e.target.value;
+                      const geo = resolveCityGeo(city);
+                      onChangePartnerInput({
+                        ...partnerInput,
+                        birthCity: city,
+                        ianaTz: geo.matched ? geo.record.tz : partnerInput.ianaTz,
+                      });
+                    }}
+                  />
+                </label>
+              </div>
+
+              <button
+                type="button"
+                className="btn btn--ghost wb-partner-submit"
+                disabled={partnerLoading || !partnerInput.birthDate}
+                onClick={() => {
+                  onComputePartner();
+                  setShowPartnerForm(false);
+                }}
+              >
+                {partnerLoading ? '計算中…' : '計算雙人合盤'}
+              </button>
               {partnerErr && <div className="alert-error">{partnerErr}</div>}
             </div>
           )}

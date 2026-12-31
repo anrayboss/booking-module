@@ -657,20 +657,21 @@ export function TeacherChartWorkbench({
     });
   }, [ephem, showNodes, showChiron, showAngles]);
 
-  // B-1：切換至回歸盤模式時自動求解太陽回歸／土歸 30・60・90／天對 42／凱歸 50
+  const birthUtcMs = utcInfo.utcDate.getTime();
+  // B-1：切換至回歸盤模式時自動求解太陽／月亮／三大回歸盤（以 primitive 數值為依賴，避免物件參考變動造成無限重算）
   useEffect(() => {
     if (chartMode !== 'return' || !ephem) return;
     let alive = true;
     setReturnLoading(true);
     computeReturnCycle(
       ephem,
-      utcInfo.utcDate,
+      new Date(birthUtcMs),
       returnKind,
       solarYear,
       geoInit.record.lat,
       geoInit.record.lng,
       returnPassIdx,
-      lunarMonth
+      { year: lunarMonth.year, month: lunarMonth.month }
     )
       .then((sol) => {
         if (!alive) return;
@@ -685,7 +686,18 @@ export function TeacherChartWorkbench({
     return () => {
       alive = false;
     };
-  }, [chartMode, ephem, utcInfo.utcDate, returnKind, solarYear, lunarMonth, returnPassIdx, geoInit.record.lat, geoInit.record.lng]);
+  }, [
+    chartMode,
+    ephem,
+    birthUtcMs,
+    returnKind,
+    solarYear,
+    lunarMonth.year,
+    lunarMonth.month,
+    returnPassIdx,
+    geoInit.record.lat,
+    geoInit.record.lng,
+  ]);
 
   // B-2：計算雙人合盤對象星曆
   const computePartnerChart = async (input: PartnerInputState) => {
