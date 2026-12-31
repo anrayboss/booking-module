@@ -3232,3 +3232,17 @@ body.wb-workbench-open .top-bar {
 .wb-notion-actions .btn--primary {
   flex: 1 1 200px;
 }
+
+.wb-acc-header--drag {
+  cursor: grab;
+}
+
+.wb-acc-header--drag:active {
+  cursor: grabbing;
+}
+
+.wb-acc-section--dragover {
+  outline: 2px dashed rgba(255, 169, 70, 0.72);
+  outline-offset: 2px;
+  border-radius: 10px;
+}

@@ -89,6 +89,26 @@ const DEFAULT_LAYER_GROUP_ORDER: LayerGroupKey[] = [
 ];
 const LAYER_GROUP_ORDER_STORAGE_KEY = 'hd_wb_layer_group_order_v3';
 
+type AccordionKey = 'timeline' | 'methods' | 'props';
+const DEFAULT_ACC_ORDER: AccordionKey[] = ['timeline', 'methods', 'props'];
+const ACC_ORDER_STORAGE_KEY = 'hd_wb_acc_order_v1';
+
+function loadAccOrder(): AccordionKey[] {
+  try {
+    const raw = localStorage.getItem(ACC_ORDER_STORAGE_KEY);
+    if (!raw) return DEFAULT_ACC_ORDER;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return DEFAULT_ACC_ORDER;
+    const valid = parsed.filter((k): k is AccordionKey =>
+      DEFAULT_ACC_ORDER.includes(k as AccordionKey)
+    );
+    const missing = DEFAULT_ACC_ORDER.filter((k) => !valid.includes(k));
+    return [...valid, ...missing];
+  } catch {
+    return DEFAULT_ACC_ORDER;
+  }
+}
+
 interface AminoCodonChipItem {
   key: string;
   aminoLabel: string;
@@ -319,9 +339,28 @@ export function TeacherChartWorkbench({
   const [showLilith, setShowLilith] = useState(false);
   const [showAngles, setShowAngles] = useState(false);
   const [toolbarOpen, setToolbarOpen] = useState(false);
-  const [timelineAccOpen, setTimelineAccOpen] = useState(true);
-  const [methodsAccOpen, setMethodsAccOpen] = useState(true);
-  const [propsAccOpen, setPropsAccOpen] = useState(true);
+  const [timelineAccOpen, setTimelineAccOpen] = useState(false);
+  const [methodsAccOpen, setMethodsAccOpen] = useState(false);
+  const [propsAccOpen, setPropsAccOpen] = useState(false);
+  const [accOrder, setAccOrder] = useState<AccordionKey[]>(loadAccOrder);
+  const [draggingAcc, setDraggingAcc] = useState<AccordionKey | null>(null);
+  const [dragOverAcc, setDragOverAcc] = useState<AccordionKey | null>(null);
+
+  const handleReorderAcc = (fromKey: AccordionKey, toKey: AccordionKey) => {
+    if (fromKey === toKey) return;
+    setAccOrder((prev) => {
+      const next = prev.filter((k) => k !== fromKey);
+      const targetIdx = next.indexOf(toKey);
+      if (targetIdx === -1) return prev;
+      next.splice(targetIdx, 0, fromKey);
+      try {
+        localStorage.setItem(ACC_ORDER_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // 忽略本機儲存限制
+      }
+      return next;
+    });
+  };
   const [aminoCodonMode, setAminoCodonMode] = useState<'amino' | 'codon'>('amino');
   const [aminoCodonCollapsed, setAminoCodonCollapsed] = useState(false);
   const aminoLongPressTimerRef = useRef<number | null>(null);
@@ -1698,62 +1737,110 @@ export function TeacherChartWorkbench({
 
           {toolbarOpen && (
             <div className="wb-layer-drawer">
-              {/* Accordion 1：時間旅行（1 分鐘精度＋自訂時間寬度最長 1 年） */}
-              <div className="wb-acc-section">
-                <button
-                  type="button"
-                  className={`wb-acc-header ${timelineAccOpen ? 'wb-acc-header--open' : ''}`}
-                  onClick={() => setTimelineAccOpen((v) => !v)}
-                  aria-expanded={timelineAccOpen}
-                >
-                  <span className="wb-acc-title">時間旅行</span>
-                  <span className="wb-acc-caret" aria-hidden="true">
-                    {timelineAccOpen ? '▾' : '▸'}
-                  </span>
-                </button>
-                {timelineAccOpen && (
-                  <div className="wb-acc-body">
-                    <DayScrubber24h
-                      windowStartUtc={windowStartInfo.utcDate}
-                      ianaTz={ianaTz}
-                      offsetMinutes={scrubMinutes}
-                      initialMinutes={initialMinutes}
-                      spanCount={spanCount}
-                      spanUnit={spanUnit}
-                      spanDays={spanDays}
-                      scan={day24hScan}
-                      onChangeOffsetMinutes={setScrubMinutes}
-                      onChangeSpan={(nextCount, nextUnit) => {
-                        setSpanCount(nextCount);
-                        setSpanUnit(nextUnit);
-                        const nextTotalMin = computeSpanTotalDays(nextCount, nextUnit) * 1440 - 1;
-                        setScrubMinutes((cur) => Math.max(0, Math.min(nextTotalMin, cur)));
-                      }}
-                      onReset={() => {
-                        setSpanCount(1);
-                        setSpanUnit('day');
-                        setScrubMinutes(initialMinutes);
-                      }}
-                    />
-                  </div>
-                )}
-              </div>
+              {accOrder.map((accKey) => {
+                const isAccDragOver = dragOverAcc === accKey && draggingAcc !== accKey;
+                const accSectionDropProps = {
+                  onDragOver: (e: React.DragEvent) => {
+                    if (!draggingAcc) return;
+                    e.preventDefault();
+                    if (draggingAcc !== accKey) setDragOverAcc(accKey);
+                  },
+                  onDrop: (e: React.DragEvent) => {
+                    if (!draggingAcc) return;
+                    e.preventDefault();
+                    const from = (draggingAcc || e.dataTransfer.getData('text/plain')) as AccordionKey;
+                    if (from && DEFAULT_ACC_ORDER.includes(from)) {
+                      handleReorderAcc(from, accKey);
+                    }
+                    setDraggingAcc(null);
+                    setDragOverAcc(null);
+                  },
+                };
+                const accHeaderDragProps = {
+                  draggable: true,
+                  title: '點擊展開／收合；按住標題拖曳可調整手風琴順序',
+                  onDragStart: (e: React.DragEvent) => {
+                    e.stopPropagation();
+                    setDraggingAcc(accKey);
+                    e.dataTransfer.effectAllowed = 'move';
+                    e.dataTransfer.setData('text/plain', accKey);
+                  },
+                  onDragEnd: () => {
+                    setDraggingAcc(null);
+                    setDragOverAcc(null);
+                  },
+                };
 
-              {/* Accordion 2：1001 種觀看人類設計的方法（全部圖層分組，支援標題拖曳排序） */}
-              <div className="wb-acc-section">
-                <button
-                  type="button"
-                  className={`wb-acc-header ${methodsAccOpen ? 'wb-acc-header--open' : ''}`}
-                  onClick={() => setMethodsAccOpen((v) => !v)}
-                  aria-expanded={methodsAccOpen}
-                >
-                  <span className="wb-acc-title">1001 種觀看人類設計的方法</span>
-                  <span className="wb-acc-caret" aria-hidden="true">
-                    {methodsAccOpen ? '▾' : '▸'}
-                  </span>
-                </button>
-                {methodsAccOpen && (
-                  <div className="wb-acc-body wb-acc-body--groups">
+                if (accKey === 'timeline') {
+                  return (
+                    <div
+                      key={accKey}
+                      className={`wb-acc-section ${isAccDragOver ? 'wb-acc-section--dragover' : ''}`}
+                      {...accSectionDropProps}
+                    >
+                      <button
+                        type="button"
+                        className={`wb-acc-header wb-acc-header--drag ${timelineAccOpen ? 'wb-acc-header--open' : ''}`}
+                        onClick={() => setTimelineAccOpen((v) => !v)}
+                        aria-expanded={timelineAccOpen}
+                        {...accHeaderDragProps}
+                      >
+                        <span className="wb-acc-title">時間旅行</span>
+                        <span className="wb-acc-caret" aria-hidden="true">
+                          {timelineAccOpen ? '▾' : '▸'}
+                        </span>
+                      </button>
+                      {timelineAccOpen && (
+                        <div className="wb-acc-body">
+                          <DayScrubber24h
+                            windowStartUtc={windowStartInfo.utcDate}
+                            ianaTz={ianaTz}
+                            offsetMinutes={scrubMinutes}
+                            initialMinutes={initialMinutes}
+                            spanCount={spanCount}
+                            spanUnit={spanUnit}
+                            spanDays={spanDays}
+                            scan={day24hScan}
+                            onChangeOffsetMinutes={setScrubMinutes}
+                            onChangeSpan={(nextCount, nextUnit) => {
+                              setSpanCount(nextCount);
+                              setSpanUnit(nextUnit);
+                              const nextTotalMin = computeSpanTotalDays(nextCount, nextUnit) * 1440 - 1;
+                              setScrubMinutes((cur) => Math.max(0, Math.min(nextTotalMin, cur)));
+                            }}
+                            onReset={() => {
+                              setSpanCount(1);
+                              setSpanUnit('day');
+                              setScrubMinutes(initialMinutes);
+                            }}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  );
+                }
+
+                if (accKey === 'methods') {
+                  return (
+                    <div
+                      key={accKey}
+                      className={`wb-acc-section ${isAccDragOver ? 'wb-acc-section--dragover' : ''}`}
+                      {...accSectionDropProps}
+                    >
+                      <button
+                        type="button"
+                        className={`wb-acc-header wb-acc-header--drag ${methodsAccOpen ? 'wb-acc-header--open' : ''}`}
+                        onClick={() => setMethodsAccOpen((v) => !v)}
+                        aria-expanded={methodsAccOpen}
+                        {...accHeaderDragProps}
+                      >
+                        <span className="wb-acc-title">1001 種觀看人類設計的方法</span>
+                        <span className="wb-acc-caret" aria-hidden="true">
+                          {methodsAccOpen ? '▾' : '▸'}
+                        </span>
+                      </button>
+                      {methodsAccOpen && (
+                        <div className="wb-acc-body wb-acc-body--groups">
                     {layerGroupOrder.map((groupKey) => {
                       const isDragOver = dragOverLayerGroup === groupKey && draggingLayerGroup !== groupKey;
                       const dragProps = {
@@ -2092,25 +2179,32 @@ export function TeacherChartWorkbench({
                         </div>
                       );
                     })}
-                  </div>
-                )}
-              </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                }
 
-              {/* Accordion 3：屬性（英文原名人類設計屬性摘要＋星體週期，支援標題拖曳排序與點擊開 Notion 資訊卡） */}
-              <div className="wb-acc-section">
-                <button
-                  type="button"
-                  className={`wb-acc-header ${propsAccOpen ? 'wb-acc-header--open' : ''}`}
-                  onClick={() => setPropsAccOpen((v) => !v)}
-                  aria-expanded={propsAccOpen}
-                >
-                  <span className="wb-acc-title">屬性</span>
-                  <span className="wb-acc-caret" aria-hidden="true">
-                    {propsAccOpen ? '▾' : '▸'}
-                  </span>
-                </button>
-                {propsAccOpen && (
-                  <div className="wb-acc-body">
+                return (
+                  <div
+                    key={accKey}
+                    className={`wb-acc-section ${isAccDragOver ? 'wb-acc-section--dragover' : ''}`}
+                    {...accSectionDropProps}
+                  >
+                    <button
+                      type="button"
+                      className={`wb-acc-header wb-acc-header--drag ${propsAccOpen ? 'wb-acc-header--open' : ''}`}
+                      onClick={() => setPropsAccOpen((v) => !v)}
+                      aria-expanded={propsAccOpen}
+                      {...accHeaderDragProps}
+                    >
+                      <span className="wb-acc-title">屬性</span>
+                      <span className="wb-acc-caret" aria-hidden="true">
+                        {propsAccOpen ? '▾' : '▸'}
+                      </span>
+                    </button>
+                    {propsAccOpen && (
+                      <div className="wb-acc-body">
                     <ul className="confirm-summary__list wb-props-list" style={{ marginTop: 0 }}>
                       {(() => {
                         const planetaryCycle = computeCurrentPlanetaryCycle(booking.birthInfo.birthDate);
@@ -2274,9 +2368,11 @@ export function TeacherChartWorkbench({
                         );
                       })}
                     </ul>
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
+                );
+              })}
             </div>
           )}
 
