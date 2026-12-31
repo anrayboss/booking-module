@@ -321,6 +321,7 @@ export function TeacherChartWorkbench({
   const [toolbarOpen, setToolbarOpen] = useState(false);
   const [timelineAccOpen, setTimelineAccOpen] = useState(true);
   const [methodsAccOpen, setMethodsAccOpen] = useState(true);
+  const [propsAccOpen, setPropsAccOpen] = useState(true);
   const [aminoCodonMode, setAminoCodonMode] = useState<'amino' | 'codon'>('amino');
   const [aminoCodonCollapsed, setAminoCodonCollapsed] = useState(false);
   const aminoLongPressTimerRef = useRef<number | null>(null);
@@ -2094,173 +2095,190 @@ export function TeacherChartWorkbench({
                   </div>
                 )}
               </div>
+
+              {/* Accordion 3：屬性（英文原名人類設計屬性摘要＋星體週期，支援標題拖曳排序與點擊開 Notion 資訊卡） */}
+              <div className="wb-acc-section">
+                <button
+                  type="button"
+                  className={`wb-acc-header ${propsAccOpen ? 'wb-acc-header--open' : ''}`}
+                  onClick={() => setPropsAccOpen((v) => !v)}
+                  aria-expanded={propsAccOpen}
+                >
+                  <span className="wb-acc-title">屬性</span>
+                  <span className="wb-acc-caret" aria-hidden="true">
+                    {propsAccOpen ? '▾' : '▸'}
+                  </span>
+                </button>
+                {propsAccOpen && (
+                  <div className="wb-acc-body">
+                    <ul className="confirm-summary__list wb-props-list" style={{ marginTop: 0 }}>
+                      {(() => {
+                        const planetaryCycle = computeCurrentPlanetaryCycle(booking.birthInfo.birthDate);
+                        const propMap: Record<
+                          string,
+                          {
+                            category: string;
+                            raw: string;
+                            display: string;
+                            planetCardKey?: string | null;
+                            planetCardTitle?: string;
+                            multiValues?: Array<{ raw: string; display: string }>;
+                          }
+                        > = {
+                          Type: { category: 'Type', raw: derived.Type, display: spaceZhEn(derived.Type) },
+                          Profile: {
+                            category: 'Profile',
+                            raw: derived.Profile,
+                            display: spaceZhEn(formatProfileDisplay(derived.Profile)),
+                          },
+                          Authority: {
+                            category: 'Authority',
+                            raw: derived.Authority,
+                            display: spaceZhEn(derived.Authority),
+                          },
+                          Definition: {
+                            category: 'Definition',
+                            raw: derived.Definition,
+                            display: spaceZhEn(derived.Definition),
+                          },
+                          'Incarnation Cross': {
+                            category: 'Incarnation Cross',
+                            raw: derived.CrossChinese || derived.CrossEnglish,
+                            display: spaceZhEn(derived.CrossChinese || derived.CrossEnglish),
+                          },
+                          Variables: {
+                            category: 'Variables',
+                            raw: '',
+                            display: '',
+                            multiValues: getVariablesRows(derived),
+                          },
+                          'Zen HD Mode': {
+                            category: 'Zen HD Mode',
+                            raw: derived.Mode,
+                            display: spaceZhEn(derived.Mode),
+                          },
+                          ...(planetaryCycle
+                            ? {
+                                星體週期: {
+                                  category: '星體週期',
+                                  raw: planetaryCycle.agentLabel,
+                                  display: planetaryCycle.display,
+                                  planetCardKey: planetaryCycle.planetKey,
+                                  planetCardTitle: `${planetaryCycle.agentLabel}（星體週期）`,
+                                },
+                              }
+                            : {}),
+                        };
+                        return propOrder.map((cat) => propMap[cat]).filter(Boolean);
+                      })().map((item) => {
+                        const hasLabelCard = Boolean(lookupHdLabelDictionary(item.category));
+                        const isPropDragOver = dragOverProp === item.category && draggingProp !== item.category;
+                        const labelDragProps = {
+                          draggable: true,
+                          onDragStart: (e: React.DragEvent) => {
+                            setDraggingProp(item.category);
+                            e.dataTransfer.effectAllowed = 'move';
+                            e.dataTransfer.setData('text/plain', item.category);
+                          },
+                          onDragEnd: () => {
+                            setDraggingProp(null);
+                            setDragOverProp(null);
+                          },
+                        };
+                        return (
+                          <li
+                            key={item.category}
+                            className={`wb-prop-item ${isPropDragOver ? 'wb-prop-item--dragover' : ''}`}
+                            onDragOver={(e) => {
+                              e.preventDefault();
+                              if (draggingProp && draggingProp !== item.category) {
+                                setDragOverProp(item.category);
+                              }
+                            }}
+                            onDrop={(e) => {
+                              e.preventDefault();
+                              const from = draggingProp || e.dataTransfer.getData('text/plain');
+                              if (from && (DEFAULT_PROP_ORDER as readonly string[]).includes(from)) {
+                                handleReorderProp(from, item.category);
+                              }
+                              setDraggingProp(null);
+                              setDragOverProp(null);
+                            }}
+                          >
+                            {hasLabelCard ? (
+                              <button
+                                type="button"
+                                className="wb-prop-label-btn wb-prop-label--drag"
+                                onClick={(e) => openLabelDictionaryCard(item.category, e.currentTarget)}
+                                title={`點擊檢視「${item.category}」概念說明／拖曳調整順序`}
+                                {...labelDragProps}
+                              >
+                                {item.category}
+                              </button>
+                            ) : (
+                              <span
+                                className="wb-prop-label--drag"
+                                title="拖曳標題可調整屬性順序"
+                                {...labelDragProps}
+                              >
+                                {item.category}
+                              </span>
+                            )}
+                            {item.multiValues ? (
+                              <div className="wb-prop-multi">
+                                {item.multiValues.map((mv) => (
+                                  <button
+                                    key={mv.raw}
+                                    type="button"
+                                    className="wb-prop-trigger"
+                                    onClick={(e) =>
+                                      openKnowledgeCard(
+                                        item.category,
+                                        mv.raw,
+                                        mv.display,
+                                        e.currentTarget
+                                      )
+                                    }
+                                    title={`點擊檢視「${mv.display}」Notion 資訊卡`}
+                                  >
+                                    <strong>{mv.display}</strong>
+                                  </button>
+                                ))}
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                className="wb-prop-trigger"
+                                onClick={(e) => {
+                                  if (item.planetCardKey) {
+                                    openFullscreenChartCard({
+                                      category: 'Planet',
+                                      value: `Personality::${item.planetCardKey}`,
+                                      displayValue: item.planetCardTitle || item.display,
+                                    });
+                                    return;
+                                  }
+                                  openKnowledgeCard(
+                                    item.category,
+                                    item.raw,
+                                    item.display,
+                                    e.currentTarget
+                                  );
+                                }}
+                                title={`點擊檢視「${item.category}」Notion 資訊卡`}
+                              >
+                                <strong>{item.display}</strong>
+                              </button>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                )}
+              </div>
             </div>
           )}
-
-          {/* 英文原名人類設計屬性摘要（點擊標題可拖曳排序並記憶；點擊值展開 2D 聚光霧化 Notion 資訊卡） */}
-          <ul className="confirm-summary__list wb-props-list">
-            {(() => {
-              const planetaryCycle = computeCurrentPlanetaryCycle(booking.birthInfo.birthDate);
-              const propMap: Record<
-                string,
-                {
-                  category: string;
-                  raw: string;
-                  display: string;
-                  planetCardKey?: string | null;
-                  planetCardTitle?: string;
-                  multiValues?: Array<{ raw: string; display: string }>;
-                }
-              > = {
-                Type: { category: 'Type', raw: derived.Type, display: spaceZhEn(derived.Type) },
-                Profile: {
-                  category: 'Profile',
-                  raw: derived.Profile,
-                  display: spaceZhEn(formatProfileDisplay(derived.Profile)),
-                },
-                Authority: {
-                  category: 'Authority',
-                  raw: derived.Authority,
-                  display: spaceZhEn(derived.Authority),
-                },
-                Definition: {
-                  category: 'Definition',
-                  raw: derived.Definition,
-                  display: spaceZhEn(derived.Definition),
-                },
-                'Incarnation Cross': {
-                  category: 'Incarnation Cross',
-                  raw: derived.CrossChinese || derived.CrossEnglish,
-                  display: spaceZhEn(derived.CrossChinese || derived.CrossEnglish),
-                },
-                Variables: {
-                  category: 'Variables',
-                  raw: '',
-                  display: '',
-                  multiValues: getVariablesRows(derived),
-                },
-                'Zen HD Mode': {
-                  category: 'Zen HD Mode',
-                  raw: derived.Mode,
-                  display: spaceZhEn(derived.Mode),
-                },
-                ...(planetaryCycle
-                  ? {
-                      星體週期: {
-                        category: '星體週期',
-                        raw: planetaryCycle.agentLabel,
-                        display: planetaryCycle.display,
-                        planetCardKey: planetaryCycle.planetKey,
-                        planetCardTitle: `${planetaryCycle.agentLabel}（星體週期）`,
-                      },
-                    }
-                  : {}),
-              };
-              return propOrder.map((cat) => propMap[cat]).filter(Boolean);
-            })().map((item) => {
-              const hasLabelCard = Boolean(lookupHdLabelDictionary(item.category));
-              const isPropDragOver = dragOverProp === item.category && draggingProp !== item.category;
-              const labelDragProps = {
-                draggable: true,
-                onDragStart: (e: React.DragEvent) => {
-                  setDraggingProp(item.category);
-                  e.dataTransfer.effectAllowed = 'move';
-                  e.dataTransfer.setData('text/plain', item.category);
-                },
-                onDragEnd: () => {
-                  setDraggingProp(null);
-                  setDragOverProp(null);
-                },
-              };
-              return (
-                <li
-                  key={item.category}
-                  className={`wb-prop-item ${isPropDragOver ? 'wb-prop-item--dragover' : ''}`}
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    if (draggingProp && draggingProp !== item.category) {
-                      setDragOverProp(item.category);
-                    }
-                  }}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    const from = draggingProp || e.dataTransfer.getData('text/plain');
-                    if (from && (DEFAULT_PROP_ORDER as readonly string[]).includes(from)) {
-                      handleReorderProp(from, item.category);
-                    }
-                    setDraggingProp(null);
-                    setDragOverProp(null);
-                  }}
-                >
-                  {hasLabelCard ? (
-                    <button
-                      type="button"
-                      className="wb-prop-label-btn wb-prop-label--drag"
-                      onClick={(e) => openLabelDictionaryCard(item.category, e.currentTarget)}
-                      title={`點擊檢視「${item.category}」概念說明／拖曳調整順序`}
-                      {...labelDragProps}
-                    >
-                      {item.category}
-                    </button>
-                  ) : (
-                    <span
-                      className="wb-prop-label--drag"
-                      title="拖曳標題可調整屬性順序"
-                      {...labelDragProps}
-                    >
-                      {item.category}
-                    </span>
-                  )}
-                {item.multiValues ? (
-                  <div className="wb-prop-multi">
-                    {item.multiValues.map((mv) => (
-                      <button
-                        key={mv.raw}
-                        type="button"
-                        className="wb-prop-trigger"
-                        onClick={(e) =>
-                          openKnowledgeCard(
-                            item.category,
-                            mv.raw,
-                            mv.display,
-                            e.currentTarget
-                          )
-                        }
-                        title={`點擊檢視「${mv.display}」Notion 資訊卡`}
-                      >
-                        <strong>{mv.display}</strong>
-                      </button>
-                    ))}
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    className="wb-prop-trigger"
-                    onClick={(e) => {
-                      if (item.planetCardKey) {
-                        openFullscreenChartCard({
-                          category: 'Planet',
-                          value: `Personality::${item.planetCardKey}`,
-                          displayValue: item.planetCardTitle || item.display,
-                        });
-                        return;
-                      }
-                      openKnowledgeCard(
-                        item.category,
-                        item.raw,
-                        item.display,
-                        e.currentTarget
-                      );
-                    }}
-                    title={`點擊檢視「${item.category}」Notion 資訊卡`}
-                  >
-                    <strong>{item.display}</strong>
-                  </button>
-                )}
-              </li>
-              );
-            })}
-          </ul>
 
           {activePopover && (
             <KnowledgeCardPopover

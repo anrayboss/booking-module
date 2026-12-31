@@ -611,7 +611,9 @@ export function BasicMandala2DChart({
           const [lx1, ly1] = polar(R_ZODIAC_INNER, startRad);
           const [lx2, ly2] = polar(R_GATE_INNER, startRad);
           const [tx, ty] = polar((R_ZODIAC_INNER + R_GATE_INNER) / 2, midRad);
-          const deg = (midRad * 180) / Math.PI + 90;
+          const rawDeg = (midRad * 180) / Math.PI + 90;
+          // 牡羊（i=2）至處女（i=7）位於下半圓，旋轉 180° 使符號與中文正向好讀
+          const deg = i >= 2 && i <= 7 ? rawDeg + 180 : rawDeg;
 
           return (
             <g
