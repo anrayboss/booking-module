@@ -3280,9 +3280,16 @@ body.wb-workbench-open .top-bar {
   background-color: var(--wb-comp-b-color, #7c3aed);
 }
 
-/* ── 合盤合併星體對照卡（紅設計｜星體圖示｜黑個性）與 390px 手機並排雙欄 RWD ── */
+/* ── 合盤合併星體對照卡（紅設計｜星體圖示｜黑個性）與桌面三欄／手機並排雙欄 RWD ── */
+.wb-bodygraph-grid--composite {
+  grid-template-columns: 112px minmax(0, 1fr) 112px;
+  gap: 6px;
+}
+
 .wb-planet-merged-col {
+  width: 100%;
   min-width: 0;
+  box-sizing: border-box;
   border: 1px solid rgba(255, 190, 120, 0.22);
   border-radius: 10px;
   padding: 6px 4px;
@@ -3306,10 +3313,12 @@ body.wb-workbench-open .top-bar {
 
 .wb-planet-merged-row {
   display: grid;
-  grid-template-columns: 1fr 18px 1fr;
+  grid-template-columns: minmax(0, 1fr) 18px minmax(0, 1fr);
   align-items: center;
   gap: 2px;
-  padding: 1.5px 2px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 1px 0;
   border-radius: 5px;
 }
 
@@ -3318,24 +3327,33 @@ body.wb-workbench-open .top-bar {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   line-height: 1.35;
-  padding: 1px 2px;
-  text-align: center;
+  padding: 1.5px 3px;
+  border-radius: 5px;
+  white-space: nowrap;
+  transition: box-shadow 0.14s ease, background-color 0.14s ease;
 }
 
 .wb-merged-val--design {
   color: var(--wb-design-color, #ffa946);
   text-align: right;
+  justify-self: end;
 }
 
 .wb-merged-val--personality {
   color: var(--wb-personality-color, #1e293b);
   text-align: left;
+  justify-self: start;
+}
+
+.wb-merged-val--hl {
+  background: rgba(255, 169, 70, 0.12);
 }
 
 .wb-merged-sym {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  width: 18px;
   opacity: 0.85;
 }
 
@@ -3366,9 +3384,12 @@ body.wb-workbench-open .top-bar {
   }
 }
 
-/* ── Agentation 標註微調：回歸盤通過 timetag 12px、星體欄垂直置中 ── */
-.wb-phaseb-bar .wb-phaseb-box .wb-phaseb-hits .wb-phaseb-meta {
-  font-size: 12px;
+/* ── Agentation 標註微調：回歸盤通過 timetag 整行 12px、星體欄垂直置中 ── */
+.wb-phaseb-bar .wb-phaseb-box .wb-phaseb-hits,
+.wb-phaseb-bar .wb-phaseb-box .wb-phaseb-hits .wb-phaseb-meta,
+.wb-phaseb-bar .wb-phaseb-box .wb-phaseb-hits .wb-phaseb-meta strong {
+  font-size: 12px !important;
+  line-height: 1.4;
 }
 
 .wb-stage .wb-bodygraph-grid > .wb-planet-col {

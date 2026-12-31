@@ -800,22 +800,19 @@ export function TeacherChartWorkbench({
           const isMutedNode = !showNodes && (k === 'North Node' || k === 'South Node');
           const dHl = highlightedPlanetGates.has(dAct.gate);
           const pHl = highlightedPlanetGates.has(pAct.gate);
-          const hlColor =
-            (dHl && highlightedPlanetGateColors?.[dAct.gate]) ||
-            (pHl && highlightedPlanetGateColors?.[pAct.gate]) ||
-            highlightedPlanetFallbackColor;
-          const isHl = dHl || pHl;
+          const dHlColor = highlightedPlanetGateColors?.[dAct.gate] || highlightedPlanetFallbackColor;
+          const pHlColor = highlightedPlanetGateColors?.[pAct.gate] || highlightedPlanetFallbackColor;
           return (
             <div
               key={`m-${personKey}-${k}`}
-              className={`wb-planet-merged-row ${isMutedNode ? 'wb-planet-row--muted' : ''} ${
-                isHl ? 'wb-planet-row--hl' : ''
-              }`}
-              style={isHl && hlColor ? { boxShadow: `inset 0 0 0 1.4px ${hlColor}` } : undefined}
+              className={`wb-planet-merged-row ${isMutedNode ? 'wb-planet-row--muted' : ''}`}
             >
               <button
                 type="button"
-                className="wb-merged-val wb-merged-val--design wb-planet-hit"
+                className={`wb-merged-val wb-merged-val--design wb-planet-hit ${
+                  dHl ? 'wb-merged-val--hl' : ''
+                }`}
+                style={dHl && dHlColor ? { boxShadow: `inset 0 0 0 1.5px ${dHlColor}` } : undefined}
                 {...makePlanetRowHandlers(dAct.gate, 'design', k)}
                 onClick={() => {
                   if (planetLongPressFiredRef.current) {
@@ -848,7 +845,10 @@ export function TeacherChartWorkbench({
               </button>
               <button
                 type="button"
-                className="wb-merged-val wb-merged-val--personality wb-planet-hit"
+                className={`wb-merged-val wb-merged-val--personality wb-planet-hit ${
+                  pHl ? 'wb-merged-val--hl' : ''
+                }`}
+                style={pHl && pHlColor ? { boxShadow: `inset 0 0 0 1.5px ${pHlColor}` } : undefined}
                 {...makePlanetRowHandlers(pAct.gate, 'personality', k)}
                 onClick={() => {
                   if (planetLongPressFiredRef.current) {
