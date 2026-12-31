@@ -191,8 +191,12 @@ export function BodyGraph2DChart({
       ? 'var(--wb-comp-center-color, #ffa946)'
       : 'var(--wb-design-color, #ffa946)';
     const undefCenterColor = '#fffaf5';
-    const circleDefColor = 'var(--wb-gate-circle-defined, #f9e0be)';
-    const circleUndefColor = 'var(--wb-gate-circle-undefined, #f2ba79)';
+    const circleDefColor = isComposite
+      ? 'var(--wb-comp-gate-circle-defined, #f9e0be)'
+      : 'var(--wb-gate-circle-defined, #f9e0be)';
+    const circleUndefColor = isComposite
+      ? 'var(--wb-comp-gate-circle-undefined, #f2ba79)'
+      : 'var(--wb-gate-circle-undefined, #f2ba79)';
 
     // 1. 重置九中心與 64 閘門
     Object.values(CENTER_ID_TO_SVG_ID).forEach((svgId) => {

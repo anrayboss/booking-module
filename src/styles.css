@@ -3248,11 +3248,13 @@ body.wb-workbench-open .top-bar {
 }
 
 
-/* ── 合盤人物色 CSS 變數（支援 Dev CSS 合盤配色盤即時覆寫） ── */
+/* ── 合盤人物色 CSS 變數（支援 Dev CSS 合盤配色盤即時覆寫；中心色與兩項閘門圈僅套用 A+B 合盤 view） ── */
 :root {
   --wb-comp-a-color: #0d9488;
   --wb-comp-b-color: #7c3aed;
   --wb-comp-center-color: #ffa946;
+  --wb-comp-gate-circle-undefined: #f2ba79;
+  --wb-comp-gate-circle-defined: #f9e0be;
   --wb-design-color: #ffa946;
   --wb-personality-color: #1e293b;
 }
@@ -3384,6 +3386,7 @@ body.wb-workbench-open .top-bar {
   display: flex;
   justify-content: center;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: 8px;
 }
@@ -3418,4 +3421,79 @@ body.wb-workbench-open .top-bar {
 
 .wb-stage .wb-bodygraph-grid > .wb-planet-col {
   align-self: center;
+}
+
+/* ── 老師正式端合盤配色盤（存裝置本機 localStorage） ── */
+.wb-comp-palette-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.wb-comp-palette-card {
+  width: min(100%, 340px);
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 190, 120, 0.28);
+  background: rgba(24, 15, 10, 0.9);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wb-comp-palette-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #fde68a;
+}
+
+.wb-comp-palette-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.wb-comp-palette-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wb-comp-palette-row {
+  display: grid;
+  grid-template-columns: 1fr 30px 76px;
+  align-items: center;
+  gap: 6px;
+}
+
+.wb-comp-palette-label {
+  font-size: 12px;
+  color: var(--ink);
+}
+
+.wb-comp-palette-picker {
+  width: 28px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid rgba(255, 190, 120, 0.3);
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.wb-comp-palette-hex {
+  width: 100%;
+  padding: 3px 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 190, 120, 0.28);
+  background: rgba(0, 0, 0, 0.28);
+  color: var(--ink);
+  font-size: 11.5px;
+  font-family: monospace;
+  box-sizing: border-box;
 }

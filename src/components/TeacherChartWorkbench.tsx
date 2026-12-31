@@ -48,6 +48,7 @@ import {
 import { pickRandomGlowColor } from '../utils/glowPalette';
 import { PLANET_GLYPH_PATHS, PlanetGlyphIcon } from './PlanetGlyph';
 import { UndoableTextarea } from './UndoableTextarea';
+import { CompositePaletteControl } from './CompositePalettePopover';
 import {
   GatePlanetContextItem,
   KnowledgeCardData,
@@ -783,13 +784,6 @@ export function TeacherChartWorkbench({
       gatesB: new Set(secondaryDerived.activeGates),
     };
   }, [isOverlayView, ephem, secondaryEphem, derived, secondaryDerived, booking.nickname, secondaryLabel]);
-
-  const singleAnchorColor =
-    chartMode !== 'natal' && !isOverlayView
-      ? overlaySlice === 'secondary'
-        ? 'var(--wb-comp-b-color, #7c3aed)'
-        : 'var(--wb-comp-a-color, #0d9488)'
-      : undefined;
 
   const renderMergedPersonCol = (
     personKey: 'a' | 'b',
@@ -1654,13 +1648,6 @@ export function TeacherChartWorkbench({
                     }
                     title="點擊檢視「無意識/設計」說明卡片"
                   >
-                    {singleAnchorColor && (
-                      <span
-                        className="wb-comp-dot"
-                        style={{ backgroundColor: singleAnchorColor }}
-                        aria-hidden="true"
-                      />
-                    )}
                     {leftColTitle}
                   </button>
                   {[
@@ -1873,25 +1860,30 @@ export function TeacherChartWorkbench({
             </div>
           </div>
 
-          {/* 合盤曼陀羅白框底下一行：以「顯示人體圖」「顯示全星體」兩顆切換鈕取代下方星體列表 */}
-          {tab === 'mandala' && isOverlayView && (
+          {/* 合盤模式白框底下一行：曼陀羅顯示人體圖／全星體切換 ＋ 老師本機合盤配色盤 */}
+          {isOverlayView && (
             <div className="wb-mandala-mode-bar">
-              <button
-                type="button"
-                className={`wb-layer-chip ${mandalaDisplayMode === 'bodygraph' ? 'wb-layer-chip--active' : ''}`}
-                onClick={() => setMandalaDisplayMode('bodygraph')}
-                title="顯示中央人體圖，單閘門超過 4 顆星體時折疊為最外 1 顆＋黑色 ..."
-              >
-                顯示人體圖
-              </button>
-              <button
-                type="button"
-                className={`wb-layer-chip ${mandalaDisplayMode === 'allPlanets' ? 'wb-layer-chip--active' : ''}`}
-                onClick={() => setMandalaDisplayMode('allPlanets')}
-                title="隱藏中央人體圖與白色漸層圈，完整展開所有星體"
-              >
-                顯示全星體
-              </button>
+              {tab === 'mandala' && (
+                <>
+                  <button
+                    type="button"
+                    className={`wb-layer-chip ${mandalaDisplayMode === 'bodygraph' ? 'wb-layer-chip--active' : ''}`}
+                    onClick={() => setMandalaDisplayMode('bodygraph')}
+                    title="顯示中央人體圖，單閘門超過 4 顆星體時折疊為最外 1 顆＋黑色 ..."
+                  >
+                    顯示人體圖
+                  </button>
+                  <button
+                    type="button"
+                    className={`wb-layer-chip ${mandalaDisplayMode === 'allPlanets' ? 'wb-layer-chip--active' : ''}`}
+                    onClick={() => setMandalaDisplayMode('allPlanets')}
+                    title="隱藏中央人體圖與白色漸層圈，完整展開所有星體"
+                  >
+                    顯示全星體
+                  </button>
+                </>
+              )}
+              <CompositePaletteControl />
             </div>
           )}
 

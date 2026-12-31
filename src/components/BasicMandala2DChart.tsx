@@ -521,10 +521,10 @@ export function BasicMandala2DChart({
           })}
         </defs>
 
-        {/* 暖白紙底圓 */}
-        <circle cx={CX} cy={CY} r={R_LINE_BAND_INNER} fill="#fffaf5" />
+        {/* 暖白紙底圓（合盤模式延伸至象限環外緣，使象限與閘門環皆為純 #fffaf5 底） */}
+        <circle cx={CX} cy={CY} r={isComposite ? R_QUAD_OUTER : R_LINE_BAND_INNER} fill="#fffaf5" />
 
-        {/* 1. 有星體的閘門放射狀填色（單人維持原淡暖橘；合盤依人物 A／B 色著色，共有閘門採左右分半扇形、不用斜紋） */}
+        {/* 1. 有星體的閘門放射狀填色（單人維持原淡暖橘至 6 爻內緣；合盤依人物 A／B 色延伸填色至象限環外緣，共有閘門左右分半扇形、不用斜紋） */}
         {MANDALA_GATES.map((gate) => {
           if (!activeGateSet.has(gate.gate)) return null;
           const a0 = gate.angleRad - SECTOR_RAD / 2;
@@ -536,15 +536,15 @@ export function BasicMandala2DChart({
               const aMid = gate.angleRad;
               return (
                 <g key={`gb-${gate.gate}`}>
-                  <path d={describeArcWedge(0, R_LINE_BAND_INNER, a0, aMid)} fill={compAColor} fillOpacity={0.2} />
-                  <path d={describeArcWedge(0, R_LINE_BAND_INNER, aMid, a1)} fill={compBColor} fillOpacity={0.2} />
+                  <path d={describeArcWedge(0, R_QUAD_OUTER, a0, aMid)} fill={compAColor} fillOpacity={0.2} />
+                  <path d={describeArcWedge(0, R_QUAD_OUTER, aMid, a1)} fill={compBColor} fillOpacity={0.2} />
                 </g>
               );
             }
             return (
               <path
                 key={`gb-${gate.gate}`}
-                d={describeArcWedge(0, R_LINE_BAND_INNER, a0, a1)}
+                d={describeArcWedge(0, R_QUAD_OUTER, a0, a1)}
                 fill={hasA ? compAColor : compBColor}
                 fillOpacity={0.18}
               />
@@ -789,14 +789,14 @@ export function BasicMandala2DChart({
             >
               <path
                 d={describeArcWedge(R_QUAD_INNER, R_QUAD_OUTER, startRad, endRad)}
-                fill={qm.fill}
+                fill={isComposite ? 'transparent' : qm.fill}
               />
               <line x1={lx1} y1={ly1} x2={lx2} y2={ly2} stroke={strokeColor} strokeWidth={1.35} />
               <text
                 fontSize="14"
                 fontWeight={700}
                 letterSpacing="0.1em"
-                fill={qm.textColor}
+                fill={isComposite ? strokeColor : qm.textColor}
                 dominantBaseline="central"
               >
                 <textPath href={`#wb-quad-arc-${qm.id}`} startOffset="50%" textAnchor="middle">
@@ -1002,7 +1002,7 @@ export function BasicMandala2DChart({
                   dominantBaseline="middle"
                   fontSize={isActive ? '16' : '14'}
                   fontWeight={isActive ? 800 : 600}
-                  fill={QUAD_NUM_COLOR[gate.quadrant]}
+                  fill={isComposite ? strokeColor : QUAD_NUM_COLOR[gate.quadrant]}
                 >
                   {gate.gate}
                 </text>
