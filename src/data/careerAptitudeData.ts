@@ -106,10 +106,20 @@ export interface CareerAptitudeRow {
  */
 export function computeCareerAptitude(
   design: Record<CelestialBodyKey, PlanetaryActivation>,
-  personality: Record<CelestialBodyKey, PlanetaryActivation>
+  personality: Record<CelestialBodyKey, PlanetaryActivation>,
+  options?: { includeNodes?: boolean; includeChiron?: boolean }
 ): CareerAptitudeRow[] {
+  const includeNodes = options?.includeNodes ?? true;
+  const includeChiron = options?.includeChiron ?? false;
+  const activeBodies: CelestialBodyKey[] = PLANET_ORDER_CORE.filter(
+    (b) => includeNodes || (b !== 'North Node' && b !== 'South Node')
+  );
+  if (includeChiron && design.Chiron && personality.Chiron) {
+    activeBodies.push('Chiron');
+  }
+
   const gateCounts = new Map<number, number>();
-  for (const body of PLANET_ORDER_CORE) {
+  for (const body of activeBodies) {
     const dg = design[body]?.gate;
     if (dg) gateCounts.set(dg, (gateCounts.get(dg) || 0) + 1);
     const pg = personality[body]?.gate;

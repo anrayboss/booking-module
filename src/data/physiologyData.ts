@@ -188,10 +188,20 @@ export interface HealthVulnerabilityAnalysis {
  * 並統計各人體系統出現次數由多到少排序，產出前三多摘要（XX系統(N) > XX系統(N) > XX系統(N)）。
  */
 export function computeHealthVulnerabilities(
-  designPlanets: Record<CelestialBodyKey, PlanetaryActivation>
+  designPlanets: Record<CelestialBodyKey, PlanetaryActivation>,
+  options?: { includeNodes?: boolean; includeChiron?: boolean }
 ): HealthVulnerabilityAnalysis {
+  const includeNodes = options?.includeNodes ?? true;
+  const includeChiron = options?.includeChiron ?? false;
+  const activeBodies: CelestialBodyKey[] = PLANET_ORDER_CORE.filter(
+    (b) => includeNodes || (b !== 'North Node' && b !== 'South Node')
+  );
+  if (includeChiron && designPlanets.Chiron) {
+    activeBodies.push('Chiron');
+  }
+
   const counts = new Map<BodySystemId, number>();
-  const rows: HealthVulnerabilityRow[] = PLANET_ORDER_CORE.map((body, idx) => {
+  const rows: HealthVulnerabilityRow[] = activeBodies.map((body, idx) => {
     const act = designPlanets[body];
     const gate = act.gate;
     const systems = GATE_TO_SYSTEMS[gate] || [];

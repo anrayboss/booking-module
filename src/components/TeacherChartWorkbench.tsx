@@ -826,13 +826,19 @@ export function TeacherChartWorkbench({
 
   const healthAnalysis = useMemo(() => {
     if (!displayEphem) return null;
-    return computeHealthVulnerabilities(displayEphem.design);
-  }, [displayEphem]);
+    return computeHealthVulnerabilities(displayEphem.design, {
+      includeNodes: showNodes,
+      includeChiron: showChiron,
+    });
+  }, [displayEphem, showNodes, showChiron]);
 
   const careerAnalysis = useMemo(() => {
     if (!displayEphem) return [];
-    return computeCareerAptitude(displayEphem.design, displayEphem.personality);
-  }, [displayEphem]);
+    return computeCareerAptitude(displayEphem.design, displayEphem.personality, {
+      includeNodes: showNodes,
+      includeChiron: showChiron,
+    });
+  }, [displayEphem, showNodes, showChiron]);
 
   const leftColPlanets = isOverlayView ? ephem?.personality : displayEphem?.design;
   const rightColPlanets = isOverlayView ? secondaryEphem?.personality : displayEphem?.personality;
