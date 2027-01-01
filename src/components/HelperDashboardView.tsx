@@ -7,7 +7,7 @@ import {
   SERVICE_CATALOG,
   TEACHERS,
 } from '../types/booking';
-import { setAttendance } from '../services/bookingStore';
+import { setAttendance, updateBooking } from '../services/bookingStore';
 
 type HelperFilter = 'recent2h' | 'all';
 
@@ -50,6 +50,26 @@ export function HelperDashboardView({
       await onChanged();
     } catch (err) {
       setErrMsg(err instanceof Error ? err.message : '更新報到失敗');
+    }
+  };
+
+  const handleCashPaid = async (b: BookingRecord, checked: boolean) => {
+    setErrMsg('');
+    try {
+      await updateBooking(b.id, { cashPaid: checked });
+      await onChanged();
+    } catch (err) {
+      setErrMsg(err instanceof Error ? err.message : '更新付現狀態失敗');
+    }
+  };
+
+  const handleVoucher = async (b: BookingRecord, checked: boolean) => {
+    setErrMsg('');
+    try {
+      await updateBooking(b.id, { voucherDiscount: checked ? 100 : 0 });
+      await onChanged();
+    } catch (err) {
+      setErrMsg(err instanceof Error ? err.message : '更新實體折抵券狀態失敗');
     }
   };
 
@@ -123,16 +143,38 @@ export function HelperDashboardView({
                 </div>
               )}
 
-              {/* 工讀生：僅顯示預約服務與付款方式（付現欄不帶 checkbox，不經手收款） */}
+              {/* 工讀生：顯示預約服務、付款狀態（隨付現 checkbox 連動：待付款／已付款）與收銀／折抵券勾選 */}
               <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 6 }}>
                 <span>{SERVICE_CATALOG[b.serviceType].label}</span>
                 <span className={`badge ${b.onlinePaid || b.cashPaid ? 'badge--ok' : 'badge--warn'}`}>
                   {b.paymentMethod === 'online'
                     ? '已線上付款'
                     : b.cashPaid
-                      ? '※ 付現（✔）'
-                      : '※ 付現（請引導向老師付款）'}
+                      ? '已付款'
+                      : '待付款'}
                 </span>
+              </div>
+
+              <div className="pay-panel">
+                {b.paymentMethod === 'cash' && (
+                  <label className="checkbox-row">
+                    <input
+                      type="checkbox"
+                      checked={b.cashPaid}
+                      onChange={(e) => handleCashPaid(b, e.target.checked)}
+                    />
+                    <span>付現（現場收到 NT${b.basePrice} 後打勾）</span>
+                  </label>
+                )}
+
+                <label className="checkbox-row">
+                  <input
+                    type="checkbox"
+                    checked={b.voucherDiscount > 0}
+                    onChange={(e) => handleVoucher(b, e.target.checked)}
+                  />
+                  <span>實體折抵券（收券，並現場退一百塊給線上付款者）</span>
+                </label>
               </div>
 
               <div className="seg-row" style={{ marginTop: 8 }}>

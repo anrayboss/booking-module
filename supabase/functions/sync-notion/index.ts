@@ -7,7 +7,7 @@
  * 稱呼(title) / Email(email) / Phone(phone_number) / 預約老師(rich_text) /
  * 預約時段(rich_text) / 預約服務(rich_text) / 收費(number, 僅計實收金額) /
  * 付款方式(select: 線上付款|付現) / 出生時間(date) / 出生城市(rich_text) /
- * 報到？(checkbox) / 報到？(代)(checkbox) / 想問的問題(rich_text)
+ * 報到(checkbox) / 報到(代)(checkbox) / 付現(checkbox) / 用券(checkbox) / 想問的問題(rich_text)
  *
  * 部署指令：npx supabase functions deploy sync-notion --no-verify-jwt
  */
@@ -29,14 +29,24 @@ function calcCollectedNtd(b: Record<string, unknown>): number {
   return Math.max(0, base + overtime - voucher);
 }
 
+function resolveServiceLabel(serviceType: unknown): string {
+  switch (serviceType) {
+    case 'annual_transit':
+      return '流年';
+    case 'composite':
+      return '合盤';
+    case 'ear_rental':
+      return '耳朵出租';
+    case 'test_zero':
+      return '流程測試（0元）';
+    default:
+      return '人類圖解讀';
+  }
+}
+
 function buildNotionProperties(b: Record<string, unknown>) {
   const teacherName = b.teacher_id === 'mendy' ? 'Mendy' : 'Victor';
-  const serviceName =
-    b.service_type === 'ear_rental'
-      ? '耳朵出租'
-      : b.service_type === 'test_zero'
-        ? '流程測試（0元）'
-        : '人類設計解讀';
+  const serviceName = resolveServiceLabel(b.service_type);
   const slotText = `${b.event_date} ${b.start_label}–${b.end_label}${b.overtime_added ? ' (+15m)' : ''}`;
   const collected = calcCollectedNtd(b);
 
@@ -44,9 +54,6 @@ function buildNotionProperties(b: Record<string, unknown>) {
   if (b.question) notes.push(String(b.question));
   if (b.is_proxy && b.proxy_name) {
     notes.push(`【代報名】${b.proxy_name} / ${b.proxy_phone ?? ''} / ${b.proxy_email ?? ''}`);
-  }
-  if (b.voucher_discount) {
-    notes.push(`【實體折抵券】現場退現金 NT$${b.voucher_discount}`);
   }
   if (b.refund_pending) {
     notes.push('【待退款】已線上付款，待市集後統一退款');
@@ -63,8 +70,10 @@ function buildNotionProperties(b: Record<string, unknown>) {
     出生城市: {
       rich_text: b.birth_city ? [{ text: { content: String(b.birth_city) } }] : [],
     },
-    '報到？': { checkbox: isPresent },
-    '報到？(代)': { checkbox: Boolean(b.is_proxy && isPresent) },
+    報到: { checkbox: isPresent },
+    '報到(代)': { checkbox: Boolean(b.is_proxy && isPresent) },
+    付現: { checkbox: Boolean(b.cash_paid) },
+    用券: { checkbox: Number(b.voucher_discount ?? 0) > 0 },
     想問的問題: { rich_text: [{ text: { content: notes.join('\n').slice(0, 1900) } }] },
   };
 
@@ -106,7 +115,7 @@ async function syncContactToResendAudience(
 
   const isMendy = b.teacher_id === 'mendy';
   const teacherName = isMendy ? 'Mendy' : 'Victor';
-  const serviceName = b.service_type === 'ear_rental' ? '耳朵出租' : '人類設計解讀';
+  const serviceName = resolveServiceLabel(b.service_type);
 
   try {
     let audienceId =
@@ -201,12 +210,7 @@ async function sendConfirmationEmailIfNeeded(
   if (recipients.size === 0) return false;
 
   const teacherName = b.teacher_id === 'mendy' ? 'Mendy' : 'Victor';
-  const serviceName =
-    b.service_type === 'ear_rental'
-      ? '耳朵出租'
-      : b.service_type === 'test_zero'
-        ? '流程測試（0元）'
-        : '人類設計解讀';
+  const serviceName = resolveServiceLabel(b.service_type);
   const payText =
     b.payment_method === 'online'
       ? Number(b.base_price ?? 0) <= 0

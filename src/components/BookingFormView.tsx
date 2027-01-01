@@ -151,6 +151,8 @@ export function BookingFormView({
   const selectedSlot = selectedSlotId ? SLOT_BY_ID[selectedSlotId] : null;
   const dateLabel = date ? EVENT_DATES.find((d) => d.date === date)?.label ?? date : '';
   const selectedService = serviceType ? SERVICE_CATALOG[serviceType] : null;
+  const requiresBirthInfo =
+    serviceType === 'reading' || serviceType === 'annual_transit' || serviceType === 'composite';
 
   const toggleStep = (step: FormStep) => {
     setActiveStep((prev) => {
@@ -195,8 +197,8 @@ export function BookingFormView({
       goToStep(4);
       return;
     }
-    if (serviceType === 'reading' && (!birthDate || !birthTime || !birthCity.trim())) {
-      setErrorMsg('人類設計解讀請在「4. 個人與出生資料」完整填寫出生日期、時間與城市');
+    if (requiresBirthInfo && (!birthDate || !birthTime || !birthCity.trim())) {
+      setErrorMsg(`${selectedService?.label || '人類圖服務'}請在「4. 個人與出生資料」完整填寫出生日期、時間與城市`);
       goToStep(4);
       return;
     }
@@ -601,8 +603,8 @@ export function BookingFormView({
           <div className="accordion-body stack-gap">
             {(
               (new URLSearchParams(window.location.search).get('test') === '1'
-                ? ['reading', 'ear_rental', 'test_zero']
-                : ['reading', 'ear_rental']) as ServiceType[]
+                ? ['reading', 'annual_transit', 'composite', 'test_zero']
+                : ['reading', 'annual_transit', 'composite']) as ServiceType[]
             ).map((st) => {
               const item = SERVICE_CATALOG[st];
               return (
@@ -698,34 +700,34 @@ export function BookingFormView({
 
             <div className="field-grid field-grid--3" style={{ marginTop: 10 }}>
               <label className="field" htmlFor="bk-birth-date">
-                <span>西元出生日期{serviceType === 'reading' ? ' *' : ''}</span>
+                <span>西元出生日期{requiresBirthInfo ? ' *' : ''}</span>
                 <input
                   id="bk-birth-date"
                   name="birthDate"
                   type="date"
-                  required={serviceType === 'reading'}
+                  required={requiresBirthInfo}
                   value={birthDate}
                   onChange={(e) => setBirthDate(e.target.value)}
                 />
               </label>
               <label className="field" htmlFor="bk-birth-time">
-                <span>出生時間{serviceType === 'reading' ? ' *' : ''}</span>
+                <span>出生時間{requiresBirthInfo ? ' *' : ''}</span>
                 <input
                   id="bk-birth-time"
                   name="birthTime"
                   type="time"
-                  required={serviceType === 'reading'}
+                  required={requiresBirthInfo}
                   value={birthTime}
                   onChange={(e) => setBirthTime(e.target.value)}
                 />
               </label>
               <label className="field" htmlFor="bk-birth-city">
-                <span>出生城市{serviceType === 'reading' ? ' *' : ''}</span>
+                <span>出生城市{requiresBirthInfo ? ' *' : ''}</span>
                 <input
                   id="bk-birth-city"
                   name="birthCity"
                   type="text"
-                  required={serviceType === 'reading'}
+                  required={requiresBirthInfo}
                   placeholder="例如：台北"
                   value={birthCity}
                   onChange={(e) => setBirthCity(e.target.value)}

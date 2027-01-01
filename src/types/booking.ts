@@ -1,6 +1,6 @@
 export type TeacherId = 'victor' | 'mendy';
 export type EventDate = '2027-01-02' | '2027-01-03';
-export type ServiceType = 'reading' | 'ear_rental' | 'test_zero';
+export type ServiceType = 'reading' | 'annual_transit' | 'composite' | 'ear_rental' | 'test_zero';
 export type PaymentMethod = 'online' | 'cash';
 export type AttendanceStatus = 'pending' | 'present' | 'absent';
 export type BookingStatus = 'pending_payment' | 'confirmed' | 'cancelled';
@@ -86,10 +86,24 @@ export const SERVICE_CATALOG: Record<
   { label: string; price: number; durationMin: number; subtitle: string; allowOvertime: boolean }
 > = {
   reading: {
-    label: '人類設計解讀',
+    label: '人類圖解讀',
     price: 600,
     durationMin: 15,
     subtitle: '請先選擇老師以查看對應的解讀風格介紹',
+    allowOvertime: false,
+  },
+  annual_transit: {
+    label: '流年',
+    price: 600,
+    durationMin: 15,
+    subtitle: '透過太陽回歸與當年流年能量，看見未來一年的舞台主題、機會與關鍵功課',
+    allowOvertime: false,
+  },
+  composite: {
+    label: '合盤',
+    price: 800,
+    durationMin: 15,
+    subtitle: '解析兩人之間的火花、友誼、主導與妥協互動模式（可在下方備註填入對象出生資料）',
     allowOvertime: false,
   },
   ear_rental: {

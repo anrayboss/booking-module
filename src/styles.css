@@ -3562,9 +3562,3 @@ body.wb-workbench-open .top-bar {
   opacity: 0.72;
   flex: 0 0 auto;
 }
-
-/* 知識卡片內僅允許垂直捲動閱讀，禁止卡片內雙指放大（關閉後自動恢復圖表雙指縮放） */
-.wb-spotlight-backdrop,
-.wb-spotlight-card {
-  touch-action: pan-y;
-}

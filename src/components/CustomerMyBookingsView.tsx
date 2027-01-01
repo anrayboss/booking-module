@@ -241,27 +241,27 @@ export function CustomerMyBookingsView({
 
   return (
     <section className="stack-gap">
-      <div className="card card--compact row-between">
-        <div>
+      <div className="card card--compact">
+        <div className="row-between" style={{ marginBottom: 6 }}>
           <small className="muted">已驗證帳號</small>
-          <div>
-            <strong>{verifiedEmail}</strong>
-          </div>
+          <button
+            type="button"
+            className="btn btn--ghost btn--sm"
+            onClick={() => {
+              if (IS_SUPABASE_CONFIGURED && supabase) {
+                void supabase.auth.signOut();
+              }
+              setVerifiedEmail(null);
+              setOtpSent(false);
+              setOtpInput('');
+            }}
+          >
+            切換帳號
+          </button>
         </div>
-        <button
-          type="button"
-          className="btn btn--ghost btn--sm"
-          onClick={() => {
-            if (IS_SUPABASE_CONFIGURED && supabase) {
-              void supabase.auth.signOut();
-            }
-            setVerifiedEmail(null);
-            setOtpSent(false);
-            setOtpInput('');
-          }}
-        >
-          切換帳號
-        </button>
+        <div style={{ wordBreak: 'break-all' }}>
+          <strong>{verifiedEmail}</strong>
+        </div>
       </div>
 
       {saveMsg && <div className="badge badge--ok">{saveMsg}</div>}

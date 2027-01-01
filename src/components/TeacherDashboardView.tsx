@@ -311,9 +311,17 @@ export function TeacherDashboardView({
                 <div className="alert-warn">已線上付款但缺席，已標記為「市集後退款」</div>
               )}
 
-              {/* 出生資料 */}
+              {/* 出生資料與付款方式 */}
               <div className="info-box">
                 <div>
+                  <small className="muted">付款方式</small>
+                  <div>
+                    {b.paymentMethod === 'online'
+                      ? `線上付款（NT$${b.basePrice}）`
+                      : `付現（NT$${b.basePrice}）`}
+                  </div>
+                </div>
+                <div style={{ marginTop: 6 }}>
                   <small className="muted">出生資料</small>
                   <div>
                     {b.birthInfo.birthDate || '未填'} {b.birthInfo.birthTime || ''} ·{' '}
@@ -349,7 +357,7 @@ export function TeacherDashboardView({
                     checked={b.voucherDiscount > 0}
                     onChange={(e) => handleVoucher(b, e.target.checked)}
                   />
-                  <span>實體折抵券（收券並現場退還 NT$100 現金）</span>
+                  <span>實體折抵券（收券，並現場退一百塊給線上付款者）</span>
                 </label>
 
                 {/* 一鍵跑圖（置中；點擊後於按鈕正下方直接往下展開內嵌 2D 工作臺） */}

@@ -76,10 +76,14 @@ Deno.serve(async (req) => {
       Timestamp: String(Math.floor(Date.now() / 1000)),
       ProdDesc:
         booking.service_type === 'reading'
-          ? '人類設計解讀 15min'
-          : booking.service_type === 'ear_rental'
-            ? '耳朵出租 15min'
-            : '流程測試 15min',
+          ? '人類圖解讀 15min'
+          : booking.service_type === 'annual_transit'
+            ? '流年 15min'
+            : booking.service_type === 'composite'
+              ? '合盤 15min'
+              : booking.service_type === 'ear_rental'
+                ? '耳朵出租 15min'
+                : '流程測試 15min',
       UsrMail: booking.email,
       ReturnURL: `${appUrl}/?payuni_return=${booking.id}`,
       NotifyURL: `${fnBaseUrl}/payuni-notify`,
