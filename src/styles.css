@@ -3562,3 +3562,101 @@ body.wb-workbench-open .top-bar {
   opacity: 0.72;
   flex: 0 0 auto;
 }
+
+/* ── 健康弱點分析表（齒輪第四手風琴） ── */
+.wb-health-top3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 10px;
+}
+
+.wb-health-top3-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.wb-health-gt {
+  font-size: 12px;
+  font-weight: 700;
+  color: rgba(255, 190, 120, 0.72);
+}
+
+.wb-health-top3-chip {
+  font-weight: 700;
+}
+
+.wb-health-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.wb-health-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.wb-health-table th,
+.wb-health-table td {
+  padding: 5px 6px;
+  border-bottom: 1px solid rgba(255, 190, 120, 0.14);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.wb-health-table th {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.wb-health-table tbody tr:hover {
+  background: rgba(255, 169, 70, 0.08);
+}
+
+.wb-health-idx {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  width: 32px;
+}
+
+.wb-health-side-red {
+  display: inline-block;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(220, 38, 38, 0.2);
+  color: #fca5a5;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.wb-health-planet {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.wb-health-gate-btn {
+  border: none;
+  background: transparent;
+  color: #fdba74;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  padding: 1px 4px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.wb-health-gate-btn:hover {
+  background: rgba(255, 169, 70, 0.16);
+}
+
+.wb-health-phys {
+  color: var(--ink);
+}

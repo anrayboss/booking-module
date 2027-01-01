@@ -39,6 +39,10 @@ import {
 } from '../utils/dayScanner24h';
 import { CODON_RINGS, GATE_BY_NUMBER } from '../data/mandalaData';
 import {
+  BODY_SYSTEM_GROUPS,
+  computeHealthVulnerabilities,
+} from '../data/physiologyData';
+import {
   getLayerPresetHighlight,
   LAYER_PRESETS,
   LayerPresetCategory,
@@ -77,6 +81,7 @@ type LayerGroupKey =
   | 'channelType'
   | 'gateTheme'
   | 'gkSiddhi'
+  | 'physiology'
   | 'aminoCodon';
 const DEFAULT_LAYER_GROUP_ORDER: LayerGroupKey[] = [
   'view',
@@ -86,12 +91,13 @@ const DEFAULT_LAYER_GROUP_ORDER: LayerGroupKey[] = [
   'channelType',
   'gateTheme',
   'gkSiddhi',
+  'physiology',
   'aminoCodon',
 ];
 const LAYER_GROUP_ORDER_STORAGE_KEY = 'hd_wb_layer_group_order_v3';
 
-type AccordionKey = 'timeline' | 'methods' | 'props';
-const DEFAULT_ACC_ORDER: AccordionKey[] = ['timeline', 'methods', 'props'];
+type AccordionKey = 'timeline' | 'methods' | 'props' | 'health';
+const DEFAULT_ACC_ORDER: AccordionKey[] = ['timeline', 'methods', 'props', 'health'];
 const ACC_ORDER_STORAGE_KEY = 'hd_wb_acc_order_v1';
 
 function loadAccOrder(): AccordionKey[] {
@@ -234,7 +240,18 @@ function loadLayerGroupOrder(): LayerGroupKey[] {
       DEFAULT_LAYER_GROUP_ORDER.includes(k as LayerGroupKey)
     );
     const missing = DEFAULT_LAYER_GROUP_ORDER.filter((k) => !valid.includes(k));
-    return [...valid, ...missing];
+    const merged = [...valid];
+    for (const m of missing) {
+      if (m === 'physiology') {
+        const aminoIdx = merged.indexOf('aminoCodon');
+        if (aminoIdx !== -1) {
+          merged.splice(aminoIdx, 0, m);
+          continue;
+        }
+      }
+      merged.push(m);
+    }
+    return merged;
   } catch {
     return DEFAULT_LAYER_GROUP_ORDER;
   }
@@ -366,6 +383,7 @@ export function TeacherChartWorkbench({
   const [timelineAccOpen, setTimelineAccOpen] = useState(false);
   const [methodsAccOpen, setMethodsAccOpen] = useState(false);
   const [propsAccOpen, setPropsAccOpen] = useState(false);
+  const [healthAccOpen, setHealthAccOpen] = useState(false);
   const [accOrder, setAccOrder] = useState<AccordionKey[]>(loadAccOrder);
   const [draggingAcc, setDraggingAcc] = useState<AccordionKey | null>(null);
   const [dragOverAcc, setDragOverAcc] = useState<AccordionKey | null>(null);
@@ -386,9 +404,12 @@ export function TeacherChartWorkbench({
     });
   };
   const [aminoCodonMode, setAminoCodonMode] = useState<'amino' | 'codon'>('amino');
-  const [aminoCodonCollapsed, setAminoCodonCollapsed] = useState(false);
+  const [aminoCodonCollapsed, setAminoCodonCollapsed] = useState(true);
   const aminoLongPressTimerRef = useRef<number | null>(null);
   const aminoLongPressFiredRef = useRef(false);
+  const [physiologyCollapsed, setPhysiologyCollapsed] = useState(true);
+  const physLongPressTimerRef = useRef<number | null>(null);
+  const physLongPressFiredRef = useRef(false);
 
   const initialMinutes = useMemo(
     () => parseHHMMToMinutes(booking.birthInfo.birthTime || '12:00'),
@@ -783,6 +804,11 @@ export function TeacherChartWorkbench({
     }
     return ephem;
   }, [ephem, chartMode, overlaySlice, secondaryEphem]);
+
+  const healthAnalysis = useMemo(() => {
+    if (!displayEphem) return null;
+    return computeHealthVulnerabilities(displayEphem.design);
+  }, [displayEphem]);
 
   const leftColPlanets = isOverlayView ? ephem?.personality : displayEphem?.design;
   const rightColPlanets = isOverlayView ? secondaryEphem?.personality : displayEphem?.personality;
@@ -2247,6 +2273,109 @@ export function TeacherChartWorkbench({
                         );
                       }
 
+                      if (groupKey === 'physiology') {
+                        return (
+                          <div
+                            key={groupKey}
+                            className={`wb-layer-group ${isDragOver ? 'wb-layer-group--dragover' : ''}`}
+                            {...rowDropProps}
+                          >
+                            <button
+                              type="button"
+                              className="wb-layer-group__label wb-layer-group__label--drag wb-layer-group__label--toggle"
+                              title="點擊或長按可展開／收合全部人體系統；拖曳可調整圖層順序"
+                              {...dragProps}
+                              onDragStart={(e) => {
+                                if (physLongPressTimerRef.current !== null) {
+                                  window.clearTimeout(physLongPressTimerRef.current);
+                                  physLongPressTimerRef.current = null;
+                                }
+                                dragProps.onDragStart(e);
+                              }}
+                              onPointerDown={() => {
+                                physLongPressFiredRef.current = false;
+                                if (physLongPressTimerRef.current !== null) {
+                                  window.clearTimeout(physLongPressTimerRef.current);
+                                }
+                                physLongPressTimerRef.current = window.setTimeout(() => {
+                                  physLongPressFiredRef.current = true;
+                                  physLongPressTimerRef.current = null;
+                                  setPhysiologyCollapsed((v) => !v);
+                                }, 380);
+                              }}
+                              onPointerUp={() => {
+                                if (physLongPressTimerRef.current !== null) {
+                                  window.clearTimeout(physLongPressTimerRef.current);
+                                  physLongPressTimerRef.current = null;
+                                }
+                              }}
+                              onPointerLeave={() => {
+                                if (physLongPressTimerRef.current !== null) {
+                                  window.clearTimeout(physLongPressTimerRef.current);
+                                  physLongPressTimerRef.current = null;
+                                }
+                              }}
+                              onContextMenu={(e) => e.preventDefault()}
+                              onClick={() => {
+                                if (physLongPressFiredRef.current) {
+                                  physLongPressFiredRef.current = false;
+                                  return;
+                                }
+                                setPhysiologyCollapsed((v) => !v);
+                              }}
+                            >
+                              生理對應
+                            </button>
+                            <div className="wb-layer-chips">
+                              {(physiologyCollapsed ? BODY_SYSTEM_GROUPS.slice(0, 2) : BODY_SYSTEM_GROUPS).map((sys) => {
+                                const chipKey = `phys:${sys.id}`;
+                                const isOn = activeAminoCodon?.key === chipKey;
+                                return (
+                                  <button
+                                    key={sys.id}
+                                    type="button"
+                                    className={`wb-layer-chip ${isOn ? 'wb-layer-chip--active' : ''}`}
+                                    onMouseEnter={() =>
+                                      setHoverAminoCodon({
+                                        key: chipKey,
+                                        gates: sys.gates,
+                                        color: pickRandomGlowColor(),
+                                      })
+                                    }
+                                    onMouseLeave={() => setHoverAminoCodon(null)}
+                                    onClick={() => {
+                                      setActiveLayerPreset(null);
+                                      setActiveAminoCodon((cur) =>
+                                        cur?.key === chipKey
+                                          ? null
+                                          : {
+                                              key: chipKey,
+                                              gates: sys.gates,
+                                              color: hoverAminoCodon?.color || pickRandomGlowColor(),
+                                            }
+                                      );
+                                    }}
+                                    title={`${sys.label}：${sys.description}（閘門 ${sys.gates.join('、')}）`}
+                                  >
+                                    {sys.label}
+                                  </button>
+                                );
+                              })}
+                              {physiologyCollapsed && (
+                                <button
+                                  type="button"
+                                  className="wb-layer-chip wb-layer-chip--more"
+                                  onClick={() => setPhysiologyCollapsed(false)}
+                                  title={`點擊展開全部 ${BODY_SYSTEM_GROUPS.length} 個人體系統（點擊左側標題可再折疊）`}
+                                >
+                                  …
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      }
+
                       if (groupKey === 'aminoCodon') {
                         return (
                           <div
@@ -2399,6 +2528,123 @@ export function TeacherChartWorkbench({
                         </div>
                       );
                     })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                }
+
+                if (accKey === 'health') {
+                  return (
+                    <div
+                      key={accKey}
+                      className={`wb-acc-section ${isAccDragOver ? 'wb-acc-section--dragover' : ''}`}
+                      {...accSectionDropProps}
+                    >
+                      <button
+                        type="button"
+                        className={`wb-acc-header wb-acc-header--drag ${healthAccOpen ? 'wb-acc-header--open' : ''}`}
+                        onClick={() => setHealthAccOpen((v) => !v)}
+                        aria-expanded={healthAccOpen}
+                        {...accHeaderDragProps}
+                      >
+                        <span className="wb-acc-title">健康弱點</span>
+                        <span className="wb-acc-caret" aria-hidden="true">
+                          {healthAccOpen ? '▾' : '▸'}
+                        </span>
+                      </button>
+                      {healthAccOpen && healthAnalysis && (
+                        <div className="wb-acc-body">
+                          {healthAnalysis.top3.length > 0 && (
+                            <div className="wb-health-top3" aria-label="健康弱點前三多系統統計">
+                              {healthAnalysis.top3.map((stat, idx) => {
+                                const chipKey = `phys:${stat.system.id}`;
+                                const isOn = activeAminoCodon?.key === chipKey;
+                                return (
+                                  <span key={stat.system.id} className="wb-health-top3-seg">
+                                    {idx > 0 && <span className="wb-health-gt">&gt;</span>}
+                                    <button
+                                      type="button"
+                                      className={`wb-layer-chip ${isOn ? 'wb-layer-chip--active' : ''}`}
+                                      onMouseEnter={() =>
+                                        setHoverAminoCodon({
+                                          key: chipKey,
+                                          gates: stat.system.gates,
+                                          color: pickRandomGlowColor(),
+                                        })
+                                      }
+                                      onMouseLeave={() => setHoverAminoCodon(null)}
+                                      onClick={() => {
+                                        setActiveLayerPreset(null);
+                                        setActiveAminoCodon((cur) =>
+                                          cur?.key === chipKey
+                                            ? null
+                                            : {
+                                                key: chipKey,
+                                                gates: stat.system.gates,
+                                                color: hoverAminoCodon?.color || pickRandomGlowColor(),
+                                              }
+                                        );
+                                      }}
+                                      title={`${stat.system.label}（本盤無意識側出現 ${stat.count} 次）：${stat.system.description}`}
+                                    >
+                                      {stat.system.label}({stat.count})
+                                    </button>
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          )}
+                          <div className="wb-health-table-wrap">
+                            <table className="wb-health-table">
+                              <thead>
+                                <tr>
+                                  <th>編號</th>
+                                  <th>黑/紅</th>
+                                  <th>星體</th>
+                                  <th>閘門</th>
+                                  <th>健康弱點</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {healthAnalysis.rows.map((row) => (
+                                  <tr
+                                    key={row.index}
+                                    onMouseEnter={() =>
+                                      setPlanetHoverHl({
+                                        gates: [row.gate],
+                                        centers: [],
+                                        color: pickRandomGlowColor(),
+                                        linkedGates: [row.gate],
+                                      })
+                                    }
+                                    onMouseLeave={() => setPlanetHoverHl(null)}
+                                  >
+                                    <td className="wb-health-idx">{row.index}</td>
+                                    <td className="wb-health-side-red">{row.sideLabel}</td>
+                                    <td className="wb-health-planet">{row.planetZh}</td>
+                                    <td>
+                                      <button
+                                        type="button"
+                                        className="wb-health-gate-btn"
+                                        onClick={() =>
+                                          openFullscreenChartCard({
+                                            category: 'Gate',
+                                            value: String(row.gate),
+                                            displayValue: `閘門 ${row.gate}（${GATE_BY_NUMBER[row.gate]?.hdTitle || ''}）`,
+                                          })
+                                        }
+                                        title={`點擊檢視閘門 ${row.gate}.${row.line} 知識卡`}
+                                      >
+                                        {row.gate}.{row.line}
+                                      </button>
+                                    </td>
+                                    <td className="wb-health-phys">{row.physiology}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
                         </div>
                       )}
                     </div>
