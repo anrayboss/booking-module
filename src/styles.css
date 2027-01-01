@@ -3665,3 +3665,66 @@ body.wb-workbench-open .top-bar {
 .wb-health-phys {
   color: var(--ink);
 }
+
+/* ── 職涯適性表（齒輪第五手風琴） ── */
+.wb-career-table th.wb-career-num,
+.wb-career-table td.wb-career-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.wb-career-th-btn {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: underline dotted rgba(255, 190, 120, 0.55);
+  text-underline-offset: 3px;
+}
+
+.wb-career-th-btn:hover {
+  color: #fdba74;
+}
+
+.wb-career-group-cell {
+  white-space: nowrap;
+}
+
+.wb-career-group-btn {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  border: none;
+  border-left: 3px solid #fdba74;
+  background: transparent;
+  padding: 2px 6px;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 0 4px 4px 0;
+}
+
+.wb-career-group-btn:hover {
+  background: rgba(255, 169, 70, 0.14);
+}
+
+.wb-career-group-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.25;
+}
+
+.wb-career-group-sub {
+  font-size: 10px;
+  color: var(--muted);
+  line-height: 1.2;
+}
+
+.wb-career-pct {
+  font-weight: 700;
+  color: #fdba74;
+}

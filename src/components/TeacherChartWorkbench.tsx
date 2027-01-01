@@ -43,6 +43,10 @@ import {
   computeHealthVulnerabilities,
 } from '../data/physiologyData';
 import {
+  CAREER_APTITUDE_GROUPS,
+  computeCareerAptitude,
+} from '../data/careerAptitudeData';
+import {
   getLayerPresetHighlight,
   LAYER_PRESETS,
   LayerPresetCategory,
@@ -81,6 +85,7 @@ type LayerGroupKey =
   | 'channelType'
   | 'gateTheme'
   | 'gkSiddhi'
+  | 'career'
   | 'physiology'
   | 'aminoCodon';
 const DEFAULT_LAYER_GROUP_ORDER: LayerGroupKey[] = [
@@ -91,13 +96,14 @@ const DEFAULT_LAYER_GROUP_ORDER: LayerGroupKey[] = [
   'channelType',
   'gateTheme',
   'gkSiddhi',
+  'career',
   'physiology',
   'aminoCodon',
 ];
 const LAYER_GROUP_ORDER_STORAGE_KEY = 'hd_wb_layer_group_order_v3';
 
-type AccordionKey = 'timeline' | 'methods' | 'props' | 'health';
-const DEFAULT_ACC_ORDER: AccordionKey[] = ['timeline', 'methods', 'props', 'health'];
+type AccordionKey = 'timeline' | 'methods' | 'props' | 'health' | 'career';
+const DEFAULT_ACC_ORDER: AccordionKey[] = ['timeline', 'methods', 'props', 'health', 'career'];
 const ACC_ORDER_STORAGE_KEY = 'hd_wb_acc_order_v1';
 
 function loadAccOrder(): AccordionKey[] {
@@ -242,6 +248,18 @@ function loadLayerGroupOrder(): LayerGroupKey[] {
     const missing = DEFAULT_LAYER_GROUP_ORDER.filter((k) => !valid.includes(k));
     const merged = [...valid];
     for (const m of missing) {
+      if (m === 'career') {
+        const physIdx = merged.indexOf('physiology');
+        if (physIdx !== -1) {
+          merged.splice(physIdx, 0, m);
+          continue;
+        }
+        const gkIdx = merged.indexOf('gkSiddhi');
+        if (gkIdx !== -1) {
+          merged.splice(gkIdx + 1, 0, m);
+          continue;
+        }
+      }
       if (m === 'physiology') {
         const aminoIdx = merged.indexOf('aminoCodon');
         if (aminoIdx !== -1) {
@@ -384,6 +402,7 @@ export function TeacherChartWorkbench({
   const [methodsAccOpen, setMethodsAccOpen] = useState(false);
   const [propsAccOpen, setPropsAccOpen] = useState(false);
   const [healthAccOpen, setHealthAccOpen] = useState(false);
+  const [careerAccOpen, setCareerAccOpen] = useState(false);
   const [accOrder, setAccOrder] = useState<AccordionKey[]>(loadAccOrder);
   const [draggingAcc, setDraggingAcc] = useState<AccordionKey | null>(null);
   const [dragOverAcc, setDragOverAcc] = useState<AccordionKey | null>(null);
@@ -808,6 +827,11 @@ export function TeacherChartWorkbench({
   const healthAnalysis = useMemo(() => {
     if (!displayEphem) return null;
     return computeHealthVulnerabilities(displayEphem.design);
+  }, [displayEphem]);
+
+  const careerAnalysis = useMemo(() => {
+    if (!displayEphem) return [];
+    return computeCareerAptitude(displayEphem.design, displayEphem.personality);
   }, [displayEphem]);
 
   const leftColPlanets = isOverlayView ? ephem?.personality : displayEphem?.design;
@@ -2273,6 +2297,60 @@ export function TeacherChartWorkbench({
                         );
                       }
 
+                      if (groupKey === 'career') {
+                        return (
+                          <div
+                            key={groupKey}
+                            className={`wb-layer-group ${isDragOver ? 'wb-layer-group--dragover' : ''}`}
+                            {...rowDropProps}
+                          >
+                            <span
+                              className="wb-layer-group__label wb-layer-group__label--drag"
+                              title="拖曳標題可調整圖層順序"
+                              {...dragProps}
+                            >
+                              職涯適性
+                            </span>
+                            <div className="wb-layer-chips">
+                              {CAREER_APTITUDE_GROUPS.map((grp) => {
+                                const chipKey = `career:${grp.id}`;
+                                const isOn = activeAminoCodon?.key === chipKey;
+                                return (
+                                  <button
+                                    key={grp.id}
+                                    type="button"
+                                    className={`wb-layer-chip ${isOn ? 'wb-layer-chip--active' : ''}`}
+                                    onMouseEnter={() =>
+                                      setHoverAminoCodon({
+                                        key: chipKey,
+                                        gates: grp.gates,
+                                        color: pickRandomGlowColor(),
+                                      })
+                                    }
+                                    onMouseLeave={() => setHoverAminoCodon(null)}
+                                    onClick={() => {
+                                      setActiveLayerPreset(null);
+                                      setActiveAminoCodon((cur) =>
+                                        cur?.key === chipKey
+                                          ? null
+                                          : {
+                                              key: chipKey,
+                                              gates: grp.gates,
+                                              color: hoverAminoCodon?.color || pickRandomGlowColor(),
+                                            }
+                                      );
+                                    }}
+                                    title={`${grp.label}（${grp.subtitle}）：${grp.description}｜閘門 ${grp.gates.join('、')}`}
+                                  >
+                                    {grp.label}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      }
+
                       if (groupKey === 'physiology') {
                         return (
                           <div
@@ -2642,6 +2720,115 @@ export function TeacherChartWorkbench({
                                       </button>
                                     </td>
                                     <td className="wb-health-phys">{row.physiology}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                }
+
+                if (accKey === 'career') {
+                  return (
+                    <div
+                      key={accKey}
+                      className={`wb-acc-section ${isAccDragOver ? 'wb-acc-section--dragover' : ''}`}
+                      {...accSectionDropProps}
+                    >
+                      <button
+                        type="button"
+                        className={`wb-acc-header wb-acc-header--drag ${careerAccOpen ? 'wb-acc-header--open' : ''}`}
+                        onClick={() => setCareerAccOpen((v) => !v)}
+                        aria-expanded={careerAccOpen}
+                        {...accHeaderDragProps}
+                      >
+                        <span className="wb-acc-title">職涯適性表</span>
+                        <span className="wb-acc-caret" aria-hidden="true">
+                          {careerAccOpen ? '▾' : '▸'}
+                        </span>
+                      </button>
+                      {careerAccOpen && careerAnalysis.length > 0 && (
+                        <div className="wb-acc-body">
+                          <div className="wb-health-table-wrap">
+                            <table className="wb-health-table wb-career-table">
+                              <thead>
+                                <tr>
+                                  <th>分組</th>
+                                  <th className="wb-career-num">總計</th>
+                                  <th className="wb-career-num">特徵數</th>
+                                  <th className="wb-career-num">
+                                    <button
+                                      type="button"
+                                      className="wb-career-th-btn"
+                                      onClick={() =>
+                                        openFullscreenChartCard({
+                                          category: 'CareerAptitude',
+                                          value: '適性',
+                                          displayValue: '適性（Total %）',
+                                        })
+                                      }
+                                      title="點擊檢視「適性（Total %）」說明卡"
+                                    >
+                                      適性
+                                    </button>
+                                  </th>
+                                  <th className="wb-career-num">
+                                    <button
+                                      type="button"
+                                      className="wb-career-th-btn"
+                                      onClick={() =>
+                                        openFullscreenChartCard({
+                                          category: 'CareerAptitude',
+                                          value: '投入程度',
+                                          displayValue: '投入程度（Active %）',
+                                        })
+                                      }
+                                      title="點擊檢視「投入程度（Active %）」說明卡"
+                                    >
+                                      投入度
+                                    </button>
+                                  </th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {careerAnalysis.map((row) => (
+                                  <tr
+                                    key={row.group.id}
+                                    onMouseEnter={() =>
+                                      setPlanetHoverHl({
+                                        gates: row.group.gates,
+                                        centers: [],
+                                        color: pickRandomGlowColor(),
+                                        linkedGates: row.group.gates,
+                                      })
+                                    }
+                                    onMouseLeave={() => setPlanetHoverHl(null)}
+                                  >
+                                    <td className="wb-career-group-cell">
+                                      <button
+                                        type="button"
+                                        className="wb-career-group-btn"
+                                        style={{ borderLeftColor: row.group.accentColor }}
+                                        onClick={() =>
+                                          openFullscreenChartCard({
+                                            category: 'CareerAptitude',
+                                            value: row.group.label,
+                                            displayValue: `${row.group.label}（${row.group.subtitle}）`,
+                                          })
+                                        }
+                                        title={`點擊檢視「${row.group.label}」職涯適性說明卡（${row.group.departments}）`}
+                                      >
+                                        <span className="wb-career-group-name">{row.group.label}</span>
+                                        <span className="wb-career-group-sub">{row.group.subtitle}</span>
+                                      </button>
+                                    </td>
+                                    <td className="wb-career-num">{row.actCount}</td>
+                                    <td className="wb-career-num">{row.traitsCount}</td>
+                                    <td className="wb-career-num wb-career-pct">{row.aptitudePct}%</td>
+                                    <td className="wb-career-num">{row.engagementPct}%</td>
                                   </tr>
                                 ))}
                               </tbody>
