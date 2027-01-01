@@ -315,10 +315,19 @@ export function TeacherDashboardView({
               <div className="info-box">
                 <div>
                   <small className="muted">付款方式</small>
-                  <div>
-                    {b.paymentMethod === 'online'
-                      ? `線上付款（NT$${b.basePrice}）`
-                      : `付現（NT$${b.basePrice}）`}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span>
+                      {b.paymentMethod === 'online'
+                        ? `線上付款（NT$${b.basePrice}）`
+                        : `付現（NT$${b.basePrice}）`}
+                    </span>
+                    <span className={`badge ${b.onlinePaid || b.cashPaid ? 'badge--ok' : 'badge--warn'}`}>
+                      {b.paymentMethod === 'online'
+                        ? '已線上付款'
+                        : b.cashPaid
+                          ? '已付款'
+                          : '待付款'}
+                    </span>
                   </div>
                 </div>
                 <div style={{ marginTop: 6 }}>

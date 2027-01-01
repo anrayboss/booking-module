@@ -2621,7 +2621,9 @@ export function TeacherChartWorkbench({
                                     onMouseLeave={() => setPlanetHoverHl(null)}
                                   >
                                     <td className="wb-health-idx">{row.index}</td>
-                                    <td className="wb-health-side-red">{row.sideLabel}</td>
+                                    <td className="wb-health-side-cell">
+                                      <span className="wb-health-side-red">{row.sideLabel}</span>
+                                    </td>
                                     <td className="wb-health-planet">{row.planetZh}</td>
                                     <td>
                                       <button
