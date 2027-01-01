@@ -21,11 +21,11 @@ export interface ReturnCycleMeta {
 export const RETURN_CYCLE_LIST: ReadonlyArray<ReturnCycleMeta> = [
   { id: 'solar', label: '太陽回歸', shortLabel: '太陽回歸', body: 'Sun', offsetDeg: 0 },
   { id: 'lunar', label: '月亮回歸', shortLabel: '月亮回歸', body: 'Moon', offsetDeg: 0 },
-  { id: 'saturn1', label: '第一次土星回歸', shortLabel: '一土歸', body: 'Saturn', offsetDeg: 0 },
+  { id: 'saturn1', label: '第一次土星回歸', shortLabel: '首次土歸', body: 'Saturn', offsetDeg: 0 },
   { id: 'uranus', label: '天王星對分', shortLabel: '天王對分', body: 'Uranus', offsetDeg: 180 },
   { id: 'chiron', label: '凱龍回歸', shortLabel: '凱龍回歸', body: 'Chiron', offsetDeg: 0 },
-  { id: 'saturn2', label: '第二次土星回歸', shortLabel: '二土歸', body: 'Saturn', offsetDeg: 0 },
-  { id: 'saturn3', label: '第三次土星回歸', shortLabel: '三土歸', body: 'Saturn', offsetDeg: 0 },
+  { id: 'saturn2', label: '第二次土星回歸', shortLabel: '二次土歸', body: 'Saturn', offsetDeg: 0 },
+  { id: 'saturn3', label: '第三次土星回歸', shortLabel: '三次土歸', body: 'Saturn', offsetDeg: 0 },
 ];
 
 export interface ReturnCycleSolution {
