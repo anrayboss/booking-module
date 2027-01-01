@@ -112,6 +112,7 @@ export function BodyGraph2DChart({
   isComposite = false,
   showArrows = true,
   showArrowValues = true,
+  showNodeArrows = true,
   channelCardMode = 'channel',
   centerHoverMode = 'centerWithGates',
   activeSpecialCircuit = null,
@@ -126,6 +127,8 @@ export function BodyGraph2DChart({
   isComposite?: boolean;
   showArrows?: boolean;
   showArrowValues?: boolean;
+  /** 是否顯示與南北交點對應的下排兩顆箭頭（bl 環境／br 觀點）；關閉南北交時同步隱藏 */
+  showNodeArrows?: boolean;
   channelCardMode?: ChannelCardMode;
   centerHoverMode?: CenterHoverMode;
   activeSpecialCircuit?: SpecialCircuitId | null;
@@ -295,6 +298,8 @@ export function BodyGraph2DChart({
     };
 
     derived.variables.forEach((v) => {
+      const isNodeArrow = v.position === 'bl' || v.position === 'br';
+      const hideThisArrow = isNodeArrow && !showNodeArrows;
       const arrowLeft = root.querySelector<SVGElement>(`#arrow-${v.position}-left`);
       const arrowRight = root.querySelector<SVGElement>(`#arrow-${v.position}-right`);
       const textColor = root.querySelector<SVGElement>(`#text-${v.position}-color`);
@@ -307,18 +312,18 @@ export function BodyGraph2DChart({
 
       if (arrowLeft) {
         arrowLeft.setAttribute('transform', arrowTransform);
-        arrowLeft.style.display = v.isLeft ? 'block' : 'none';
-        arrowLeft.style.visibility = 'visible';
-        arrowLeft.style.opacity = '1';
+        arrowLeft.style.display = !hideThisArrow && v.isLeft ? 'block' : 'none';
+        arrowLeft.style.visibility = hideThisArrow ? 'hidden' : 'visible';
+        arrowLeft.style.opacity = hideThisArrow ? '0' : '1';
         arrowLeft.querySelectorAll('path').forEach((p) => {
           p.style.fill = arrowFill;
         });
       }
       if (arrowRight) {
         arrowRight.setAttribute('transform', arrowTransform);
-        arrowRight.style.display = v.isLeft ? 'none' : 'block';
-        arrowRight.style.visibility = 'visible';
-        arrowRight.style.opacity = '1';
+        arrowRight.style.display = !hideThisArrow && !v.isLeft ? 'block' : 'none';
+        arrowRight.style.visibility = hideThisArrow ? 'hidden' : 'visible';
+        arrowRight.style.opacity = hideThisArrow ? '0' : '1';
         arrowRight.querySelectorAll('path').forEach((p) => {
           p.style.fill = arrowFill;
         });
@@ -341,11 +346,12 @@ export function BodyGraph2DChart({
         textColor.style.fontWeight = '700';
         textColor.style.fill = arrowFill;
         textColor.textContent = `${v.color}.${v.tone}.${v.base}`;
-        textColor.style.opacity = showArrowValues ? '1' : '0';
-        textColor.style.visibility = showArrowValues ? 'visible' : 'hidden';
+        const showVal = showArrowValues && !hideThisArrow;
+        textColor.style.opacity = showVal ? '1' : '0';
+        textColor.style.visibility = showVal ? 'visible' : 'hidden';
       }
     });
-  }, [svgMarkup, derived, isComposite, showArrows, showArrowValues, svgRef]);
+  }, [svgMarkup, derived, isComposite, showArrows, showArrowValues, showNodeArrows, svgRef]);
 
   // Hover／長按通道、閘門圓圈、能量中心，或外部（星體列／曼陀羅）傳入高亮時，套用實心粗描邊特效
   useEffect(() => {

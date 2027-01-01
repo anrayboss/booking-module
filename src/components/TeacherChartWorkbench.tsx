@@ -1805,6 +1805,7 @@ export function TeacherChartWorkbench({
                     isComposite={isOverlayView}
                     showArrows={!isOverlayView}
                     showArrowValues={!isOverlayView}
+                    showNodeArrows={showNodes}
                     channelCardMode={channelCardMode}
                     centerHoverMode={centerHoverMode}
                     activeSpecialCircuit={activeSpecialCircuit}
@@ -1813,9 +1814,13 @@ export function TeacherChartWorkbench({
                         ? undefined
                         : {
                             tl: [displayEphem.design.Sun.gate, displayEphem.design.Earth.gate],
-                            bl: [displayEphem.design['North Node'].gate, displayEphem.design['South Node'].gate],
+                            bl: showNodes
+                              ? [displayEphem.design['North Node'].gate, displayEphem.design['South Node'].gate]
+                              : [],
                             tr: [displayEphem.personality.Sun.gate, displayEphem.personality.Earth.gate],
-                            br: [displayEphem.personality['North Node'].gate, displayEphem.personality['South Node'].gate],
+                            br: showNodes
+                              ? [displayEphem.personality['North Node'].gate, displayEphem.personality['South Node'].gate]
+                              : [],
                           }
                     }
                     svgRef={bodygraphSvgRef}
