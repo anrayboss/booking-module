@@ -616,6 +616,42 @@ input[type='radio'] {
   margin-top: 2px;
 }
 
+.custom-slot-box {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border);
+}
+
+.custom-slot-box__label {
+  font-size: 14.5px;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+
+.custom-slot-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.custom-slot-input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.custom-slot-preview {
+  margin-top: 6px;
+  font-size: 14px;
+  color: var(--cream);
+}
+
 .phone-link {
   font-size: 17.5px;
   color: var(--primary);

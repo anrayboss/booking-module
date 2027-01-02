@@ -120,17 +120,96 @@ function buildAllSlots(): TimeSlot[] {
   return out;
 }
 
+export const DEFAULT_SLOT_DURATION_MIN = 15;
+const CUSTOM_SLOTS_STORAGE_KEY = 'hd_booking_custom_slots_v1';
+
 export const ALL_SLOTS: TimeSlot[] = buildAllSlots();
 export const SLOT_BY_ID: Record<string, TimeSlot> = Object.fromEntries(
   ALL_SLOTS.map((s) => [s.id, s])
 );
 
+/** 依自訂開始時間（HH:mm）建立預設 15 分鐘的時段物件 */
+export function buildCustomSlot(
+  teacherId: TeacherId,
+  date: EventDate,
+  startLabel: string
+): TimeSlot | null {
+  const m = startLabel.trim().match(/^([01]\d|2[0-3]):([0-5]\d)$/);
+  if (!m) return null;
+  const hour = Number(m[1]);
+  const minute = Number(m[2]);
+  if (hour * 60 + minute + DEFAULT_SLOT_DURATION_MIN > 23 * 60 + 59) {
+    return null;
+  }
+  const normalizedStart = `${m[1]}:${m[2]}`;
+  const hhmm = `${m[1]}${m[2]}`;
+  const id = `${teacherId}_${date}_${hhmm}`;
+  if (SLOT_BY_ID[id]) return SLOT_BY_ID[id];
+
+  const endLabel = addMinutes(normalizedStart, DEFAULT_SLOT_DURATION_MIN);
+  return {
+    id,
+    teacherId,
+    date,
+    startIso: `${date}T${normalizedStart}:00+08:00`,
+    endIso: `${date}T${endLabel}:00+08:00`,
+    startLabel: normalizedStart,
+    endLabel,
+    hour,
+    nextSlotId: null,
+  };
+}
+
+/** 依 slotId 取得固定時段或解析自訂時段（格式：`${teacherId}_${date}_${HHmm}`） */
+export function resolveSlot(slotId: string): TimeSlot | null {
+  if (SLOT_BY_ID[slotId]) return SLOT_BY_ID[slotId];
+  const m = slotId.match(/^(victor|mendy)_(\d{4}-\d{2}-\d{2})_(\d{2})(\d{2})$/);
+  if (!m) return null;
+  return buildCustomSlot(m[1] as TeacherId, m[2] as EventDate, `${m[3]}:${m[4]}`);
+}
+
+export function loadCustomSlotIds(): string[] {
+  try {
+    const raw = localStorage.getItem(CUSTOM_SLOTS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((id): id is string => typeof id === 'string' && Boolean(resolveSlot(id)));
+  } catch {
+    return [];
+  }
+}
+
+export function saveCustomSlotId(slotId: string): string[] {
+  const existing = loadCustomSlotIds();
+  if (existing.includes(slotId)) return existing;
+  const next = [...existing, slotId];
+  try {
+    localStorage.setItem(CUSTOM_SLOTS_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // ignore
+  }
+  return next;
+}
+
 export function getSlotsFor(
   teacherId: TeacherId,
   date: EventDate,
-  includeTestOnly = false
+  includeTestOnly = false,
+  customSlotIds: string[] = []
 ): TimeSlot[] {
-  return ALL_SLOTS.filter(
+  const base = ALL_SLOTS.filter(
     (s) => s.teacherId === teacherId && s.date === date && (includeTestOnly || !s.isTestOnly)
   );
+  if (customSlotIds.length === 0) return base;
+
+  const byId = new Map<string, TimeSlot>(base.map((s) => [s.id, s]));
+  for (const id of customSlotIds) {
+    if (byId.has(id)) continue;
+    const custom = resolveSlot(id);
+    if (custom && custom.teacherId === teacherId && custom.date === date) {
+      byId.set(custom.id, custom);
+    }
+  }
+  return Array.from(byId.values()).sort((a, b) => a.startIso.localeCompare(b.startIso));
 }

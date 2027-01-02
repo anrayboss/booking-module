@@ -10,10 +10,18 @@ import {
   TeacherId,
   TEACHERS,
 } from '../types/booking';
-import { getSlotsFor, SLOT_BY_ID } from '../data/schedule';
+import {
+  buildCustomSlot,
+  DEFAULT_SLOT_DURATION_MIN,
+  getSlotsFor,
+  loadCustomSlotIds,
+  resolveSlot,
+  saveCustomSlotId,
+} from '../data/schedule';
 import {
   createBooking,
   getOccupiedSlotIds,
+  hasOverlappingBooking,
   redirectToPayUniCheckout,
   resolveOnlinePayment,
   switchFailedBookingToCash,
@@ -94,6 +102,9 @@ export function BookingFormView({
   const [teacherId, setTeacherId] = useState<TeacherId | ''>('');
   const [date, setDate] = useState<EventDate | ''>('');
   const [selectedSlotId, setSelectedSlotId] = useState<string>('');
+  const [customSlotIds, setCustomSlotIds] = useState<string[]>(() => loadCustomSlotIds());
+  const [customTimeInput, setCustomTimeInput] = useState('');
+  const [customTimeError, setCustomTimeError] = useState('');
   const [serviceType, setServiceType] = useState<ServiceType | ''>('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | ''>('');
 
@@ -147,12 +158,49 @@ export function BookingFormView({
   const occupiedIds = useMemo(() => getOccupiedSlotIds(bookings), [bookings]);
   const availableSlots = useMemo(() => {
     if (!teacherId || !date) return [];
-    return getSlotsFor(teacherId, date, isTestMode).filter(
-      (s) => !occupiedIds.has(s.id) && Date.parse(s.startIso) > nowMs
+    return getSlotsFor(teacherId, date, isTestMode, customSlotIds).filter(
+      (s) =>
+        !occupiedIds.has(s.id) &&
+        !hasOverlappingBooking(bookings, s, undefined, nowMs) &&
+        Date.parse(s.startIso) > nowMs
     );
-  }, [teacherId, date, isTestMode, occupiedIds, nowMs]);
+  }, [teacherId, date, isTestMode, customSlotIds, occupiedIds, bookings, nowMs]);
 
-  const selectedSlot = selectedSlotId ? SLOT_BY_ID[selectedSlotId] : null;
+  const selectedSlot = selectedSlotId ? resolveSlot(selectedSlotId) : null;
+  const customTimePreview = useMemo(() => {
+    if (!teacherId || !date || !customTimeInput) return null;
+    return buildCustomSlot(teacherId, date, customTimeInput);
+  }, [teacherId, date, customTimeInput]);
+
+  const handleSaveCustomSlot = () => {
+    setCustomTimeError('');
+    if (!teacherId || !date) {
+      setCustomTimeError('請先選擇老師與日期');
+      return;
+    }
+    if (!customTimeInput.trim()) {
+      setCustomTimeError('請輸入開始時間（例如 17:15）');
+      return;
+    }
+    const slot = buildCustomSlot(teacherId, date, customTimeInput);
+    if (!slot) {
+      setCustomTimeError('時間格式不正確或超過當日可預約範圍（最晚 23:44）');
+      return;
+    }
+    if (Date.parse(slot.startIso) <= nowMs) {
+      setCustomTimeError('此時段已超過目前時間，請輸入未來的時間');
+      return;
+    }
+    if (occupiedIds.has(slot.id) || hasOverlappingBooking(bookings, slot, undefined, nowMs)) {
+      setCustomTimeError('此時段已被預約或與現有預約重疊，請改選其他時間');
+      return;
+    }
+    const nextIds = saveCustomSlotId(slot.id);
+    setCustomSlotIds(nextIds);
+    setSelectedSlotId(slot.id);
+    setCustomTimeInput('');
+    goToStep(3);
+  };
 
   // 若已選時段在填表期間已超過開始時間，自動清除選擇
   useEffect(() => {
@@ -583,24 +631,70 @@ export function BookingFormView({
           <div className="accordion-body">
             {!teacherId || !date ? (
               <div className="empty-box">請先在「1. 選老師與日期」挑選老師與日期。</div>
-            ) : availableSlots.length === 0 ? (
-              <div className="empty-box">此日期已無可預約時段，請換其他日期或選另一位老師。</div>
             ) : (
-              <div className="slot-grid">
-                {availableSlots.map((slot) => (
-                  <button
-                    key={slot.id}
-                    type="button"
-                    className={`slot-btn ${selectedSlotId === slot.id ? 'slot-btn--active' : ''}`}
-                    onClick={() => {
-                      setSelectedSlotId(slot.id);
-                      goToStep(3);
-                    }}
-                  >
-                    {slot.startLabel}
-                  </button>
-                ))}
-              </div>
+              <>
+                {availableSlots.length === 0 ? (
+                  <div className="empty-box">
+                    此日期表定已無可預約時段，可在下方自訂時間，或換其他日期／老師。
+                  </div>
+                ) : (
+                  <div className="slot-grid">
+                    {availableSlots.map((slot) => (
+                      <button
+                        key={slot.id}
+                        type="button"
+                        className={`slot-btn ${selectedSlotId === slot.id ? 'slot-btn--active' : ''}`}
+                        onClick={() => {
+                          setSelectedSlotId(slot.id);
+                          setCustomTimeError('');
+                          goToStep(3);
+                        }}
+                      >
+                        {slot.startLabel}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <div className="custom-slot-box">
+                  <div className="custom-slot-box__label">
+                    自訂預約時間（預設 {DEFAULT_SLOT_DURATION_MIN} 分鐘）
+                  </div>
+                  <div className="custom-slot-row">
+                    <input
+                      id="bk-custom-slot-time"
+                      type="time"
+                      className="custom-slot-input"
+                      aria-label="自訂預約開始時間"
+                      value={customTimeInput}
+                      onChange={(e) => {
+                        setCustomTimeInput(e.target.value);
+                        setCustomTimeError('');
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleSaveCustomSlot();
+                        }
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn--ghost btn--sm"
+                      onClick={handleSaveCustomSlot}
+                    >
+                      存檔並選取
+                    </button>
+                  </div>
+                  {customTimePreview && !customTimeError && (
+                    <div className="custom-slot-preview">
+                      將建立時段：{customTimePreview.startLabel}–{customTimePreview.endLabel}（
+                      {DEFAULT_SLOT_DURATION_MIN} 分鐘）
+                    </div>
+                  )}
+                  {customTimeError && <div className="alert-error" style={{ marginTop: 6 }}>{customTimeError}</div>}
+                </div>
+              </>
             )}
           </div>
         )}

@@ -9,7 +9,7 @@ import {
   TeacherId,
   TEACHERS,
 } from '../types/booking';
-import { ALL_SLOTS, SLOT_BY_ID } from '../data/schedule';
+import { ALL_SLOTS, loadCustomSlotIds, resolveSlot, SLOT_BY_ID } from '../data/schedule';
 import {
   getOccupiedSlotIds,
   rescheduleBooking,
@@ -141,9 +141,19 @@ export function TeacherDashboardView({
   const freeSlotsForReschedule = useMemo(() => {
     if (!rescheduleTarget) return [];
     const occ = getOccupiedSlotIds(bookings, rescheduleTarget.id);
-    return ALL_SLOTS.filter(
-      (s) => s.teacherId === teacherId && !occ.has(s.id) && Date.parse(s.startIso) > nowMs
+    const byId = new Map(
+      ALL_SLOTS.filter((s) => s.teacherId === teacherId).map((s) => [s.id, s])
     );
+    for (const id of loadCustomSlotIds()) {
+      if (byId.has(id)) continue;
+      const custom = resolveSlot(id);
+      if (custom && custom.teacherId === teacherId) {
+        byId.set(custom.id, custom);
+      }
+    }
+    return Array.from(byId.values())
+      .filter((s) => !occ.has(s.id) && Date.parse(s.startIso) > nowMs)
+      .sort((a, b) => a.startIso.localeCompare(b.startIso));
   }, [bookings, rescheduleTarget, teacherId, nowMs]);
 
   const toggleCardCollapse = (bookingId: string, currentlyCollapsed: boolean) => {

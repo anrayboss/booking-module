@@ -9,7 +9,7 @@ import {
   ServiceType,
   TeacherId,
 } from '../types/booking';
-import { SLOT_BY_ID } from '../data/schedule';
+import { resolveSlot, SLOT_BY_ID } from '../data/schedule';
 import { IS_SUPABASE_CONFIGURED, supabase } from './supabaseClient';
 
 const LOCAL_STORAGE_KEY = 'hd_booking_module_records_v1';
@@ -165,8 +165,39 @@ export async function redirectToPayUniCheckout(bookingId: string): Promise<void>
   form.submit();
 }
 
+/** 檢查目標時段是否與同一老師現有有效預約（含加時鎖定格）時間重疊 */
+export function hasOverlappingBooking(
+  bookings: BookingRecord[],
+  slot: { teacherId: TeacherId; date: EventDate; startIso: string; endIso: string },
+  excludeBookingId?: string,
+  nowMs = Date.now()
+): boolean {
+  const targetStart = Date.parse(slot.startIso);
+  const targetEnd = Date.parse(slot.endIso);
+  for (const b of bookings) {
+    if (b.id === excludeBookingId) continue;
+    if (b.status === 'cancelled') continue;
+    if (isExpiredPendingPayment(b, nowMs)) continue;
+    if (b.teacherId !== slot.teacherId || b.date !== slot.date) continue;
+
+    const bStart = Date.parse(b.startIso);
+    const bEnd = Date.parse(b.endIso);
+    if (targetStart < bEnd && targetEnd > bStart) return true;
+
+    if (b.overtimeAdded && b.overtimeLockedSlotId) {
+      const locked = resolveSlot(b.overtimeLockedSlotId);
+      if (locked) {
+        const lStart = Date.parse(locked.startIso);
+        const lEnd = Date.parse(locked.endIso);
+        if (targetStart < lEnd && targetEnd > lStart) return true;
+      }
+    }
+  }
+  return false;
+}
+
 export async function createBooking(input: CreateBookingInput): Promise<BookingRecord> {
-  const slot = SLOT_BY_ID[input.slotId];
+  const slot = resolveSlot(input.slotId);
   if (!slot) throw new Error('找不到指定的預約時段');
   if (Date.now() >= Date.parse(slot.startIso)) {
     throw new Error('此時段已超過預約時間，請重新選擇其他時段');
@@ -174,8 +205,8 @@ export async function createBooking(input: CreateBookingInput): Promise<BookingR
 
   const existing = await fetchAllBookings();
   const occupied = getOccupiedSlotIds(existing);
-  if (occupied.has(slot.id)) {
-    throw new Error('此時段剛剛已被預約，請重新選擇其他空檔');
+  if (occupied.has(slot.id) || hasOverlappingBooking(existing, slot)) {
+    throw new Error('此時段剛剛已被預約或與現有預約重疊，請重新選擇其他空檔');
   }
 
   const nowIso = new Date().toISOString();
@@ -336,12 +367,12 @@ export async function toggleOvertime(booking: BookingRecord, enable: boolean): P
 
 /** 超過時段後的「改約」功能：移轉至同一或另一位老師的任一空餘時段 */
 export async function rescheduleBooking(booking: BookingRecord, newSlotId: string): Promise<BookingRecord> {
-  const newSlot = SLOT_BY_ID[newSlotId];
+  const newSlot = resolveSlot(newSlotId);
   if (!newSlot) throw new Error('目標時段不存在');
   const all = await fetchAllBookings();
   const occupied = getOccupiedSlotIds(all, booking.id);
-  if (occupied.has(newSlotId)) {
-    throw new Error('目標時段已被預約，請選擇其他空檔');
+  if (occupied.has(newSlotId) || hasOverlappingBooking(all, newSlot, booking.id)) {
+    throw new Error('目標時段已被預約或與現有預約重疊，請選擇其他空檔');
   }
   return updateBooking(booking.id, {
     rescheduledFromSlotId: booking.slotId,
