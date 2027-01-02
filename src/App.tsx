@@ -178,6 +178,7 @@ export function App() {
         ) : view === 'customer_book' ? (
           <BookingFormView
             bookings={bookings}
+            nowMs={nowMs}
             onChanged={reload}
             payuniCallback={payuniCallback}
             onClearPayuniCallback={() => setPayuniCallback(null)}

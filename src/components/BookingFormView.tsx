@@ -40,12 +40,14 @@ function isValidPhone(raw: string): boolean {
 
 export function BookingFormView({
   bookings,
+  nowMs,
   onChanged,
   onGoMyBookings,
   payuniCallback,
   onClearPayuniCallback,
 }: {
   bookings: BookingRecord[];
+  nowMs: number;
   onChanged: () => Promise<void>;
   onGoMyBookings: (email?: string) => void;
   payuniCallback?: { type: 'return' | 'cancel'; bookingId: string } | null;
@@ -145,10 +147,20 @@ export function BookingFormView({
   const occupiedIds = useMemo(() => getOccupiedSlotIds(bookings), [bookings]);
   const availableSlots = useMemo(() => {
     if (!teacherId || !date) return [];
-    return getSlotsFor(teacherId, date, isTestMode).filter((s) => !occupiedIds.has(s.id));
-  }, [teacherId, date, isTestMode, occupiedIds]);
+    return getSlotsFor(teacherId, date, isTestMode).filter(
+      (s) => !occupiedIds.has(s.id) && Date.parse(s.startIso) > nowMs
+    );
+  }, [teacherId, date, isTestMode, occupiedIds, nowMs]);
 
   const selectedSlot = selectedSlotId ? SLOT_BY_ID[selectedSlotId] : null;
+
+  // 若已選時段在填表期間已超過開始時間，自動清除選擇
+  useEffect(() => {
+    if (!selectedSlot) return;
+    if (Date.parse(selectedSlot.startIso) <= nowMs) {
+      setSelectedSlotId('');
+    }
+  }, [selectedSlot, nowMs]);
   const dateLabel = date ? EVENT_DATES.find((d) => d.date === date)?.label ?? date : '';
   const selectedService = serviceType ? SERVICE_CATALOG[serviceType] : null;
   const requiresBirthInfo =
@@ -174,6 +186,12 @@ export function BookingFormView({
     }
     if (!selectedSlotId) {
       setErrorMsg('請先完成「2. 選擇可預約時段」');
+      goToStep(2);
+      return;
+    }
+    if (selectedSlot && Date.parse(selectedSlot.startIso) <= Date.now()) {
+      setSelectedSlotId('');
+      setErrorMsg('此時段已超過預約時間，請重新選擇其他時段');
       goToStep(2);
       return;
     }
@@ -566,7 +584,7 @@ export function BookingFormView({
             {!teacherId || !date ? (
               <div className="empty-box">請先在「1. 選老師與日期」挑選老師與日期。</div>
             ) : availableSlots.length === 0 ? (
-              <div className="empty-box">此日期所有時段皆已約滿，請換其他日期或選另一位老師。</div>
+              <div className="empty-box">此日期已無可預約時段，請換其他日期或選另一位老師。</div>
             ) : (
               <div className="slot-grid">
                 {availableSlots.map((slot) => (

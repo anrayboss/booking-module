@@ -168,6 +168,9 @@ export async function redirectToPayUniCheckout(bookingId: string): Promise<void>
 export async function createBooking(input: CreateBookingInput): Promise<BookingRecord> {
   const slot = SLOT_BY_ID[input.slotId];
   if (!slot) throw new Error('找不到指定的預約時段');
+  if (Date.now() >= Date.parse(slot.startIso)) {
+    throw new Error('此時段已超過預約時間，請重新選擇其他時段');
+  }
 
   const existing = await fetchAllBookings();
   const occupied = getOccupiedSlotIds(existing);
@@ -257,6 +260,9 @@ export async function switchFailedBookingToCash(bookingId: string): Promise<Book
   const all = await fetchAllBookings();
   const target = all.find((b) => b.id === bookingId);
   if (!target) throw new Error('找不到該筆預約');
+  if (Date.now() >= Date.parse(target.startIso)) {
+    throw new Error('原時段已超過預約時間，請返回重新挑選其他時段');
+  }
   const occupied = getOccupiedSlotIds(all, bookingId);
   if (occupied.has(target.slotId)) {
     throw new Error('原時段已被他人預約，請返回重新挑選其他時段');

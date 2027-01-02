@@ -37,6 +37,7 @@ export function TeacherDashboardView({
   const [filter, setFilter] = useState<TeacherFilter>('all');
   const [dateFilter, setDateFilter] = useState<EventDate>('2027-01-02');
   const [expandedChartId, setExpandedChartId] = useState<string | null>(null);
+  const [cardCollapseOverrides, setCardCollapseOverrides] = useState<Record<string, boolean>>({});
   const [rescheduleTarget, setRescheduleTarget] = useState<BookingRecord | null>(null);
   const [newSlotId, setNewSlotId] = useState('');
   const [msg, setMsg] = useState('');
@@ -66,6 +67,10 @@ export function TeacherDashboardView({
       if (filter === 'all') {
         return b.date === dateFilter;
       }
+      // 跑圖工作檯開啟中的客人卡片，即使預約時段結束仍保留顯示，避免中斷解讀
+      if (expandedChartId === b.id) {
+        return true;
+      }
       const startMs = Date.parse(b.startIso);
       const endMs = Date.parse(b.endIso);
       if (filter === 'current') {
@@ -76,7 +81,7 @@ export function TeacherDashboardView({
       const slotHour = Number(b.startLabel.split(':')[0]);
       return b.date === nowYmd && slotHour === nowHour;
     });
-  }, [myBookings, filter, dateFilter, nowMs]);
+  }, [myBookings, filter, dateFilter, nowMs, expandedChartId]);
 
   const handleAttendance = async (b: BookingRecord, status: AttendanceStatus) => {
     setErrMsg('');
@@ -136,8 +141,18 @@ export function TeacherDashboardView({
   const freeSlotsForReschedule = useMemo(() => {
     if (!rescheduleTarget) return [];
     const occ = getOccupiedSlotIds(bookings, rescheduleTarget.id);
-    return ALL_SLOTS.filter((s) => s.teacherId === teacherId && !occ.has(s.id));
-  }, [bookings, rescheduleTarget, teacherId]);
+    return ALL_SLOTS.filter(
+      (s) => s.teacherId === teacherId && !occ.has(s.id) && Date.parse(s.startIso) > nowMs
+    );
+  }, [bookings, rescheduleTarget, teacherId, nowMs]);
+
+  const toggleCardCollapse = (bookingId: string, currentlyCollapsed: boolean) => {
+    const nextCollapsed = !currentlyCollapsed;
+    setCardCollapseOverrides((prev) => ({ ...prev, [bookingId]: nextCollapsed }));
+    if (nextCollapsed && expandedChartId === bookingId) {
+      setExpandedChartId(null);
+    }
+  };
 
   return (
     <section className="stack-gap">
@@ -240,6 +255,9 @@ export function TeacherDashboardView({
         filteredBookings.map((b) => {
           const endMs = Date.parse(b.endIso);
           const isPastSlot = nowMs >= endMs;
+          const isChartOpen = expandedChartId === b.id;
+          // 已經過去的卡片預設折疊；但若跑圖工作檯開啟中，時段結束時保持展開不中斷
+          const isCollapsed = isChartOpen ? false : (cardCollapseOverrides[b.id] ?? isPastSlot);
           const slot = SLOT_BY_ID[b.slotId];
           const canOvertime =
             SERVICE_CATALOG[b.serviceType].allowOvertime &&
@@ -247,156 +265,199 @@ export function TeacherDashboardView({
             (b.overtimeAdded || !occupiedIds.has(slot!.nextSlotId!));
 
           return (
-            <article key={b.id} className="card">
-              <div className="row-between">
-                <span className="slot-pill">
-                  {b.date} {b.startLabel}–{b.endLabel}
-                  {b.overtimeAdded ? ' (+15m)' : ''}
-                </span>
-                <span className="badge">
-                  {SERVICE_CATALOG[b.serviceType].label} · NT${calcCollectedRevenue(b)}
-                </span>
-              </div>
-
-              <div className="card-head-name">
-                <strong>{b.nickname}</strong>
-                <a className="phone-link" href={`tel:${b.phone}`}>
-                  {b.phone}
-                </a>
-              </div>
-
-              {b.isProxy && b.proxyInfo && (
-                <div className="proxy-tag">
-                  代報名者：{b.proxyInfo.name}（{b.proxyInfo.phone}）須現場報到
+            <article
+              key={b.id}
+              className={`card teacher-card ${isCollapsed ? 'teacher-card--collapsed' : ''} ${
+                isPastSlot ? 'teacher-card--past' : ''
+              }`}
+            >
+              <button
+                type="button"
+                className="teacher-card-head"
+                aria-expanded={!isCollapsed}
+                onClick={() => toggleCardCollapse(b.id, isCollapsed)}
+              >
+                <div className="row-between" style={{ width: '100%' }}>
+                  <span className="slot-pill">
+                    {b.date} {b.startLabel}–{b.endLabel}
+                    {b.overtimeAdded ? ' (+15m)' : ''}
+                  </span>
+                  <span className="teacher-card-head__right">
+                    <span className="badge">
+                      {SERVICE_CATALOG[b.serviceType].label} · NT${calcCollectedRevenue(b)}
+                    </span>
+                    <span className="accordion-head__arrow" aria-hidden="true">
+                      {isCollapsed ? '▸' : '▾'}
+                    </span>
+                  </span>
                 </div>
-              )}
 
-              {/* 出席 / 缺席二選一（超過時段即無法報到；全日檢視提供改約按鈕） */}
-              <div className="seg-row" style={{ marginTop: 8 }}>
-                <button
-                  type="button"
-                  disabled={isPastSlot}
-                  className={`seg-btn ${b.attendance === 'present' ? 'seg-btn--ok' : ''}`}
-                  onClick={() => handleAttendance(b, 'present')}
-                >
-                  ✔ 出席
-                </button>
-                <button
-                  type="button"
-                  disabled={isPastSlot}
-                  className={`seg-btn ${b.attendance === 'absent' ? 'seg-btn--danger' : ''}`}
-                  onClick={() => handleAttendance(b, 'absent')}
-                >
-                  ✘ 缺席
-                </button>
-              </div>
-              {isPastSlot && (
-                <div className="row-between" style={{ marginTop: 6 }}>
-                  <small className="muted">已超過預約時段，無法報到</small>
-                  {filter === 'all' && (
-                    <button
-                      type="button"
-                      className="btn btn--ghost btn--sm"
-                      onClick={() => {
-                        setRescheduleTarget(b);
-                        setNewSlotId('');
-                      }}
-                    >
-                      改約
-                    </button>
+                <div className="teacher-card-head__name-row">
+                  <strong>{b.nickname}</strong>
+                  {isCollapsed && (
+                    <span className="teacher-card-head__summary">
+                      {b.attendance === 'present'
+                        ? '✔ 出席'
+                        : b.attendance === 'absent'
+                          ? '✘ 缺席'
+                          : isPastSlot
+                            ? '已結束'
+                            : '未報到'}
+                    </span>
                   )}
                 </div>
-              )}
-              {b.refundPending && (
-                <div className="alert-warn">已線上付款但缺席，已標記為「市集後退款」</div>
-              )}
+              </button>
 
-              {/* 出生資料與付款方式 */}
-              <div className="info-box">
-                <div>
-                  <small className="muted">付款方式</small>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <span>
-                      {b.paymentMethod === 'online'
-                        ? `線上付款（NT$${b.basePrice}）`
-                        : `付現（NT$${b.basePrice}）`}
-                    </span>
-                    <span className={`badge ${b.onlinePaid || b.cashPaid ? 'badge--ok' : 'badge--warn'}`}>
-                      {b.paymentMethod === 'online'
-                        ? '已線上付款'
-                        : b.cashPaid
-                          ? '已付款'
-                          : '待付款'}
-                    </span>
+              {!isCollapsed && (
+                <div className="teacher-card-body">
+                  <div className="teacher-card-phone-row">
+                    <a className="phone-link" href={`tel:${b.phone}`}>
+                      {b.phone}
+                    </a>
                   </div>
-                </div>
-                <div style={{ marginTop: 6 }}>
-                  <small className="muted">出生資料</small>
-                  <div>
-                    {b.birthInfo.birthDate || '未填'} {b.birthInfo.birthTime || ''} ·{' '}
-                    {b.birthInfo.birthCity || '—'}
-                  </div>
-                </div>
-                {b.question && (
-                  <div style={{ marginTop: 6 }}>
-                    <small className="muted">想問的問題</small>
-                    <div>{b.question}</div>
-                  </div>
-                )}
-              </div>
 
-              {/* 付款方式（老師專屬：付現帶 checkbox + 實體折抵券 -100 + 一鍵跑圖 + 現場加時 +500 現金） */}
-              <div className="pay-panel">
-                {b.paymentMethod === 'online' ? (
-                  <div className="badge badge--ok">已線上付款（NT${b.basePrice}）</div>
-                ) : (
-                  <label className="checkbox-row">
-                    <input
-                      type="checkbox"
-                      checked={b.cashPaid}
-                      onChange={(e) => handleCashPaid(b, e.target.checked)}
-                    />
-                    <span>付現（現場收到 NT${b.basePrice} 後打勾）</span>
-                  </label>
-                )}
+                  {b.isProxy && b.proxyInfo && (
+                    <div className="proxy-tag">
+                      代報名者：{b.proxyInfo.name}（{b.proxyInfo.phone}）須現場報到
+                    </div>
+                  )}
 
-                <label className="checkbox-row">
-                  <input
-                    type="checkbox"
-                    checked={b.voucherDiscount > 0}
-                    onChange={(e) => handleVoucher(b, e.target.checked)}
-                  />
-                  <span>實體折抵券（收券，並現場退一百塊給線上付款者）</span>
-                </label>
-
-                {/* 一鍵跑圖（置中；點擊後於按鈕正下方直接往下展開內嵌 2D 工作臺） */}
-                {b.birthInfo.birthDate && (
-                  <div
-                    className="teacher-chart-trigger"
-                    style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginTop: 6, width: '100%' }}
-                  >
+                  {/* 出席 / 缺席二選一（超過時段即無法報到；全日檢視提供改約按鈕） */}
+                  <div className="seg-row" style={{ marginTop: 8 }}>
                     <button
                       type="button"
-                      className={`btn btn--sm ${expandedChartId === b.id ? 'btn--primary' : 'btn--ghost'}`}
-                      onClick={() => setExpandedChartId((prev) => (prev === b.id ? null : b.id))}
+                      disabled={isPastSlot}
+                      className={`seg-btn ${b.attendance === 'present' ? 'seg-btn--ok' : ''}`}
+                      onClick={() => handleAttendance(b, 'present')}
                     >
-                      {expandedChartId === b.id ? '收合跑圖工作臺' : '一鍵跑圖'}
+                      ✔ 出席
                     </button>
-                    {expandedChartId === b.id && <TeacherChartWorkbench booking={b} allBookings={bookings} />}
+                    <button
+                      type="button"
+                      disabled={isPastSlot}
+                      className={`seg-btn ${b.attendance === 'absent' ? 'seg-btn--danger' : ''}`}
+                      onClick={() => handleAttendance(b, 'absent')}
+                    >
+                      ✘ 缺席
+                    </button>
                   </div>
-                )}
+                  {isPastSlot && (
+                    <div className="row-between" style={{ marginTop: 6 }}>
+                      <small className="muted">已超過預約時段，無法報到</small>
+                      {filter === 'all' && (
+                        <button
+                          type="button"
+                          className="btn btn--ghost btn--sm"
+                          onClick={() => {
+                            setRescheduleTarget(b);
+                            setNewSlotId('');
+                          }}
+                        >
+                          改約
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  {b.refundPending && (
+                    <div className="alert-warn">已線上付款但缺席，已標記為「市集後退款」</div>
+                  )}
 
-                {canOvertime && (
-                  <label className="checkbox-row">
-                    <input
-                      type="checkbox"
-                      checked={b.overtimeAdded}
-                      onChange={(e) => handleOvertime(b, e.target.checked)}
-                    />
-                    <span>現場加時 15min（+NT$500 現金，自動鎖定下一格空檔）</span>
-                  </label>
-                )}
-              </div>
+                  {/* 出生資料與付款方式 */}
+                  <div className="info-box">
+                    <div>
+                      <small className="muted">付款方式</small>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <span>
+                          {b.paymentMethod === 'online'
+                            ? `線上付款（NT$${b.basePrice}）`
+                            : `付現（NT$${b.basePrice}）`}
+                        </span>
+                        <span className={`badge ${b.onlinePaid || b.cashPaid ? 'badge--ok' : 'badge--warn'}`}>
+                          {b.paymentMethod === 'online'
+                            ? '已線上付款'
+                            : b.cashPaid
+                              ? '已付款'
+                              : '待付款'}
+                        </span>
+                      </div>
+                    </div>
+                    <div style={{ marginTop: 6 }}>
+                      <small className="muted">出生資料</small>
+                      <div>
+                        {b.birthInfo.birthDate || '未填'} {b.birthInfo.birthTime || ''} ·{' '}
+                        {b.birthInfo.birthCity || '—'}
+                      </div>
+                    </div>
+                    {b.question && (
+                      <div style={{ marginTop: 6 }}>
+                        <small className="muted">想問的問題</small>
+                        <div>{b.question}</div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 付款方式（老師專屬：付現帶 checkbox + 實體折抵券 -100 + 一鍵跑圖 + 現場加時 +500 現金） */}
+                  <div className="pay-panel">
+                    {b.paymentMethod === 'online' ? (
+                      <div className="badge badge--ok">已線上付款（NT${b.basePrice}）</div>
+                    ) : (
+                      <label className="checkbox-row">
+                        <input
+                          type="checkbox"
+                          checked={b.cashPaid}
+                          onChange={(e) => handleCashPaid(b, e.target.checked)}
+                        />
+                        <span>付現（現場收到 NT${b.basePrice} 後打勾）</span>
+                      </label>
+                    )}
+
+                    <label className="checkbox-row">
+                      <input
+                        type="checkbox"
+                        checked={b.voucherDiscount > 0}
+                        onChange={(e) => handleVoucher(b, e.target.checked)}
+                      />
+                      <span>實體折抵券（收券，並現場退一百塊給線上付款者）</span>
+                    </label>
+
+                    {/* 一鍵跑圖（置中；點擊後於按鈕正下方直接往下展開內嵌 2D 工作臺） */}
+                    {b.birthInfo.birthDate && (
+                      <div
+                        className="teacher-chart-trigger"
+                        style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginTop: 6, width: '100%' }}
+                      >
+                        <button
+                          type="button"
+                          className={`btn btn--sm ${isChartOpen ? 'btn--primary' : 'btn--ghost'}`}
+                          onClick={() => {
+                            setExpandedChartId((prev) => {
+                              const next = prev === b.id ? null : b.id;
+                              if (next === b.id) {
+                                setCardCollapseOverrides((cur) => ({ ...cur, [b.id]: false }));
+                              }
+                              return next;
+                            });
+                          }}
+                        >
+                          {isChartOpen ? '收合跑圖工作臺' : '一鍵跑圖'}
+                        </button>
+                        {isChartOpen && <TeacherChartWorkbench booking={b} allBookings={bookings} />}
+                      </div>
+                    )}
+
+                    {canOvertime && (
+                      <label className="checkbox-row">
+                        <input
+                          type="checkbox"
+                          checked={b.overtimeAdded}
+                          onChange={(e) => handleOvertime(b, e.target.checked)}
+                        />
+                        <span>現場加時 15min（+NT$500 現金，自動鎖定下一格空檔）</span>
+                      </label>
+                    )}
+                  </div>
+                </div>
+              )}
             </article>
           );
         })
